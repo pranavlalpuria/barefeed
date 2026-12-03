@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Barefeed \u2014 Uncluttered X, your way",
   "short_name": "Barefeed",
-  "version": "1.0.13",
+  "version": "1.0.14",
   "description": "Take control of X/Twitter with quick toggles like Zen Mode, custom feed width and fonts, sidebar controls, and noise/ad filters.",
   "permissions": [
     "storage",
