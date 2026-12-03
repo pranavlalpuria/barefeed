@@ -58,7 +58,7 @@
   const SAFE_SVG_TAGS = new Set(['path', 'circle', 'rect', 'polygon', 'polyline', 'line', 'ellipse']);
   const SAFE_SVG_ATTRS = ['d', 'cx', 'cy', 'r', 'rx', 'ry', 'x', 'y', 'width', 'height', 'points', 'x1', 'y1', 'x2', 'y2', 'fill-rule', 'clip-rule'];
 
-  const EXEMPT_ROUTE_RE = /^\/(i\/grok|messages|i\/chat|i\/bookmarks|i\/history|settings|compose)(\/|$)/i;
+  const EXEMPT_ROUTE_RE = /^\/(i\/grok|messages|i\/chat|compose)(\/|$)/i;
   const STATUS_ROUTE_RE = /^\/([^/]+\/status\/\d+|i\/articles\/)/i;
   const HOME_ROUTE_RE = /^\/(home)?$/i;
   const SEARCH_ROUTE_RE = /^\/search(\/|$)/i;
@@ -164,7 +164,8 @@
       'data-bf-show-search-bar': settings.showSearchBar,
       'data-bf-transparent-search': settings.transparentSearchBar,
       'data-bf-show-grok-drawer': settings.showGrokDrawer,
-      'data-bf-show-chat-drawer': settings.showChatDrawer
+      'data-bf-show-chat-drawer': settings.showChatDrawer,
+      'data-bf-strip-tracking': settings.stripTrackingParams
     };
 
     for (const [navKey, attrName] of Object.entries(ZERO_FLASH_NAV_ATTRS)) {
@@ -799,16 +800,6 @@
     }
   }, true);
 
-  if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-    const origWriteText = navigator.clipboard.writeText.bind(navigator.clipboard);
-    navigator.clipboard.writeText = (text) => {
-      const finalText = (settings.enabled && settings.stripTrackingParams && typeof text === 'string')
-        ? cleanXUrl(text)
-        : text;
-      return origWriteText(finalText);
-    };
-  }
-
   /* --------------------------------------------------------------------------
      Click Tracking, Custom Shortcut, Press '/' to Expand Search & Diagnostics
      -------------------------------------------------------------------------- */
@@ -914,7 +905,7 @@
     S.extApi.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       if (msg?.type === 'BF_GET_DIAGNOSTICS') {
         sendResponse({ ok: true, diagnostics: buildDiagnostics() });
-        return true;
+        return false;
       }
       if (msg?.type === 'BF_TOGGLE_TOAST') {
         showToast(msg.enabled ? 'Barefeed: Active' : 'Barefeed: Paused');
