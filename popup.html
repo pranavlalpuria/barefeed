@@ -70,8 +70,8 @@
     html, body { background: var(--bw-canvas); color: var(--bw-ink); }
 
     body {
-      width: 392px;
-      height: 580px;
+      width: 400px;
+      height: 600px;
       border-radius: 20px;
       corner-shape: squircle;
       font-family: "SF Pro Text", system-ui, -apple-system, sans-serif;
@@ -719,7 +719,7 @@
       display: grid;
       grid-template-rows: 0fr;
       opacity: 0;
-      padding-left: 20px;
+      padding-left: 30px;
       border-bottom: 1px solid transparent;
       pointer-events: none;
       transition:
@@ -1034,16 +1034,15 @@
       justify-content: space-between;
       gap: 14px;
       width: 100%;
-      padding-left: 30px;
+      padding-left: 6px;
       color: var(--fill-on, #17181a);
     }
 
     .wks-track {
-      flex: 0 1 auto;
-      max-width: calc(100% - 68px);
-      display: inline-flex;
+      flex: 1 1 auto;
+      display: flex;
       align-items: center;
-      justify-content: flex-start;
+      justify-content: space-between;
       gap: 4px;
       cursor: pointer;
       touch-action: none;
