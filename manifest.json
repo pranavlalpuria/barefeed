@@ -1,0 +1,47 @@
+{
+  "manifest_version": 3,
+  "name": "Barefeed \u2014 Uncluttered X, your way",
+  "short_name": "Barefeed",
+  "version": "1.0.7",
+  "description": "Take control of X/Twitter with quick toggles like Zen Mode, custom feed width and fonts, sidebar controls, and noise/ad filters.",
+  "permissions": [
+    "storage",
+    "activeTab"
+  ],
+  "host_permissions": [
+    "https://x.com/*",
+    "https://twitter.com/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Barefeed"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://x.com/*",
+        "https://twitter.com/*"
+      ],
+      "css": [
+        "styles.css"
+      ],
+      "js": [
+        "schema.js",
+        "content.js"
+      ],
+      "run_at": "document_start"
+    }
+  ],
+  "commands": {
+    "toggle-barefeed": {
+      "suggested_key": {
+        "default": "Alt+Shift+X",
+        "mac": "Alt+Shift+X"
+      },
+      "description": "Pause or resume Barefeed"
+    }
+  }
+}
