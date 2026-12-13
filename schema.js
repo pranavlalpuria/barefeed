@@ -1515,6 +1515,11 @@
     return {
       sessionEndsAt: Number.isFinite(endsAt) && endsAt > 0 ? endsAt : 0,
       sessionDurationMin: Number.isFinite(dur) && dur > 0 ? Math.round(dur) : 0,
+      // >0 while an expired session waits for the user's curtain choice
+      // (Extend / Continue / Close). The pre-session snapshot stays intact
+      // until the user chooses; background finalization must not discard it.
+      curtainPendingAt: Number.isFinite(Number(src.curtainPendingAt)) && Number(src.curtainPendingAt) > 0
+        ? Math.floor(Number(src.curtainPendingAt)) : 0,
       todayDate: typeof src.todayDate === 'string' ? src.todayDate : '',
       todaySeconds: Number.isFinite(secs) && secs > 0 ? Math.floor(secs) : 0,
       todayActiveRanges: Array.isArray(src.todayActiveRanges) ? src.todayActiveRanges.filter((range) =>

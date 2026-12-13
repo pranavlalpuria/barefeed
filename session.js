@@ -17,6 +17,9 @@
   let sessionEndTimer = 0;
   let deferredCurtain = false;
   let activeCurtainDuration = 0;
+  let curtainActionInFlight = false;
+  let curtainDismissedForEndsAt = 0;
+  let lastFocusBeforeCurtain = null;
   let flushInFlight = null;
   const pendingRanges = [];
   let initialized = false;
@@ -63,10 +66,42 @@
     sessionEndTimer = 0;
     const existing = document.getElementById('bf-session-curtain');
     if (existing) existing.remove();
+    if (lastFocusBeforeCurtain && document.contains(lastFocusBeforeCurtain)) {
+      try { lastFocusBeforeCurtain.focus({ preventScroll: true }); } catch {}
+    }
+    lastFocusBeforeCurtain = null;
   }
 
-  function showSessionCurtain(durationMin, todaySeconds) {
-    if (!document.body || !getSettings().enabled) return;
+  // Curtain actions never dismiss locally first (M20): background must
+  // confirm with { ok: true } before the curtain goes away. On failure the
+  // curtain stays up so the user can retry; callers show brief feedback.
+  async function sendCurtainAction(msg) {
+    if (curtainActionInFlight) return false;
+    curtainActionInFlight = true;
+    try {
+      const res = await S.extApi?.runtime?.sendMessage?.(msg);
+      return res?.ok === true;
+    } catch {
+      return false;
+    } finally {
+      curtainActionInFlight = false;
+    }
+  }
+
+  function showSessionCurtain(durationMin, todaySeconds, mountAttempts = 0) {
+    if (!getSettings().enabled) return;
+    if (!document.body) {
+      // Early-DOM safety (L44): defer mounting until DOMContentLoaded
+      // instead of silently dropping the expiry.
+      if (mountAttempts >= 100) return;
+      const remount = () => showSessionCurtain(durationMin, todaySeconds, mountAttempts + 1);
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', remount, { once: true });
+      } else {
+        requestAnimationFrame(remount);
+      }
+      return;
+    }
     const existing = document.getElementById('bf-session-curtain');
     if (existing) existing.remove();
 
@@ -95,21 +130,26 @@
     closeBtn.type = 'button';
     closeBtn.className = 'bf-curtain-btn-primary';
     closeBtn.textContent = 'Close tab';
-    closeBtn.addEventListener('click', () => {
-      try {
-        S.extApi?.runtime?.sendMessage?.({ type: 'BF_CLOSE_TAB' })?.catch?.(() => {});
-      } catch {}
+    closeBtn.addEventListener('click', async () => {
+      const ok = await sendCurtainAction({ type: 'BF_CLOSE_TAB' });
+      // On success background removes this tab. On failure keep the
+      // curtain up with feedback so the user can retry another action.
+      if (!ok) showToast('Could not close tab — try again');
     });
 
     const extendBtn = document.createElement('button');
     extendBtn.type = 'button';
     extendBtn.className = 'bf-curtain-btn-secondary';
     extendBtn.textContent = '+5 min';
-    extendBtn.addEventListener('click', () => {
+    extendBtn.addEventListener('click', async () => {
+      const endsAtAtClick = sessionStateCache?.sessionEndsAt || 0;
+      const ok = await sendCurtainAction({ type: 'BF_EXTEND_SESSION', minutes: 5 });
+      if (!ok) {
+        showToast('Could not extend session — try again');
+        return;
+      }
+      curtainDismissedForEndsAt = endsAtAtClick;
       dismissSessionCurtain();
-      try {
-        S.extApi?.runtime?.sendMessage?.({ type: 'BF_EXTEND_SESSION', minutes: 5 })?.catch?.(() => {});
-      } catch {}
     });
 
     actions.append(closeBtn, extendBtn);
@@ -118,17 +158,29 @@
     continueBtn.type = 'button';
     continueBtn.className = 'bf-curtain-link';
     continueBtn.textContent = 'Continue anyway';
-    continueBtn.addEventListener('click', () => {
+    continueBtn.addEventListener('click', async () => {
+      const endsAtAtClick = sessionStateCache?.sessionEndsAt || 0;
+      const ok = await sendCurtainAction({ type: 'BF_END_SESSION' });
+      if (!ok) {
+        showToast('Could not continue session — try again');
+        return;
+      }
+      curtainDismissedForEndsAt = endsAtAtClick;
       dismissSessionCurtain();
-      try {
-        S.extApi?.runtime?.sendMessage?.({ type: 'BF_END_SESSION' })?.catch?.(() => {});
-      } catch {}
     });
 
     card.append(title, sub, actions, continueBtn);
     curtain.appendChild(card);
+    const activeEl = document.activeElement;
+    lastFocusBeforeCurtain = activeEl && activeEl !== document.body && typeof activeEl.focus === 'function'
+      ? activeEl : null;
     document.body.appendChild(curtain);
-    requestAnimationFrame(() => curtain.setAttribute('data-visible', 'true'));
+    requestAnimationFrame(() => {
+      curtain.setAttribute('data-visible', 'true');
+      if (curtain.isConnected) {
+        try { closeBtn.focus({ preventScroll: true }); } catch {}
+      }
+    });
   }
 
   async function handleSessionExpired(durationMin) {
@@ -153,6 +205,8 @@
       dismissSessionCurtain();
       return;
     }
+    clearTimeout(sessionEndTimer);
+    sessionEndTimer = 0;
     if (nextState.sessionEndsAt > Date.now()) {
       dismissSessionCurtain();
       const delay = nextState.sessionEndsAt - Date.now();
@@ -160,6 +214,18 @@
       sessionEndTimer = setTimeout(() => {
         handleSessionExpired(dur);
       }, delay);
+      return;
+    }
+    // Already expired (M19): tab reloaded/bfcached/woke after expiry, or
+    // background marked the session curtain-pending. Show the curtain —
+    // unless this expiry was already acted on here, an action is still in
+    // flight, or the curtain/deferred toast is already up (state writes
+    // such as daily-time flushes rebroadcast without re-showing it).
+    if (nextState.sessionEndsAt > 0) {
+      if (curtainActionInFlight) return;
+      if (curtainDismissedForEndsAt === nextState.sessionEndsAt) return;
+      if (deferredCurtain || document.getElementById('bf-session-curtain')) return;
+      handleSessionExpired(nextState.sessionDurationMin || 10);
     }
   }
 

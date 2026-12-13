@@ -83,3 +83,6 @@ All notable user-facing changes to Barefeed will be documented in this file.
 - Fixed partial or older settings imports resurrecting default-hidden navigation items, invalid dropdown choices resetting to the wrong option, and mixed-case mode names (such as `PAPER`); removed the unused wide-route exemption setting with no behavior change.
 - Fixed turning off t.co unshortening restoring the long URL instead of the original short link after a re-scan.
 - Fixed Wake Slider changes being lost when closing the popup mid-drag, diagnostics hanging on an unresponsive tab, and blank-text flash on cold popup open.
+- Fixed the session timer ending out from under its curtain: an expired session now waits with your original settings snapshot preserved, so picking Extend after a long wait keeps your session preset active and Continue restores your exact pre-session settings; sessions also end cleanly when no X tab remains open to show the curtain.
+- Fixed the session curtain not appearing after reloading a tab past the session end, and curtain buttons now wait for confirmation before dismissing — a failed action keeps the curtain up with a retry message instead of silently doing nothing.
+- Hardened session alarm scheduling so rapid browser restarts cannot drop the session timer alarm.

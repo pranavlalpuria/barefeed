@@ -121,6 +121,54 @@ try {
     });
   }
 
+  async function ensureSessionAlarm() {
+    try {
+      // Awaited inside queueSessionUpdate (L54) so a rapid service-worker
+      // suspension cannot drop the registration before it lands.
+      await api.alarms?.create?.(SESSION_ALARM_NAME, { periodInMinutes: 1 });
+    } catch {}
+  }
+
+  async function hasNoOpenXTab() {
+    try {
+      if (!api.tabs?.query) return false;
+      const tabs = await api.tabs.query({ url: ['https://x.com/*', 'https://twitter.com/*'] });
+      return !tabs?.length;
+    } catch {
+      return false;
+    }
+  }
+
+  // Session expiry state machine (all state is storage-backed, so any
+  // service-worker wake can safely re-enter here):
+  //   active (endsAt in future)
+  //     -> expired: set curtainPendingAt, KEEP endsAt/duration/snapshot and
+  //        KEEP the 1-min alarm; settings stay on the session preset while
+  //        any open tab shows the curtain awaiting the user's choice.
+  //     -> extend: pending cleared, endsAt advanced, preset re-applied,
+  //        original snapshot kept (see extendSession).
+  //     -> continue/close/end: finalizeSession restores the snapshot and
+  //        clears endsAt/pending/snapshot + alarm.
+  //     -> expired with no open X tab to show the curtain: finalize at once
+  //        instead of trapping the user in a pending state forever. The
+  //        next alarm tick (alarm kept while pending) re-checks this.
+  async function handleSessionExpiryTick() {
+    const sessionState = await S.getSessionState(true);
+    if (!(sessionState.sessionEndsAt > 0) || sessionState.sessionEndedByUser) return;
+    const now = Date.now();
+    if (now < sessionState.sessionEndsAt) {
+      await ensureSessionAlarm();
+      return;
+    }
+    let current = sessionState;
+    if (!current.curtainPendingAt) {
+      current = await S.setSessionState({ ...current, curtainPendingAt: now });
+    }
+    if (await hasNoOpenXTab()) {
+      await finalizeSession(false);
+    }
+  }
+
   async function startSession(minutes, mode) {
     const [settings, sessionState] = await Promise.all([S.getSettings(), S.getSessionState(true)]);
     const sessionEndsAt = Date.now() + minutes * 60_000;
@@ -143,34 +191,47 @@ try {
       sessionEndsAt,
       sessionDurationMin: minutes,
       preSessionSnapshot,
+      curtainPendingAt: 0,
       sessionEndedByUser: false
     });
-    try {
-      api.alarms?.create?.(SESSION_ALARM_NAME, { periodInMinutes: 1 })?.catch?.(() => {});
-    } catch {}
+    await ensureSessionAlarm();
     refreshToolbarState().catch(() => {});
   }
 
   async function extendSession(minutes) {
-    const sessionState = await S.getSessionState(true);
+    const [settings, sessionState] = await Promise.all([S.getSettings(), S.getSessionState(true)]);
+    const wasCurtainPending = sessionState.curtainPendingAt > 0;
     const base = Math.max(Date.now(), sessionState.sessionEndsAt || 0);
     const sessionEndsAt = base + minutes * 60_000;
+
+    // Extending out of the pending curtain must put the session preset back
+    // in force (it is normally still applied, since expiry no longer
+    // finalizes early — this re-apply is idempotent insurance). The
+    // ORIGINAL pre-session snapshot is kept untouched either way, so
+    // ending the extended session still restores the user's own settings.
+    if (wasCurtainPending) {
+      const mode = settings.sessionMode;
+      if (mode && mode !== 'none' && S.PRESETS?.[mode]) {
+        await S.setSettings({ ...settings, ...S.PRESETS[mode], activeMode: mode });
+      }
+    }
+
     await S.setSessionState({
       ...sessionState,
       sessionEndsAt,
       sessionDurationMin: sessionState.sessionDurationMin || minutes,
+      preSessionSnapshot: sessionState.preSessionSnapshot,
+      curtainPendingAt: 0,
       sessionEndedByUser: false
     });
-    try {
-      api.alarms?.create?.(SESSION_ALARM_NAME, { periodInMinutes: 1 })?.catch?.(() => {});
-    } catch {}
+    await ensureSessionAlarm();
     refreshToolbarState().catch(() => {});
   }
 
   async function finalizeSession(endedByUser) {
     const [settings, sessionState] = await Promise.all([S.getSettings(), S.getSessionState(true)]);
     try {
-      api.alarms?.clear?.(SESSION_ALARM_NAME)?.catch?.(() => {});
+      await api.alarms?.clear?.(SESSION_ALARM_NAME);
     } catch {}
     if (sessionState.preSessionSnapshot) {
       try {
@@ -183,6 +244,7 @@ try {
       ...sessionState,
       sessionEndsAt: 0,
       sessionDurationMin: 0,
+      curtainPendingAt: 0,
       preSessionSnapshot: null,
       sessionEndedByUser: Boolean(endedByUser)
     });
@@ -190,16 +252,10 @@ try {
   }
 
   function syncInitialBadge() {
-    queueSessionUpdate(async () => {
-      const sessionState = await S.getSessionState(true);
-      if (sessionState.sessionEndsAt > 0 && Date.now() >= sessionState.sessionEndsAt) {
-        await finalizeSession(false);
-      } else if (sessionState.sessionEndsAt > 0) {
-        try {
-          api.alarms?.create?.(SESSION_ALARM_NAME, { periodInMinutes: 1 })?.catch?.(() => {});
-        } catch {}
-      }
-    }).catch(() => {});
+    // A service-worker wake must never finalize an expired session out from
+    // under a visible curtain: it only moves it to curtain-pending (or
+    // finalizes when no X tab remains to show the curtain).
+    queueSessionUpdate(() => handleSessionExpiryTick()).catch(() => {});
     refreshToolbarState().catch(() => {});
   }
 
@@ -214,14 +270,9 @@ try {
   if (api.alarms?.onAlarm) {
     api.alarms.onAlarm.addListener((alarm) => {
       if (alarm?.name !== SESSION_ALARM_NAME) return;
-      queueSessionUpdate(async () => {
-        const sessionState = await S.getSessionState(true);
-        if (sessionState.sessionEndsAt > 0 && Date.now() >= sessionState.sessionEndsAt) {
-          await finalizeSession(false);
-        } else {
-          refreshBadge();
-        }
-      }).catch(() => {});
+      queueSessionUpdate(() => handleSessionExpiryTick())
+        .then(refreshBadge)
+        .catch(() => {});
     });
   }
 

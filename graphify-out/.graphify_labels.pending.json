@@ -15,8 +15,7 @@
   "13": "popup.js",
   "14": "syncUI",
   "15": "renderActiveTab",
-  "16": "applySubviewStack",
-  "17": "scheduleNaturalBlink",
+  "16": "syncHeaderAndChrome",
   "18": "PRIVACY.md",
   "20": "Barefeed Design Rules",
   "23": "initAboutFooter"
