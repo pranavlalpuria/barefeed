@@ -5,7 +5,6 @@
 
   let getSettingsFn = () => ({});
   let getSelectorsFn = () => ({
-    cell: 'main section ul > li[data-index], main [data-navigation-stop][data-href]',
     modal: '[aria-modal="true"], [role="dialog"][data-slot="xds-modal-surface"]'
   });
 
@@ -55,7 +54,6 @@
     if (!state) return;
     state.hdEl?.remove();
     state.hdEl = null;
-    state.upgradedSrc = '';
   }
 
   // Avatars, emojis, and our own HD overlay are never zoom source media.
@@ -75,18 +73,20 @@
   // Language-proof sensitive-media guard: computed blur filter on the image
   // or an ancestor, or (auto-show OFF) a sibling backdrop-blur cover sitting
   // over the media. When auto-show is ON, x-timeline stamps filter:none /
-  // hides the cover via CSS, so the computed checks pass on their own.
+  // hides the cover via CSS, so the computed checks pass on their own and the
+  // cheap raw-style sniff is skipped (the inline `blur(` text stays behind).
   function hasSensitiveCover(img, viewportEl, settings) {
+    const autoShow = Boolean(settings?.autoShowSensitiveMedia);
     try {
       let el = img;
       while (el) {
-        if (/blur\(/i.test(el.getAttribute?.('style') || '')) return true;
+        if (!autoShow && /blur\(/i.test(el.getAttribute?.('style') || '')) return true;
         if (/blur\(/i.test(getComputedStyle(el).filter || '')) return true;
         if (el === viewportEl) break;
         el = el.parentElement;
       }
     } catch {}
-    if (settings?.autoShowSensitiveMedia) return false;
+    if (autoShow) return false;
     try {
       const imgRect = img.getBoundingClientRect();
       if (!imgRect.width || !imgRect.height) return false;
@@ -261,7 +261,6 @@
         sourceSrc: canonicalMediaUrl(target.imgEl?.src || ''),
         hdEl: null,
         highResState: 'idle',
-        upgradedSrc: '',
         upgradeGen: 0,
         lastRect: null,
         lastRectTs: 0,
@@ -524,7 +523,6 @@
   // source, and drop it cleanly when zoom returns to 1x.
   function applyUpgradedMediaUrl(viewportEl, state, nextUrl) {
     if (!viewportEl.isConnected || !state.imgEl) return;
-    state.upgradedSrc = nextUrl;
     if (!state.hdEl) {
       const hd = document.createElement('img');
       hd.setAttribute('data-bf-zoom-hd', 'true');
@@ -641,7 +639,6 @@
     }
     state.upgradeGen += 1;
     state.highResState = 'idle';
-    state.upgradedSrc = '';
     scheduleZoomFrame(viewportEl, state, snapNow);
   }
 
