@@ -35,7 +35,7 @@
     xdsMenuTrigger: 'button[data-slot="xds-menu-trigger"]',
     accountMenuContent: 'img[src*="profile_images"], [data-slot*="avatar" i], [data-icon="icon-more-dots-hor"], use[href="#icon-more-dots-hor"]',
     dockLauncher: 'button[data-slot="xds-dock-launcher"]',
-    postBtn: 'a[href="/compose/post"]',
+    postBtn: 'a[href="/compose/post"], a[href^="/compose/post?"]',
     profileLink: '[data-bf-nav-item="profile"]',
     // Timeline & explore ad/noise containers
     placementTracking: '[data-testid="placementTracking"]',

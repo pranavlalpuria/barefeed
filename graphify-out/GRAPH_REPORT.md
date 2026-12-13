@@ -1,7 +1,7 @@
-# Graph Report - san-jose  (2026-12-14)
+# Graph Report - ljubljana  (2026-12-14)
 
 ## Corpus Check
-- 18 files · ~61,183 words
+- 18 files · ~61,555 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 3 file(s) not represented in the graph (top: (none) 2, .woff2 1)
 
@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `b2163cdf`
+- Built from commit: `6319ddb1`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -48,12 +48,12 @@
   AGENTS.md → content.js
 - `4. X.com Performance & Zero-Jank Engineering` --references--> `onDomTick()`  [INFERRED]
   AGENTS.md → content.js
-- `0. Project File Map (Read Only What You Need)` --references--> `parseMessage()`  [INFERRED]
-  AGENTS.md → schema.js
 - `Fixed` --references--> `cleanTrackingUrl()`  [INFERRED]
   CHANGELOG.md → url-cleaner.js
 - `8. Code Simplicity, Conciseness & Pre-Finish Self-Check` --references--> `replaceSvgContent()`  [INFERRED]
   AGENTS.md → popup.js
+- `0. Project File Map (Read Only What You Need)` --references--> `parseMessage()`  [INFERRED]
+  AGENTS.md → schema.js
 
 ## Import Cycles
 - None detected.

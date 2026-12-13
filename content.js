@@ -492,14 +492,6 @@
             dotsTarget.dataset.bfAccountDots = 'true';
           }
         }
-        const postBtn = railRoot.querySelector(SELECTORS.postBtn);
-        const postInner = postBtn?.querySelector(':scope > div');
-        if (postBtn && postInner) {
-          const postLabel = (postBtn.getAttribute('aria-label') || postBtn.textContent || '').trim();
-          if (postLabel && postInner.dataset.bfPostLabel !== postLabel) {
-            postInner.dataset.bfPostLabel = postLabel;
-          }
-        }
       }
     }
 

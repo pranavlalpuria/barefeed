@@ -267,7 +267,7 @@ html[data-bf-enabled="true"][data-bf-show-chat-drawer="false"][data-bf-show-grok
 
 /* Top-priority Post Button Hide rule (works across Never, On-Hover & Always) */
 html[data-bf-enabled="true"][data-bf-show-post-button="false"]
-  a[href="/compose/post"] {
+  :is(a[href="/compose/post"], a[href^="/compose/post?"]) {
   display: none !important;
 }
 
@@ -688,7 +688,7 @@ html[data-bf-x-dark="true"] .bf-curtain-btn-secondary {
   html[data-bf-enabled="true"] :is(nav[data-bf-primary-nav="true"], nav:has(a[href="/home"], a[href="/explore"])) button > div > div:nth-child(2),
   html[data-bf-enabled="true"] [data-bf-shell="nav-rail"] [data-bf-account-menu="true"] > span:nth-child(2),
   html[data-bf-enabled="true"] [data-bf-shell="nav-rail"] [data-bf-account-menu="true"] [data-bf-account-dots="true"],
-  html[data-bf-enabled="true"] [data-bf-shell="nav-rail"] a[href="/compose/post"],
+  html[data-bf-enabled="true"] [data-bf-shell="nav-rail"] :is(a[href="/compose/post"], a[href^="/compose/post?"]),
   .bf-more-item,
   #bf-toast,
   #bf-session-curtain,
@@ -1123,20 +1123,22 @@ html[data-bf-enabled="true"][data-bf-show-x-logo="false"]
 html[data-bf-enabled="true"][data-bf-show-x-logo="false"]
   [data-bf-shell="logo-wrap"] > a[href="/home"],
 html[data-bf-enabled="true"][data-bf-show-post-button="false"]
-  a[href="/compose/post"],
+  :is(a[href="/compose/post"], a[href^="/compose/post?"]),
 html[data-bf-enabled="true"][data-bf-show-account-switcher="false"]
   button[data-bf-account-menu="true"] {
   display: none !important;
 }
 
 /* Post button collapsed to a 52px circle (icon only) in Never / On-Hover modes.
-   The label text is shrunk to zero size so the native icon stays centered. */
+   X hides the feather SVG at wide viewports and shows only the "Post" text,
+   so the collapsed state forces the native icon visible and shrinks the
+   label text (including on inner spans with their own font size) to zero. */
 html[data-bf-enabled="true"][data-bf-show-post-button="true"][data-bf-nav-labels="never"]
-  a[href="/compose/post"],
+  :is(a[href="/compose/post"], a[href^="/compose/post?"]),
 html[data-bf-enabled="true"][data-bf-show-post-button="true"][data-bf-nav-labels="on-hover"]
-  [data-bf-shell="nav-rail"]:not(:hover) a[href="/compose/post"],
+  [data-bf-shell="nav-rail"]:not(:hover) :is(a[href="/compose/post"], a[href^="/compose/post?"]),
 html[data-bf-enabled="true"][data-bf-show-post-button="true"][data-bf-nav-labels="on-hover"][data-bf-route="exempt"]
-  a[href="/compose/post"] {
+  :is(a[href="/compose/post"], a[href^="/compose/post?"]) {
   width: 52px !important;
   min-width: 52px !important;
   height: 52px !important;
@@ -1150,6 +1152,68 @@ html[data-bf-enabled="true"][data-bf-show-post-button="true"][data-bf-nav-labels
   font-size: 0 !important;
   line-height: 0 !important;
   transition: width 240ms cubic-bezier(0.22, 1, 0.36, 1), padding 240ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+
+/* Collapsed Post button: keep the native feather centered with no label gap. */
+html[data-bf-enabled="true"][data-bf-show-post-button="true"][data-bf-nav-labels="never"]
+  :is(a[href="/compose/post"], a[href^="/compose/post?"]) > div,
+html[data-bf-enabled="true"][data-bf-show-post-button="true"][data-bf-nav-labels="on-hover"]
+  [data-bf-shell="nav-rail"]:not(:hover) :is(a[href="/compose/post"], a[href^="/compose/post?"]) > div,
+html[data-bf-enabled="true"][data-bf-show-post-button="true"][data-bf-nav-labels="on-hover"][data-bf-route="exempt"]
+  :is(a[href="/compose/post"], a[href^="/compose/post?"]) > div {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 0 !important;
+}
+
+html[data-bf-enabled="true"][data-bf-show-post-button="true"][data-bf-nav-labels="never"]
+  :is(a[href="/compose/post"], a[href^="/compose/post?"]) svg,
+html[data-bf-enabled="true"][data-bf-show-post-button="true"][data-bf-nav-labels="on-hover"]
+  [data-bf-shell="nav-rail"]:not(:hover) :is(a[href="/compose/post"], a[href^="/compose/post?"]) svg,
+html[data-bf-enabled="true"][data-bf-show-post-button="true"][data-bf-nav-labels="on-hover"][data-bf-route="exempt"]
+  :is(a[href="/compose/post"], a[href^="/compose/post?"]) svg {
+  display: block !important;
+  flex-shrink: 0 !important;
+}
+
+html[data-bf-enabled="true"][data-bf-show-post-button="true"][data-bf-nav-labels="never"]
+  :is(a[href="/compose/post"], a[href^="/compose/post?"]) > div :is(span, div),
+html[data-bf-enabled="true"][data-bf-show-post-button="true"][data-bf-nav-labels="on-hover"]
+  [data-bf-shell="nav-rail"]:not(:hover) :is(a[href="/compose/post"], a[href^="/compose/post?"]) > div :is(span, div),
+html[data-bf-enabled="true"][data-bf-show-post-button="true"][data-bf-nav-labels="on-hover"][data-bf-route="exempt"]
+  :is(a[href="/compose/post"], a[href^="/compose/post?"]) > div :is(span, div) {
+  font-size: 0 !important;
+  line-height: 0 !important;
+}
+
+/* Post button expanded pill on rail hover (On-Hover mode): same hover signal
+   that reveals the nav labels, so the pill and labels always agree. Hovering
+   the button itself also expands it. Exempt routes keep the collapsed circle. */
+html[data-bf-enabled="true"][data-bf-show-post-button="true"][data-bf-nav-labels="on-hover"]:not([data-bf-route="exempt"])
+  [data-bf-shell="nav-rail"]:hover :is(a[href="/compose/post"], a[href^="/compose/post?"]),
+html[data-bf-enabled="true"][data-bf-show-post-button="true"][data-bf-nav-labels="on-hover"]:not([data-bf-route="exempt"])
+  :is(a[href="/compose/post"], a[href^="/compose/post?"]):hover {
+  width: 100% !important;
+  min-width: max-content !important;
+  max-width: 230px !important;
+  height: auto !important;
+  min-height: 48px !important;
+  padding-block: 0 !important;
+  padding-inline: 18px !important;
+  border-radius: 9999px !important;
+  overflow: hidden !important;
+  transition: width 240ms cubic-bezier(0.22, 1, 0.36, 1), padding 240ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+
+html[data-bf-enabled="true"][data-bf-show-post-button="true"][data-bf-nav-labels="on-hover"]:not([data-bf-route="exempt"])
+  [data-bf-shell="nav-rail"]:hover :is(a[href="/compose/post"], a[href^="/compose/post?"]) > div,
+html[data-bf-enabled="true"][data-bf-show-post-button="true"][data-bf-nav-labels="on-hover"]:not([data-bf-route="exempt"])
+  :is(a[href="/compose/post"], a[href^="/compose/post?"]):hover > div {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 8px !important;
 }
 
 /* Engagement Counts & Hover Post Actions (xweb: collapse count span so hover pill hugs only the icon) */
