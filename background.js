@@ -173,7 +173,11 @@ try {
       api.alarms?.clear?.(SESSION_ALARM_NAME)?.catch?.(() => {});
     } catch {}
     if (sessionState.preSessionSnapshot) {
-      await S.setSettings({ ...settings, ...sessionState.preSessionSnapshot });
+      try {
+        await S.setSettings({ ...settings, ...sessionState.preSessionSnapshot });
+      } catch {}
+      // Continue clearing session state below even if the restore write
+      // failed, so an expired session never gets stuck re-finalizing.
     }
     await S.setSessionState({
       ...sessionState,
@@ -287,7 +291,13 @@ try {
       );
       if (!isDefaultAltShiftX) return;
       lastCommandToggleAt = now;
-      const next = await S.setSettings({ ...current, enabled: !current.enabled });
+      let next;
+      try {
+        next = await S.setSettings({ ...current, enabled: !current.enabled });
+      } catch {
+        // Storage write failed: leave the toggle unchanged, no toast/badge lie.
+        return;
+      }
       refreshBadge();
 
       try {

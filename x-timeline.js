@@ -29,8 +29,14 @@
 
   // xweb semantic ad signals first: rocket icon (data-icon / <use href>) and
   // tracking/paid URLs. No legacy RNW SVG path prefixes.
+  // The rocket icon is only a signal outside tweet articles: X renders a
+  // rocket "Promote" button in the analytics row of the user's OWN organic
+  // tweets (see the analytics-upsell rules in styles.css), so a rocket
+  // inside a tweet article must never mark that tweet as promoted. Tweet
+  // scope uses the rocket-free signal set and keeps label/twclid detection.
   const PROMOTED_SIGNAL_SEL = 'svg[data-icon*="rocket" i], use[href*="rocket" i], a[href*="twclid="], a[href*="/paid-partnerships-policy"], a[href*="business.x.com"], a[href*="ads.x.com"]';
-  const CONFIRMED_AD_SEL = PROMOTED_SIGNAL_SEL;
+  const TWEET_PROMOTED_SIGNAL_SEL = 'a[href*="twclid="], a[href*="/paid-partnerships-policy"], a[href*="business.x.com"], a[href*="ads.x.com"]';
+  const CONFIRMED_AD_SEL = TWEET_PROMOTED_SIGNAL_SEL;
   const AD_DOTS_SEL = 'a[href]:has(+ button :is(use[href="#icon-more-dots-hor"], svg[data-icon="icon-more-dots-hor"]))';
   const UPGRADE_CELL_SEL = 'a[href*="/i/premium"], a[href*="/i/verified"]';
   const ANALYTICS_CELL_SEL = 'a[href*="/quick_promote"], a[href*="/i/account_analytics"]';
@@ -251,8 +257,9 @@
       return hasAdLabelText(userCell, 'span', '[data-testid="User-Name"], a[href], [dir="auto"]', true);
     }
 
-    // Fast targeted checks for tweet / trend / notification ad disclosures before scanning leaf text nodes
-    if (scope.querySelector(PROMOTED_SIGNAL_SEL)) return true;
+    // Fast targeted checks for tweet / trend / notification ad disclosures before scanning leaf text nodes.
+    // Tweet scope excludes the rocket icon (own-tweet Promote button, see above).
+    if (scope.querySelector(tweet ? TWEET_PROMOTED_SIGNAL_SEL : PROMOTED_SIGNAL_SEL)) return true;
     if (notif) {
       const pt = notif.querySelector(SELECTORS.placementTracking);
       if (pt && !pt.querySelector('video, [data-testid="videoPlayer"]')) return true;
@@ -262,8 +269,9 @@
 
     // The author link + "···" button pair exists on every organic tweet,
     // so it is never an ad signal on its own. Only a confirmed ad signal
-    // (twclid=, rocket icon, paid-partnerships / business.x.com / ads.x.com
-    // links) paired with that pair — or a matched disclosure label — counts.
+    // (twclid= or paid-partnerships / business.x.com / ads.x.com links;
+    // never the rocket icon, which is also the own-tweet Promote button)
+    // paired with that pair — or a matched disclosure label — counts.
     if (scope.querySelector(AD_DOTS_SEL) && scope.querySelector(CONFIRMED_AD_SEL)) return true;
     return hasAdLabelText(scope, 'a, span', excludeSel, false);
   }
@@ -410,7 +418,7 @@
   function maybeSkipSensitiveProfileGate() {
     const active = getSettings();
     if (!active.enabled || !active.autoShowSensitiveMedia) return;
-    if (L.getRouteName(location.pathname, Boolean(active.exemptWideRoutes)) !== 'profile') return;
+    if (L.getRouteName(location.pathname, true) !== 'profile') return;
     if (lastSkippedProfilePath === location.pathname) return;
 
     const primary = document.querySelector(SELECTORS.primaryCol);

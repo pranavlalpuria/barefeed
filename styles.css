@@ -98,17 +98,14 @@ html[data-bf-enabled="true"]:is([data-bf-hide-upgrade-nags="true"], [data-bf-hid
   flex: 0 !important;
 }
 
-/* Topics to Follow, Discover More, Reposts on Home, Live/Spaces Rings & Banners */
-html[data-bf-enabled="true"][data-bf-hide-suggestions="true"]
-  li[data-index][data-bf-hidden="suggestion"],
+/* Topics to Follow, Discover More, Reposts on Home, Live/Spaces Rings & Banners.
+   Feed li[data-index] rows stamped suggestion/discover/repost are collapsed
+   by the 1px block near the promoted rules below — never display:none here,
+   or X's virtualized scroll-height math breaks. */
 html[data-bf-enabled="true"][data-bf-hide-suggestions="true"]
   main section:has([data-testid="TopicCard"]),
 html[data-bf-enabled="true"][data-bf-route="profile"][data-bf-hide-suggestions="true"]
   main aside[role="complementary"]:not(:has(a[href*="/i/premium"], a[href*="/i/verified"])),
-html[data-bf-enabled="true"][data-bf-hide-discover-more="true"]
-  li[data-index][data-bf-hidden="discover"],
-html[data-bf-enabled="true"][data-bf-route="home"][data-bf-hide-home-reposts="true"]
-  li[data-index][data-bf-hidden="repost"],
 html[data-bf-enabled="true"][data-bf-route="home"][data-bf-hide-home-reposts="true"]
   li[data-index][data-bf-hidden="repost"] + [role="separator"],
 html[data-bf-enabled="true"][data-bf-hide-live-spaces="true"]
@@ -128,8 +125,6 @@ html[data-bf-enabled="true"][data-bf-hide-live-spaces="true"]
 /* Inline Post Composer, Grok post actions, New Posts pill, Follower/Verified, Unread Nav Badges */
 html[data-bf-enabled="true"][data-bf-route="home"][data-bf-hide-inline-composer="true"]
   main > div > div:has([data-testid="tweetTextarea_0"]):not(:has(article)),
-html[data-bf-enabled="true"][data-bf-route="home"][data-bf-hide-inline-composer="true"]
-  main li[data-index][data-bf-hidden="inline-composer"],
 html[data-bf-enabled="true"][data-bf-hide-post-grok="true"]
   article button:has(svg[data-icon*="grok" i], use[href*="grok" i]),
 html[data-bf-enabled="true"][data-bf-hide-post-grok="true"]

@@ -166,7 +166,6 @@
     { key: 'theme', type: 'enum', tab: null, group: null, default: 'auto', options: ['auto', 'light', 'dark'], presettable: false, trackCustomized: false },
     { key: 'shortcut', type: 'object', tab: null, group: null, default: () => ({ ...DEFAULT_SHORTCUT }), presettable: false, trackCustomized: true },
     { key: 'quickToggles', type: 'array', tab: null, group: null, default: () => [...DEFAULT_QUICK_TOGGLES], presettable: false, trackCustomized: true },
-    { key: 'exemptWideRoutes', type: 'boolean', tab: null, group: null, default: true, presettable: false, trackCustomized: false },
     { key: 'hiddenNavKeys', type: 'boolMap', tab: null, group: null, default: () => ({ ...DEFAULT_HIDDEN_NAV }), presettable: false, trackCustomized: true },
     { key: 'navOrder', type: 'array', tab: null, group: null, default: () => [], presettable: false, trackCustomized: true },
     { key: 'hiddenSidebarKeys', type: 'boolMap', tab: null, group: null, default: () => ({ ...DEFAULT_HIDDEN_SIDEBAR }), presettable: false, trackCustomized: true },
@@ -1117,16 +1116,17 @@
   }
 
   function sanitizeBoolMap(obj, fallback) {
-    const clean = {};
+    // Start from the fallback map so a partial/imported map cannot resurrect
+    // default-hidden items just by omitting their keys.
+    const clean = { ...(fallback && typeof fallback === 'object' && !Array.isArray(fallback) ? fallback : {}) };
     if (obj && typeof obj === 'object' && !Array.isArray(obj)) {
       for (const [k, v] of Object.entries(obj)) {
         if (typeof k === 'string' && k.length > 0 && k.length <= 64) {
           clean[k] = toStrictBool(v, Boolean(fallback?.[k]));
         }
       }
-      return clean;
     }
-    return { ...fallback };
+    return clean;
   }
 
   function sanitizeShortcut(raw) {
@@ -1159,10 +1159,17 @@
     'zero-noise': 'quiet',
   });
 
+  const CURRENT_MODE_NAMES = new Set(['bare', 'paper', 'quiet', 'custom', 'none']);
+
   function migrateModeName(raw) {
     if (typeof raw !== 'string') return '';
     const trimmed = raw.trim();
-    return LEGACY_MODE_MAP[trimmed.toLowerCase()] || trimmed;
+    const lower = trimmed.toLowerCase();
+    // hasOwnProperty (not plain lookup) so prototype keys like "constructor"
+    // or "__proto__" can never resolve to inherited values.
+    if (Object.prototype.hasOwnProperty.call(LEGACY_MODE_MAP, lower)) return LEGACY_MODE_MAP[lower];
+    if (CURRENT_MODE_NAMES.has(lower)) return lower;
+    return trimmed;
   }
 
   const MIGRATIONS = {
@@ -1271,7 +1278,6 @@
     }
 
     out.schemaVersion = SCHEMA_VERSION;
-    out.exemptWideRoutes = true;
 
     for (const { key, min, max, step } of sliderSpecs) {
       const snapped = Math.round(out[key] / step) * step;
@@ -1279,7 +1285,10 @@
     }
 
     for (const [key, allowed] of Object.entries(ENUM_DEFAULTS)) {
-      if (!allowed.includes(out[key])) out[key] = allowed[0];
+      if (!allowed.includes(out[key])) {
+        // Fall back to the registry default, not merely the first option.
+        out[key] = allowed.includes(DEFAULT_SETTINGS[key]) ? DEFAULT_SETTINGS[key] : allowed[0];
+      }
     }
 
     return out;
@@ -1391,12 +1400,20 @@
 
   function storageCall(area, method, arg, fallback) {
     return new Promise((resolve) => {
+      let settled = false;
+      let timer = 0;
+      const done = (val) => {
+        if (!settled) {
+          settled = true;
+          clearTimeout(timer);
+          resolve(val);
+        }
+      };
       try {
-        if (!area || typeof area[method] !== 'function') return resolve(fallback);
-        let settled = false;
-        const done = (val) => {
-          if (!settled) { settled = true; resolve(val); }
-        };
+        if (!area || typeof area[method] !== 'function') return done(fallback);
+        // A hung storage callback/promise must not stall startup forever:
+        // settle with the fallback after 4s (normal calls take milliseconds).
+        timer = setTimeout(() => done(fallback), 4000);
         const callback = (items) => {
           if (extApi?.runtime?.lastError) return done(fallback);
           done(method === 'get' ? (items || fallback) : true);
@@ -1406,7 +1423,7 @@
           res.then((val) => done(method === 'get' ? (val || fallback) : true)).catch(() => done(fallback));
         }
       } catch {
-        resolve(fallback);
+        done(fallback);
       }
     });
   }
@@ -1441,7 +1458,12 @@
     const clean = alreadySanitized ? nextSettings : sanitizeSettings(nextSettings);
     const updatedAt = Date.now();
     const payload = { [STORAGE_KEY]: clean, [SETTINGS_UPDATED_AT_KEY]: updatedAt };
-    await areaSet(extApi?.storage?.local, payload);
+    // Local storage is the source of truth (getSettings prefers the newer
+    // local copy). Mirror setSessionState: a failed local write throws so
+    // callers never report false success. The sync copy stays best-effort.
+    if (!await areaSet(extApi?.storage?.local, payload)) {
+      throw new Error('Could not save settings');
+    }
     try {
       areaSet(extApi?.storage?.sync, payload).catch(() => {});
     } catch {}

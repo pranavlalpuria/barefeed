@@ -2345,19 +2345,36 @@
 
   let pendingSaves = 0;
   let lastLocalSaveAt = 0;
+  let lastSaveErrorToastAt = 0;
+  // False until saved settings have loaded (see DOMContentLoaded below).
+  // Guards every save path against persisting DEFAULT_SETTINGS during the
+  // brief startup window, no matter which control was clicked first.
+  let settingsReady = false;
 
   function persistPopupSettings(nextSettings, alreadySanitized = false) {
+    if (!settingsReady) return;
     pendingSaves += 1;
     lastLocalSaveAt = Date.now();
-    Promise.resolve(S.setSettings(nextSettings, alreadySanitized)).finally(() => {
-      pendingSaves = Math.max(0, pendingSaves - 1);
-      lastLocalSaveAt = Date.now();
-    });
+    Promise.resolve(S.setSettings(nextSettings, alreadySanitized))
+      .catch(() => {
+        // setSettings now throws on a failed local write. Surface it (deduped
+        // so a burst of failing saves shows one toast, not a stream).
+        const now = Date.now();
+        if (now - lastSaveErrorToastAt > 3000) {
+          lastSaveErrorToastAt = now;
+          showFeedback('Could not save settings — storage unavailable');
+        }
+      })
+      .finally(() => {
+        pendingSaves = Math.max(0, pendingSaves - 1);
+        lastLocalSaveAt = Date.now();
+      });
   }
 
   const META_ONLY_KEYS = new Set(['theme', 'sessionMode', 'shortcut', 'quickToggles', 'activeMode', 'enabled']);
 
   function saveSetting(partial, rerender = true, options = {}) {
+    if (!settingsReady) return;
     const prevMode = detectActivePreset();
     const touchesFeature = Object.keys(partial).some((k) => !META_ONLY_KEYS.has(k));
     const next = { ...settings, ...partial };
@@ -3632,7 +3649,17 @@
           for (const tab of candidates) {
             if (!tab?.id) continue;
             try {
-              const res = await api.tabs.sendMessage(tab.id, { type: 'BF_GET_DIAGNOSTICS' });
+              // Race each tab with a 1.5s timeout so an unresponsive tab
+              // cannot leave diagnostics stuck on "Collecting...".
+              let diagTimer = 0;
+              const timeoutPromise = new Promise((resolve) => {
+                diagTimer = setTimeout(() => resolve(null), 1500);
+              });
+              const sendPromise = Promise.resolve()
+                .then(() => api.tabs.sendMessage(tab.id, { type: 'BF_GET_DIAGNOSTICS' }))
+                .catch(() => null);
+              const res = await Promise.race([sendPromise, timeoutPromise]);
+              clearTimeout(diagTimer);
               if (res?.ok && res.diagnostics) {
                 if (diagDesc) diagDesc.textContent = 'Live x.com tab';
                 return { text: res.diagnostics, live: true };
@@ -3865,26 +3892,49 @@
       else activeTab = S.DEFAULT_TAB;
     } catch {}
 
-    initStaticControls();
-    setupListeners();
-    applySubviewStack();
-    detectCurrentTab();
+    let loadedNotice;
+    try {
+      // Load saved state BEFORE wiring any control that can save. Wiring
+      // first would let an early click persist DEFAULT_SETTINGS plus that
+      // one change and silently wipe the user's saved preferences.
+      const [loadedSettings, loadedSession, loadedNav, loadedSidebar, noticeValue, loadedSpotlightAck] = await Promise.all([
+        S.getSettings(),
+        S.getSessionState(),
+        S.getDetectedNav(),
+        S.getDetectedSidebar(),
+        S.getNewNavNotice(),
+        S.getSpotlightAck ? S.getSpotlightAck() : Promise.resolve({})
+      ]);
+      loadedNotice = noticeValue;
+      settings = loadedSettings;
+      sessionState = loadedSession;
+      detectedNav = loadedNav;
+      detectedSidebar = loadedSidebar;
+      spotlightAck = loadedSpotlightAck || {};
+      settingsReady = true;
 
-    const [loadedSettings, loadedSession, loadedNav, loadedSidebar, loadedNotice, loadedSpotlightAck] = await Promise.all([
-      S.getSettings(),
-      S.getSessionState(),
-      S.getDetectedNav(),
-      S.getDetectedSidebar(),
-      S.getNewNavNotice(),
-      S.getSpotlightAck ? S.getSpotlightAck() : Promise.resolve({})
-    ]);
-    settings = loadedSettings;
-    sessionState = loadedSession;
-    detectedNav = loadedNav;
-    detectedSidebar = loadedSidebar;
-    spotlightAck = loadedSpotlightAck || {};
-    renderUI();
-    updateSessionCardUI();
+      initStaticControls();
+      setupListeners();
+      applySubviewStack();
+      detectCurrentTab();
+      renderUI();
+      updateSessionCardUI();
+    } catch {
+      // Startup failed (e.g. a storage or manifest read threw). Never leave a
+      // silently dead popup: if real settings loaded, still render them;
+      // otherwise show a persistent note and leave controls unwired so no
+      // default-overwrite can happen from this state.
+      if (settingsReady) {
+        try { renderUI(); } catch {}
+      } else {
+        const note = document.createElement('div');
+        note.className = 'empty-note';
+        note.textContent = 'Could not load saved settings. Reopen Barefeed to try again.';
+        document.getElementById('viewMain')?.prepend(note);
+      }
+      showFeedback('Could not load saved settings — reopen Barefeed to try again');
+      return;
+    }
 
     const noticeEl = document.getElementById('newNavNotice');
     const noticeIconEl = document.getElementById('newNavNoticeIcon');

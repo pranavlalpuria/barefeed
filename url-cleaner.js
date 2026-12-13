@@ -32,8 +32,12 @@
   // === SECTION: URL Cleaner ===
 
   function cleanTrackingUrl(text) {
-    const trimmed = typeof text === 'string' ? text.trim() : '';
+    if (typeof text !== 'string') return text;
+    const trimmed = text.trim();
     if (!/^https?:\/\//i.test(trimmed)) return text;
+    // URL-first multi-line text (e.g. a link plus a caption): never parse it,
+    // or new URL() would merge the caption into the URL and destroy the text.
+    if (/\s/.test(trimmed)) return text;
     try {
       const u = new URL(trimmed);
       let domainSet = null;
@@ -43,6 +47,7 @@
           break;
         }
       }
+      let removed = false;
       for (const key of Array.from(u.searchParams.keys())) {
         if (
           UNIVERSAL_TRACKING_PARAMS.has(key) ||
@@ -50,9 +55,12 @@
           (domainSet && domainSet.has(key))
         ) {
           u.searchParams.delete(key);
+          removed = true;
         }
       }
-      return u.toString();
+      // Nothing stripped: return the original untouched so reserialization
+      // cannot re-encode retained params (e.g. %20 -> +, ~ -> %7E).
+      return removed ? u.toString() : text;
     } catch {
       return text;
     }

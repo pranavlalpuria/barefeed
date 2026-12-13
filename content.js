@@ -126,7 +126,9 @@
   }
 
   function getRouteName(path) {
-    return L.getRouteName(path, Boolean((previewSettings || settings).exemptWideRoutes));
+    // Wide routes are always exempt from width rules. (The former forced-true
+    // `exemptWideRoutes` setting was dead — no UI or setter — and was removed.)
+    return L.getRouteName(path, true);
   }
 
 
@@ -1338,6 +1340,7 @@
   }
 
   const tcoFailedSignatures = new WeakMap();
+  const tcoResolvedSignatures = new WeakMap();
 
   function getTcoSignature(anchor) {
     const href = anchor.getAttribute('href') || '';
@@ -1349,10 +1352,21 @@
   function unshortenAnchor(anchor) {
     const sig = getTcoSignature(anchor);
     if (tcoFailedSignatures.get(anchor) === sig) return;
+    if (tcoResolvedSignatures.get(anchor) === sig) return;
     const resolved = resolveRealTcoUrl(anchor);
     if (resolved) {
-      anchor.dataset.bfOrigHref = anchor.getAttribute('href') || anchor.href;
+      // Store the original href only once. A re-scan sees the already-resolved
+      // href, so overwriting would destroy the original t.co link needed for
+      // OFF-restore. Exception: if React recycled this anchor to a NEW t.co
+      // link, that new link is the original to restore.
+      const currentHref = anchor.getAttribute('href') || anchor.href || '';
+      const isFreshTcoLink = /^https?:\/\/(www\.)?t\.co\//i.test(currentHref)
+        && currentHref !== anchor.dataset.bfOrigHref;
+      if (!anchor.dataset.bfOrigHref || isFreshTcoLink) {
+        anchor.dataset.bfOrigHref = currentHref;
+      }
       anchor.href = resolved;
+      tcoResolvedSignatures.set(anchor, sig);
       tcoFailedSignatures.delete(anchor);
     } else {
       tcoFailedSignatures.set(anchor, sig);
@@ -1801,7 +1815,10 @@
       TL.resetAutoSwitch();
     }
     writeLocalCache(settings);
-    if (persist) S.setSettings(settings, true);
+    // setSettings throws on a failed local write; this in-page persist is
+    // best-effort (cache + root attrs already applied), so never surface an
+    // unhandled rejection into the page tick.
+    if (persist) S.setSettings(settings, true).catch(() => {});
 
     const changedKeys = Object.keys(next).filter((k) => !sameSettingVal(prev[k], next[k]));
     if (!changedKeys.length || changedKeys.every((k) => POPUP_ONLY_KEYS.has(k))) return;

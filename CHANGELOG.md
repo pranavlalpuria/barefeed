@@ -75,3 +75,11 @@ All notable user-facing changes to Barefeed will be documented in this file.
 - Restored hiding promoted/ad DM conversations in the chat dock and `/messages` list when `hidePromotedPosts` is ON.
 - Fixed the daily time counter so overlapping visible X.com tabs count once and delayed updates keep their full time.
 - Fixed the toolbar icon flashing light icons on wake-up in dark mode by holding icon updates until the saved OS-dark choice has loaded.
+- Fixed your own tweets being hidden as ads: the rocket Promote button in your own tweet's analytics row no longer counts as a promoted-post signal, while explicit Ad labels and tracking links still hide promoted posts.
+- Fixed jumpy scrolling with Suggestions, Discover More, Home Reposts, or Inline Composer hiding on: hidden feed rows now use the safe 1px collapse instead of `display: none`, so X's scroll-height estimates stay correct.
+- Fixed a popup startup race where a very fast first click could reset all saved settings to defaults, and startup errors now show a message instead of leaving a dead popup.
+- Fixed settings saves failing silently: hung storage writes now time out safely, failed saves show a "Could not save settings" toast instead of false success, and the keyboard toggle no longer flips when its save fails.
+- Fixed copying a link followed by caption text deleting the caption, and links with no tracking parameters now keep their exact original encoding.
+- Fixed partial or older settings imports resurrecting default-hidden navigation items, invalid dropdown choices resetting to the wrong option, and mixed-case mode names (such as `PAPER`); removed the unused wide-route exemption setting with no behavior change.
+- Fixed turning off t.co unshortening restoring the long URL instead of the original short link after a re-scan.
+- Fixed Wake Slider changes being lost when closing the popup mid-drag, diagnostics hanging on an unresponsive tab, and blank-text flash on cold popup open.

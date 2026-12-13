@@ -653,6 +653,28 @@
       }, 45);
     }
 
+    function flushPendingEmit() {
+      if (!emitTimer) return;
+      clearTimeout(emitTimer);
+      emitTimer = 0;
+      if (current !== lastEmitted) {
+        lastEmitted = current;
+        onChange(current);
+      }
+    }
+
+    // Closing the popup mid-drag must not lose the pending debounced value:
+    // flush synchronously when the page hides. (destroy() also flushes, but
+    // popup teardown never calls it.)
+    function flushOnHide() {
+      flushPendingEmit();
+    }
+    function flushOnVisibilityChange() {
+      if (document.visibilityState === 'hidden') flushPendingEmit();
+    }
+    window.addEventListener('pagehide', flushOnHide);
+    document.addEventListener('visibilitychange', flushOnVisibilityChange);
+
     function paintBars() {
       const lit = Math.round(at * (barCount - 1));
       for (let i = 0; i < barEls.length; i++) {
@@ -849,14 +871,9 @@
         raf = 0;
         clearTimeout(resetPulseTimer);
         resetPulseTimer = 0;
-        if (emitTimer) {
-          clearTimeout(emitTimer);
-          emitTimer = 0;
-          if (current !== lastEmitted) {
-            lastEmitted = current;
-            onChange(current);
-          }
-        }
+        window.removeEventListener('pagehide', flushOnHide);
+        document.removeEventListener('visibilitychange', flushOnVisibilityChange);
+        flushPendingEmit();
       }
     };
   }
