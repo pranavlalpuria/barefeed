@@ -6,6 +6,8 @@ Zero-build, zero-dependency Manifest V3 browser extension for X.com (Chrome/Chro
 - `manifest.json` — Extension metadata, permissions, commands, and `version` (`X.Y.Z`).
 - `url-cleaner.js` — Shared tracking-parameter rules and `cleanTrackingUrl` helper (`BarefeedUrlCleaner`), loaded in both isolated and `MAIN` worlds.
 - `schema.js` — Single source of truth (`SETTINGS_REGISTRY`): defaults, popup metadata, presets, migrations, storage (`extApi`), and `parseMessage`.
+- `x-landmarks.js` — `xweb` selector registry (`BarefeedLandmarks.SELECTORS`), route names, nav/sidebar identification, dark-mode detection, and `data-bf-shell` layout landmark stamping, loaded before `content.js`.
+- `session.js` — Foreground daily time tracker + session-end gentle curtain (`BarefeedSession`), loaded before `content.js`.
 - `zoom.js` — 60/120Hz Image Zoom & Pan engine + lazy HD upgrade (`BarefeedZoom`), loaded before `content.js`.
 - `content.js` — Core X.com engine: zero-flash root attributes, single `MutationObserver` (`onDomTick`), signal detectors, session curtain, and live cleanup.
 - `clipboard-main.js` — Approved `MAIN`-world helper strictly for stripping tracking params on clipboard copy using `BarefeedUrlCleaner` (do not expand without explicit approval).
@@ -63,7 +65,7 @@ Every feature must obey the **ON / OFF / Navigate** contract:
   2. **DOM structure second:** How an element is built and linked, not what language it displays.
   3. **Visible text & `aria-label` text as a strict last resort:** `aria-label` changes with X.com's UI language. Never rely *only* on English words or English `aria-label` strings.
 - **RTL layout safety:** Prefer logical CSS properties (`margin-inline`, `padding-inline`, `inset-inline`) over hardcoded `left`/`right` for new layout rules.
-- **Centralized registry & layered signals:** Keep X.com selectors in the dedicated landmark/selector module (`x-landmarks.js` once extracted from `content.js`). Prefer semantic anchors (`role`, `href`, `data-slot`, `data-icon`, `data-pinned-timeline`) over utility classes, inline RGB values, or SVG path prefixes. Combine 2–3 stable clues where possible so one X.com update doesn't break detection.
+- **Centralized registry & layered signals:** Keep X.com selectors in the dedicated landmark/selector module (`x-landmarks.js`). Prefer semantic anchors (`role`, `href`, `data-slot`, `data-icon`, `data-pinned-timeline`) over utility classes, inline RGB values, or SVG path prefixes. Combine 2–3 stable clues where possible so one X.com update doesn't break detection.
 - **"Never hide real posts" law:** Explicitly protect organic tweets, replies, DMs, modals, and avatars. When a detector isn't 100% sure, leave the element visible.
 - **Fault isolation:** Guard every feature with safe checks (`?.`, `runSafe`, early returns) so one broken X.com selector never breaks unrelated toggles.
 
@@ -80,7 +82,7 @@ Every feature must obey the **ON / OFF / Navigate** contract:
 - **Single source of truth:** Declare every new setting once in `SETTINGS_REGISTRY` in `schema.js`. Never scatter fallback defaults across files.
 - **Small, single-purpose functions:** Name helpers by user-facing intent (`hidePromotedPosts`, `applyNavOrder`). Add short comments only for non-obvious X.com quirks, Safari workarounds, or performance trade-offs.
 - **Safe DOM hygiene:** Never use `innerHTML` with dynamic/untrusted data (use `textContent`, `createElement`, or `replaceSvgContent`). Keep production code free of `console.log` spam.
-- **Pre-finish self-check:** Before reporting done, verify zero JS/JSON syntax errors across all JS/JSON files (`url-cleaner.js`, `schema.js`, `zoom.js`, `content.js`, `clipboard-main.js`, `background.js`, `popup-ui.js`, `popup.js`, `manifest.json`) and confirm any new setting is wired consistently across `schema.js`, `content.js`, `popup.js`, and `styles.css` (and `popup.css` / `popup-ui.js` / `zoom.js` if applicable).
+- **Pre-finish self-check:** Before reporting done, verify zero JS/JSON syntax errors across all JS/JSON files (`url-cleaner.js`, `schema.js`, `x-landmarks.js`, `session.js`, `zoom.js`, `content.js`, `clipboard-main.js`, `background.js`, `popup-ui.js`, `popup.js`, `manifest.json`) and confirm any new setting is wired consistently across `schema.js`, `content.js`, `popup.js`, and `styles.css` (and `popup.css` / `popup-ui.js` / `zoom.js` if applicable).
 
 ## 9. Backwards Compatibility, Store Updates, Docs & Graphify
 - **Silent Chrome Web Store updates:** Never add new `permissions` or `host_permissions` in `manifest.json` without explicit user approval (new permissions pause the extension for existing users until they re-accept).

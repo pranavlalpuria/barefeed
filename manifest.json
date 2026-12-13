@@ -44,6 +44,8 @@
       "js": [
         "url-cleaner.js",
         "schema.js",
+        "x-landmarks.js",
+        "session.js",
         "zoom.js",
         "content.js"
       ],

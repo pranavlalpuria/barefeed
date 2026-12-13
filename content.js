@@ -1,8 +1,9 @@
 /* ============================================================================
    Barefeed — content.js
-   Zero-flash attribute sync, centralized X.com selector registry, dynamic
-   nav & right-sidebar discovery, auto-expand posts, clean copied links,
-   and press '/' to expand top-right Search.
+   Zero-flash attribute sync, dynamic nav & right-sidebar discovery,
+   auto-expand posts, clean copied links, and press '/' to expand top-right
+   Search. X.com selectors, routes, and layout landmarks live in
+   x-landmarks.js; the session tracker lives in session.js.
    ============================================================================ */
 (() => {
   'use strict';
@@ -12,44 +13,9 @@
 
   // === SECTION: Selectors & State ===
 
-  const SELECTORS = Object.freeze({
-    reactRoot: '#react-root',
-    banner: 'header[role="banner"], [data-bf-primary-nav="true"], nav:has(a[href="/home"], a[href="/explore"])',
-    nav: 'header[role="banner"] nav[role="navigation"], [data-bf-primary-nav="true"], nav:has(a[href="/home"], a[href="/explore"])',
-    moreBtn: '[data-testid="AppTabBar_More_Menu"], nav[role="navigation"] button[aria-haspopup="menu"], [data-bf-primary-nav="true"] button[aria-haspopup="menu"]',
-    primaryCol: '[data-testid="primaryColumn"], main',
-    sidebarCol: '[data-testid="sidebarColumn"], main + aside',
-    searchForm: 'form[role="search"]',
-    searchInput: '[data-testid="SearchBox_Search_Input"]',
-    cell: '[data-testid="cellInnerDiv"], main section ul > li[data-index], main [data-navigation-stop][data-href]',
-    tweet: 'article[data-testid="tweet"], main section ul > li[data-index] article, main [data-navigation-stop][data-href] > article',
-    showMoreBtn: '[data-testid="tweet-text-show-more-link"]',
-    socialContext: '[data-testid="socialContext"]',
-    userCell: '[data-testid="UserCell"]',
-    dropdownMenu: '#layers [data-testid="Dropdown"], #layers [role="menu"], [data-base-ui-portal] [role="menu"], [data-slot="xds-menu-content"], [role="menu"]',
-    layerMask: '#layers [data-testid="mask"]',
-    modal: '[aria-modal="true"], [role="dialog"][data-slot="xds-modal-surface"]',
-    chatDrawer: '[data-testid="chat-drawer-root"], [data-testid="DMDrawer"], [data-bf-dock="chat"], button[data-slot="xds-dock-launcher"]:has([data-icon*="chat" i], [data-icon*="message" i], [data-icon*="dm" i], [data-icon*="mail" i], [data-icon*="envelope" i], use[href*="chat" i], use[href*="message" i], use[href*="dm" i], use[href*="mail" i])',
-    // Classic RNW + xweb post text body (used for Show More fallback & excluding real tweets)
-    tweetText: 'div.letterforms-chirp, [data-testid="tweetText"]',
-    // Sidebar account switcher & post button (supports both classic RNW and xweb dock triggers)
-    accountSwitcher: '[data-testid="SideNav_AccountSwitcher_Button"], [data-bf-account-menu="true"]',
-    xdsMenuTrigger: 'button[data-slot="xds-menu-trigger"]',
-    postBtn: '[data-testid="SideNav_NewTweet_Button"], a[href="/compose/post"]',
-    profileLink: 'a[data-testid="AppTabBar_Profile_Link"], [data-bf-nav-item="profile"]',
-    // Timeline & explore ad/noise containers
-    placementTracking: '[data-testid="placementTracking"]',
-    trend: '[data-testid="trend"]',
-    notification: '[data-testid="notification"]',
-    inlineComposer: '[data-testid="tweetTextarea_0"]',
-    // Profile gate & empty-state containers
-    userName: '[data-testid="UserName"]',
-    emptyState: '[data-testid="emptyState"]',
-    emptyStateBtnText: '[data-testid="empty_state_button_text"]',
-    emptyStateBodyText: '[data-testid="empty_state_body_text"]',
-    // External t.co redirect links
-    tcoLink: 'a[href^="https://t.co/"], a[href^="http://t.co/"]'
-  });
+  const L = globalThis.BarefeedLandmarks;
+  if (!L) return;
+  const SELECTORS = L.SELECTORS;
 
   const ZERO_FLASH_NAV_ATTRS = Object.freeze({
     home: 'data-bf-hide-nav-home',
@@ -79,10 +45,8 @@
   const SAFE_SVG_TAGS = new Set(['path', 'circle', 'rect', 'polygon', 'polyline', 'line', 'ellipse']);
   const SAFE_SVG_ATTRS = ['d', 'cx', 'cy', 'r', 'rx', 'ry', 'x', 'y', 'width', 'height', 'points', 'x1', 'y1', 'x2', 'y2', 'fill-rule', 'clip-rule'];
 
-  const EXEMPT_ROUTE_RE = /^\/(i\/grok|messages|i\/chat|compose|settings)(\/|$)/i;
   const STATUS_ROUTE_RE = /^\/([^/]+\/status\/\d+|i\/articles\/)/i;
   const HOME_ROUTE_RE = /^\/(home)?$/i;
-  const SEARCH_ROUTE_RE = /^\/search(\/|$)/i;
   const EXPLORE_ROUTE_RE = /^\/explore(\/|$)/i;
   const UNREAD_TITLE_RE = /^\(\d+\+?\)\s*/;
 
@@ -105,7 +69,6 @@
   let lastPathname = location.pathname;
   let manualForYouSelected = false;
   let autoSwitchedThisVisit = false;
-  let lastMoreClickAt = 0;
   let lastSkippedProfilePath = '';
   let lastSavedNavSignature = '';
   let lastSavedSidebarSignature = '';
@@ -127,7 +90,6 @@
     timeline: true,
     dm: true,
     links: true,
-    stylesheet: true,
     fullTimeline: true,
     fullLinks: true
   };
@@ -135,7 +97,7 @@
   const pendingLinkRoots = new Set();
 
   function markAllDirty(full = true) {
-    dirty.nav = dirty.sidebar = dirty.menu = dirty.timeline = dirty.dm = dirty.links = dirty.stylesheet = true;
+    dirty.nav = dirty.sidebar = dirty.menu = dirty.timeline = dirty.dm = dirty.links = true;
     if (full) {
       dirty.fullTimeline = true;
       dirty.fullLinks = true;
@@ -153,7 +115,7 @@
   let lastSearchFitsWidth = -1;
   let lastSearchFitsTimeline = -1;
   let lastViewportSearchFits = null;
-  let lastCheckedColorScheme = null;
+  let lastCheckedThemeKey = '';
   let bodyWasMissingForDarkCheck = false;
 
   function readLocalCache() {
@@ -172,55 +134,10 @@
   }
 
   function getRouteName(path) {
-    const active = previewSettings || settings;
-    if (active.exemptWideRoutes && EXEMPT_ROUTE_RE.test(path)) return 'exempt';
-    if (HOME_ROUTE_RE.test(path)) return 'home';
-    if (SEARCH_ROUTE_RE.test(path)) return 'search';
-    if (STATUS_ROUTE_RE.test(path)) return 'status';
-    if (EXPLORE_ROUTE_RE.test(path)) return 'explore';
-    return 'profile';
+    return L.getRouteName(path, Boolean((previewSettings || settings).exemptWideRoutes));
   }
 
-  let detectedUiVersion = '';
 
-  function detectUiVersion() {
-    if (detectedUiVersion) return detectedUiVersion;
-    for (const s of document.querySelectorAll('script[src]')) {
-      const src = s.getAttribute('src') || '';
-      if (/\/x-web\/x-web\/entry-client[^/]*\.js/i.test(src)) {
-        detectedUiVersion = 'xweb';
-        return detectedUiVersion;
-      }
-      if (/\/responsive-web\/client-web(?:-legacy)?\/main\.[^/]+\.js/i.test(src)) {
-        detectedUiVersion = 'legacy';
-        return detectedUiVersion;
-      }
-    }
-    const root = document.documentElement;
-    if (document.getElementById('react-root')) {
-      detectedUiVersion = 'legacy';
-      return detectedUiVersion;
-    }
-    if (
-      root.hasAttribute('data-app-version') ||
-      root.hasAttribute('data-theme') ||
-      document.querySelector('[data-bf-primary-nav="true"], header[data-page-header]') ||
-      document.querySelector('nav:has(a[href="/home"], a[href="/explore"])')
-    ) {
-      detectedUiVersion = 'xweb';
-      return detectedUiVersion;
-    }
-    return '';
-  }
-
-  function updateUiAttribute() {
-    const root = document.documentElement;
-    if (!root) return;
-    const ui = detectUiVersion();
-    if (ui && root.getAttribute('data-bf-ui') !== ui) {
-      root.setAttribute('data-bf-ui', ui);
-    }
-  }
 
   function runSafe(fn) {
     try {
@@ -255,34 +172,23 @@
 
     const scheme = root.style.colorScheme || '';
     const xTheme = root.getAttribute('data-theme') || '';
+    const themeKey = `${xTheme}|${scheme}`;
     const hasBody = Boolean(document.body);
-    const inlineBg = document.body?.style?.backgroundColor || '';
-    const shouldCheckBody =
+    const shouldCheckDark =
       forceCheck ||
-      scheme !== lastCheckedColorScheme ||
+      themeKey !== lastCheckedThemeKey ||
       (bodyWasMissingForDarkCheck && hasBody) ||
       lastCachedXDark === null;
 
     let isXDark = lastCachedXDark === true;
-    if (xTheme === 'dark' || scheme === 'dark' || inlineBg === 'rgb(0, 0, 0)' || inlineBg === 'rgb(5, 5, 5)') {
-      isXDark = true;
-      lastCheckedColorScheme = scheme;
-      bodyWasMissingForDarkCheck = false;
-    } else if (xTheme === 'light' || inlineBg === 'rgb(255, 255, 255)') {
-      isXDark = false;
-      lastCheckedColorScheme = scheme;
-      bodyWasMissingForDarkCheck = false;
-    } else if (shouldCheckBody) {
-      lastCheckedColorScheme = scheme;
-      if (hasBody) {
+    if (shouldCheckDark) {
+      lastCheckedThemeKey = themeKey;
+      const resolved = L.resolveXDark();
+      if (resolved !== null) {
+        isXDark = resolved;
         bodyWasMissingForDarkCheck = false;
-        try {
-          const bg = getComputedStyle(document.body).backgroundColor;
-          if (bg === 'rgb(0, 0, 0)' || bg === 'rgb(5, 5, 5)') isXDark = true;
-          else if (bg === 'rgb(255, 255, 255)') isXDark = false;
-        } catch {}
       } else {
-        bodyWasMissingForDarkCheck = true;
+        bodyWasMissingForDarkCheck = !hasBody;
       }
     }
 
@@ -373,12 +279,10 @@
     root.style.setProperty('--bf-font-family', FONT_STACKS[active.fontFamily] || FONT_STACKS.default);
     root.style.setProperty('--bf-font-size', `${active.fontSize}px`);
 
-    updateUiAttribute();
     updateRouteAttribute();
+    runSafe(() => L.tagLayoutLandmarks());
     applyNavOrder(active);
     syncDocumentTitle();
-    scanRnwStylesheet();
-    syncDynamicRnwStyle();
 
     if (!active.enabled) {
       stopObserver();
@@ -391,73 +295,6 @@
   /* --------------------------------------------------------------------------
      Right Sidebar Module Classification & Dynamic Box Discovery
      -------------------------------------------------------------------------- */
-
-  function hashString32(str) {
-    let h = 2166136261;
-    for (let i = 0; i < str.length; i++) {
-      h ^= str.charCodeAt(i);
-      h = Math.imul(h, 16777619);
-    }
-    return (h >>> 0).toString(36);
-  }
-
-  function slugifyKey(prefix, label) {
-    const ascii = String(label || '')
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '_')
-      .replace(/^_+|_+$/g, '')
-      .slice(0, 32);
-    if (ascii.length >= 2) return `${prefix}${ascii}`;
-    return `${prefix}x_${hashString32(String(label || ''))}`;
-  }
-
-  function isFooterNav(el) {
-    return Boolean(
-      el &&
-      el.tagName === 'NAV' &&
-      el.querySelector('a[href*="tos"], a[href*="privacy"], a[href*="rules"]')
-    );
-  }
-
-  function identifySidebarCard(el) {
-    if (el.querySelector(SELECTORS.searchForm) || el.getAttribute('role') === 'listbox') return null;
-    if (isFooterNav(el)) {
-      return { key: 'sb_footer', label: 'Footer Links' };
-    }
-    const navFooter = Array.from(el.querySelectorAll('nav')).find(isFooterNav);
-    if (navFooter && !el.querySelector('h2, h3, [role="heading"], aside, section')) {
-      return { key: 'sb_footer', label: 'Footer Links' };
-    }
-    const labeled = el.matches('aside, section, [role="region"]')
-      ? el
-      : el.querySelector('aside[aria-label], section[aria-label], [role="region"][aria-label]');
-    const aria = labeled?.getAttribute('aria-label')?.trim() || '';
-    const heading = el.querySelector('h2 span, h2, h3 span, h3, [role="heading"]');
-    const hText = heading?.textContent?.trim() || '';
-    let fallbackSpanText = '';
-    if (!aria && !hText) {
-      for (const sp of el.querySelectorAll('div[dir="ltr"] > span, span')) {
-        if (sp.closest('a, button, [role="button"]')) continue;
-        const txt = (sp.textContent || '').trim();
-        if (txt.length >= 2 && txt.length <= 48) {
-          fallbackSpanText = txt;
-          break;
-        }
-      }
-    }
-    const displayLabel = aria || hText || fallbackSpanText;
-
-    if (el.querySelector('a[href*="/i/premium"], a[href*="/i/verified"], [data-testid="super-upsell-UpsellCardRenderProperties"]')) {
-      return { key: 'sb_subscribe_to_premium', label: displayLabel || 'Subscribe to Premium' };
-    }
-    if (el.querySelector('[data-testid="grokBotMark"], a[href^="/i/grok"], svg[data-icon*="grok" i], use[href*="grok" i]')) {
-      return { key: 'sb_grok', label: displayLabel || 'Grok' };
-    }
-    if (displayLabel) {
-      return { key: slugifyKey('sb_', displayLabel), label: displayLabel };
-    }
-    return null;
-  }
 
   function classifySidebarModules() {
     const sidebar = document.querySelector(SELECTORS.sidebarCol);
@@ -523,7 +360,7 @@
       if (el.parentElement?.closest('[data-bf-sb-card]')) continue;
       if (!stackSiblings.length && el.tagName === 'DIV' && el.querySelectorAll('section, aside, nav[data-bf-sidebar-footer="true"], h2, h3, [role="heading"]').length > 1) continue;
 
-      const info = identifySidebarCard(el);
+      const info = L.identifySidebarCard(el);
       if (!info) continue;
 
       let cardRoot = el;
@@ -590,21 +427,8 @@
   const NON_SIDEBAR_HREF_RE = /^\/(settings|download_data|download_your_data|about|tos|privacy|rules|help|logout|login|account|i\/flow)(\/|$)/i;
   const RESERVED_SINGLE_SEGMENT_RE = /^\/(home|explore|notifications|messages|follow|jobs|settings|search|compose|tos|privacy|rules|about|help|login|logout|account)$/i;
 
-  function getSvgIconName(el) {
-    const svgIcon = el.querySelector('svg[data-icon]')?.getAttribute('data-icon') || '';
-    if (svgIcon) return svgIcon.toLowerCase();
-    const useHref = el.querySelector('svg use')?.getAttribute('href') || el.querySelector('svg use')?.getAttribute('xlink:href') || '';
-    return useHref.toLowerCase();
-  }
-
   function getPrimaryNav() {
-    return document.querySelector('header[role="banner"] nav[role="navigation"]')
-      || document.querySelector('[data-bf-primary-nav="true"]')
-      || Array.from(document.querySelectorAll('nav')).find((n) =>
-        !isFooterNav(n) &&
-        Boolean(n.querySelector('[data-testid="AppTabBar_Home_Link"], [data-testid="AppTabBar_Explore_Link"], [data-testid="AppTabBar_More_Menu"], a[href="/home"], a[href="/explore"]'))
-      )
-      || null;
+    return L.getPrimaryNav();
   }
 
   function tagPrimaryChrome() {
@@ -614,13 +438,19 @@
       const railRoot = nav.closest('header[role="banner"]') || nav.parentElement?.parentElement;
       if (railRoot) {
         const acctBtn =
-          railRoot.querySelector('[data-testid="SideNav_AccountSwitcher_Button"]') ||
           Array.from(railRoot.querySelectorAll(SELECTORS.xdsMenuTrigger)).find((btn) =>
             !nav.contains(btn) &&
             Boolean(btn.querySelector('img[src*="profile_images"], [data-slot*="avatar" i], [data-icon="icon-more-dots-hor"], use[href="#icon-more-dots-hor"]'))
-          );
+          ) || null;
         if (acctBtn && acctBtn.dataset.bfAccountMenu !== 'true') {
           acctBtn.dataset.bfAccountMenu = 'true';
+        }
+        if (acctBtn) {
+          const dotsIcon = acctBtn.querySelector('svg[data-icon="icon-more-dots-hor"], use[href="#icon-more-dots-hor"]');
+          const dotsTarget = dotsIcon?.closest('button, [role="button"]') || dotsIcon?.parentElement || null;
+          if (dotsTarget && dotsTarget !== acctBtn && dotsTarget.dataset.bfAccountDots !== 'true') {
+            dotsTarget.dataset.bfAccountDots = 'true';
+          }
         }
         const postBtn = railRoot.querySelector(SELECTORS.postBtn);
         const postInner = postBtn?.querySelector(':scope > div');
@@ -636,14 +466,14 @@
     const sidebar = document.querySelector(SELECTORS.sidebarCol);
     if (sidebar) {
       for (const n of sidebar.querySelectorAll('nav')) {
-        if (isFooterNav(n) && n.dataset.bfSidebarFooter !== 'true') {
+        if (L.isFooterNav(n) && n.dataset.bfSidebarFooter !== 'true') {
           n.dataset.bfSidebarFooter = 'true';
         }
       }
     }
 
     for (const dock of document.querySelectorAll('button[data-slot="xds-dock-launcher"]')) {
-      const icon = getSvgIconName(dock);
+      const icon = L.getSvgIconName(dock);
       let kind = '';
       if (icon.includes('grok')) kind = 'grok';
       else if (/(chat|message|dm|mail|envelope)/.test(icon)) kind = 'chat';
@@ -652,49 +482,7 @@
   }
 
   function identifyNavKey(el, displayLabel) {
-    const testId = el.getAttribute('data-testid') || '';
-    if (testId === 'AppTabBar_More_Menu' || testId === 'SideNav_NewTweet_Button' || testId === 'SideNav_AccountSwitcher_Button') return null;
-    if (el.tagName === 'BUTTON' && (el.getAttribute('aria-haspopup') === 'menu' || el.dataset.slot === 'xds-menu-trigger')) return null;
-
-    const href = (el.getAttribute('href') || '').toLowerCase();
-    if (href) {
-      if (href === '/compose/post' || href.startsWith('/compose/post?')) return null;
-      if (/^https?:\/\//i.test(href) && !/^https?:\/\/((www|mobile)\.)?(x|twitter)\.com\//i.test(href)) return null;
-      if (NON_SIDEBAR_HREF_RE.test(href)) return null;
-    }
-
-    const icon = getSvgIconName(el);
-    if (icon.includes('more-circle') || icon.includes('more-dots')) return null;
-
-    if (testId === 'AppTabBar_Home_Link' || href === '/home' || icon.includes('home')) return 'home';
-    if (testId === 'AppTabBar_Explore_Link' || href === '/explore' || icon.includes('search') || icon.includes('explore') || icon.includes('magnifying')) return 'explore';
-    if (testId === 'AppTabBar_Notifications_Link' || href === '/notifications' || icon.includes('bell') || icon.includes('notif')) return 'notifications';
-    if (testId === 'AppTabBar_DirectMessage_Link' || href === '/messages' || href === '/i/chat' || icon.includes('message') || icon.includes('chat') || icon.includes('mail') || icon.includes('dm')) return 'messages';
-    if (href.includes('/calls') || icon.includes('call') || icon.includes('phone')) return 'calls';
-    if (href.includes('connect_people') || href.includes('follow_people') || href === '/follow' || icon.includes('follow')) return 'follow';
-    if (href.startsWith('/i/grok') || icon.includes('grok')) return 'grok';
-    if (href.endsWith('/lists') || href.startsWith('/i/lists') || icon.includes('list')) return 'lists';
-    if (href.includes('/history') || href.includes('bookmarks') || icon.includes('bookmark') || icon.includes('history')) return 'history';
-    if (href.endsWith('/communities') || href.startsWith('/i/communities') || icon.includes('communit')) return 'communities';
-    if (href.includes('verified-orgs') || href.startsWith('/i/premium-business') || icon.includes('verified-org') || icon.includes('briefcase') || icon.includes('building')) return 'verifiedOrgs';
-    if (testId === 'premium-signup-tab' || href.includes('/i/premium') || icon.includes('premium')) return 'premium';
-    if (href.startsWith('/jobs') || icon.includes('job')) return 'jobs';
-    if (href.includes('creator') || href.includes('/i/jf/') || icon.includes('creator') || icon.includes('studio')) return 'creatorStudio';
-    if (
-      testId === 'AppTabBar_Profile_Link' ||
-      icon.includes('person') ||
-      icon.includes('profile') ||
-      icon.includes('user') ||
-      (/^\/[a-z0-9_]{1,15}$/i.test(href) && !RESERVED_SINGLE_SEGMENT_RE.test(href))
-    ) {
-      return 'profile';
-    }
-
-    const label = (displayLabel || '').trim();
-    if (label) {
-      return slugifyKey('custom_', label);
-    }
-    return null;
+    return L.identifyNavKey(el, displayLabel);
   }
 
   function extractSafeSvg(el) {
@@ -760,9 +548,6 @@
     for (const el of nav.querySelectorAll('a, button, [role="link"], [role="button"]')) {
       if (el.closest('#layers, [role="menu"], [data-testid="Dropdown"], [role="dialog"], footer')) continue;
       if (el.parentElement?.closest('nav :is(a, button, [role="link"], [role="button"])')) continue;
-      const tid = el.getAttribute('data-testid') || '';
-      if (tid === 'AppTabBar_More_Menu' || tid === 'SideNav_NewTweet_Button' || tid === 'SideNav_AccountSwitcher_Button') continue;
-
       const rawLabel = cleanNavLabel(el);
       const key = identifyNavKey(el, rawLabel);
       if (!key) continue;
@@ -822,7 +607,7 @@
         ch.style.removeProperty('order');
       }
     }
-    const moreBtn = nav.querySelector('[data-testid="AppTabBar_More_Menu"], button[aria-haspopup="menu"]');
+    const moreBtn = nav.querySelector('button[aria-haspopup="menu"]');
     if (moreBtn) {
       if (enabled) {
         if (moreBtn.style.order !== tailOrder) moreBtn.style.order = tailOrder;
@@ -838,15 +623,7 @@
      -------------------------------------------------------------------------- */
 
   function findMoreMenu() {
-    const recentlyClicked = Date.now() - lastMoreClickAt < 1800;
-    for (const menu of document.querySelectorAll(SELECTORS.dropdownMenu)) {
-      if (menu.dataset.bfIsMoreMenu === '1') return menu;
-      if (recentlyClicked || menu.querySelector('a[href="/settings"], a[href^="/settings/"], a[href="/i/monetization"]')) {
-        menu.dataset.bfIsMoreMenu = '1';
-        return menu;
-      }
-    }
-    return null;
+    return L.findMoreMenu();
   }
 
   function extractNativeMenuFont(menu) {
@@ -923,9 +700,7 @@
       link.addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();
-        const mask = document.querySelector(SELECTORS.layerMask);
-        if (mask instanceof HTMLElement) mask.click();
-        else document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true }));
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true }));
         requestAnimationFrame(() => origEl.click());
       });
 
@@ -992,119 +767,6 @@
       }
     });
     titleObserver.observe(titleEl, { childList: true, characterData: true, subtree: true });
-  }
-
-  // === SECTION: Stylesheet Scan ===
-  /* --------------------------------------------------------------------------
-     React Native Web Stylesheet Scan (Full-Cascade Fonts & Zero-Flash Unblur)
-     -------------------------------------------------------------------------- */
-
-  let rnwStyleEl = null;
-  let rnwScannedCount = 0;
-  const rnwFontSelectors = new Set();
-  const rnwBlurSelectors = new Set();
-  let lastDynamicRnwCss = '';
-  let dynamicRnwStyleEl = null;
-
-  function expandSelectorList(selectorText, prefix) {
-    return selectorText
-      .split(',')
-      .map((s) => s.trim())
-      .filter(Boolean)
-      .map((s) => `${prefix} ${s}`);
-  }
-
-  function syncDynamicRnwStyle() {
-    const needFonts = settings.enabled && settings.fontFamily !== 'default' && rnwFontSelectors.size > 0;
-    const needUnblur = settings.enabled && settings.autoShowSensitiveMedia && rnwBlurSelectors.size > 0;
-
-    if (!needFonts && !needUnblur) {
-      const stale = dynamicRnwStyleEl || document.getElementById('bf-dynamic-rnw');
-      if (stale) stale.remove();
-      dynamicRnwStyleEl = null;
-      lastDynamicRnwCss = '';
-      return;
-    }
-
-    const parts = [];
-    if (needFonts) {
-      const fontPrefix = 'html[data-bf-enabled="true"]:is([data-bf-font-family="system"], [data-bf-font-family="serif"], [data-bf-font-family="mono"])';
-      const sels = Array.from(rnwFontSelectors).flatMap((s) => expandSelectorList(s, fontPrefix));
-      if (sels.length) {
-        parts.push(`${sels.join(',\n')} {\n  font-family: var(--bf-font-family) !important;\n}`);
-      }
-    }
-    if (needUnblur) {
-      const blurPrefix = 'html[data-bf-enabled="true"][data-bf-auto-show-sensitive="true"]';
-      const unblurSels = Array.from(rnwBlurSelectors).flatMap((s) => expandSelectorList(s, blurPrefix));
-      const overlaySels = unblurSels.map((s) => `${s} + div`);
-      if (unblurSels.length) {
-        parts.push(`${unblurSels.join(',\n')} {\n  filter: none !important;\n}\n${overlaySels.join(',\n')} {\n  display: none !important;\n}`);
-      }
-    }
-
-    const css = parts.join('\n');
-    if (css === lastDynamicRnwCss && dynamicRnwStyleEl?.isConnected) return;
-    lastDynamicRnwCss = css;
-
-    if (!dynamicRnwStyleEl || !dynamicRnwStyleEl.isConnected) {
-      dynamicRnwStyleEl = document.getElementById('bf-dynamic-rnw');
-      if (!dynamicRnwStyleEl) {
-        dynamicRnwStyleEl = document.createElement('style');
-        dynamicRnwStyleEl.id = 'bf-dynamic-rnw';
-        (document.head || document.documentElement).appendChild(dynamicRnwStyleEl);
-      }
-    }
-    dynamicRnwStyleEl.textContent = css;
-  }
-
-  function scanRnwStylesheet() {
-    if (!settings.enabled) return;
-    if (settings.fontFamily === 'default' && !settings.autoShowSensitiveMedia) return;
-
-    const styleEl = document.querySelector('style#react-native-stylesheet');
-    if (!(styleEl instanceof HTMLStyleElement)) return;
-
-    let rules;
-    try {
-      rules = styleEl.sheet?.cssRules;
-    } catch {
-      return;
-    }
-    if (!rules) return;
-
-    if (styleEl !== rnwStyleEl || rules.length < rnwScannedCount) {
-      rnwStyleEl = styleEl;
-      rnwScannedCount = 0;
-      rnwFontSelectors.clear();
-      rnwBlurSelectors.clear();
-    }
-
-    if (rnwScannedCount >= rules.length) return;
-
-    let added = false;
-    for (let i = rnwScannedCount; i < rules.length; i++) {
-      const rule = rules[i];
-      if (!(rule instanceof CSSStyleRule) || !rule.selectorText) continue;
-      try {
-        const ff = rule.style.fontFamily;
-        if (ff && ff.includes('TwitterChirp') && !ff.includes('TwitterChirpExtendedHeavy')) {
-          if (!rnwFontSelectors.has(rule.selectorText)) {
-            rnwFontSelectors.add(rule.selectorText);
-            added = true;
-          }
-        }
-        const flt = rule.style.filter;
-        if (flt && flt.includes('blur(30px)')) {
-          if (!rnwBlurSelectors.has(rule.selectorText)) {
-            rnwBlurSelectors.add(rule.selectorText);
-            added = true;
-          }
-        }
-      } catch {}
-    }
-    rnwScannedCount = rules.length;
-    if (added) syncDynamicRnwStyle();
   }
 
   // === SECTION: Timeline & Feed Classification ===
@@ -1226,13 +888,14 @@
       detachTitleObserver();
     }
     if (!active.enabled) {
+      L.clearLayoutLandmarks?.();
       clearAttrs(
         '[data-bf-has-search], [data-bf-sb-card], [data-bf-sb-hidden]',
         ['data-bf-has-search', 'data-bf-sb-card', 'data-bf-sb-hidden']
       );
       clearAttrs(
-        '[data-bf-nav-item], [data-bf-nav-label], [data-bf-nav-hidden], [data-bf-primary-nav], [data-bf-account-menu], [data-bf-sidebar-footer], [data-bf-post-label], [data-bf-dock]',
-        ['data-bf-nav-item', 'data-bf-nav-label', 'data-bf-nav-hidden', 'data-bf-primary-nav', 'data-bf-account-menu', 'data-bf-sidebar-footer', 'data-bf-post-label', 'data-bf-dock']
+        '[data-bf-nav-item], [data-bf-nav-label], [data-bf-nav-hidden], [data-bf-primary-nav], [data-bf-account-menu], [data-bf-account-dots], [data-bf-sidebar-footer], [data-bf-post-label], [data-bf-dock]',
+        ['data-bf-nav-item', 'data-bf-nav-label', 'data-bf-nav-hidden', 'data-bf-primary-nav', 'data-bf-account-menu', 'data-bf-account-dots', 'data-bf-sidebar-footer', 'data-bf-post-label', 'data-bf-dock']
       );
       clearAttrs(
         '[data-bf-checked], [data-bf-cell-sig], [data-bf-checked-repost]',
@@ -1322,7 +985,8 @@
   }
 
   function computeIsPromotedCell(cell) {
-    if (cell.querySelector(`${SELECTORS.placementTracking} article[data-testid="tweet"]`)) return true;
+    const ptWrap = cell.querySelector(SELECTORS.placementTracking);
+    if (ptWrap && ptWrap.querySelector('article') && !ptWrap.querySelector('video, [data-testid="videoPlayer"]')) return true;
     if (cell.querySelector(`${SELECTORS.trend} path[d^="${PROMOTED_SVG_PREFIX}"]`)) return true;
     if (cell.querySelector(`${SELECTORS.notification} svg path[d^="${NOTIF_AD_SVG_PREFIX}"]`)) return true;
 
@@ -1405,52 +1069,29 @@
 
   function maybeSkipSensitiveProfileGate() {
     if (!settings.enabled || !settings.autoShowSensitiveMedia) return;
-    if (getRouteName(location.pathname) !== 'profile' || location.pathname.startsWith('/notifications')) return;
+    if (getRouteName(location.pathname) !== 'profile') return;
     if (lastSkippedProfilePath === location.pathname) return;
 
     const primary = document.querySelector(SELECTORS.primaryCol);
     if (!primary || primary.querySelector(SELECTORS.tweet)) return;
     if (primary.querySelector('[data-testid$="-unblock"]')) return;
 
-    // xweb sensitive profile gate: require valid profile stats + sensitive warning icon + non-header/non-follow button
-    if (detectUiVersion() === 'xweb') {
-      const hasProfileStats = Boolean(primary.querySelector('a[href$="/followers"], a[href$="/following"], a[href$="/verified_followers"]'));
-      if (!hasProfileStats) return;
-      for (const box of primary.querySelectorAll('section, div')) {
-        if (box.closest('header, [role="tablist"]') || box.querySelector('a[href$="/followers"], a[href$="/following"], a[href*="rules"], a[href*="suspended"]')) continue;
-        if (!box.querySelector('svg[data-icon*="eye" i], svg[data-icon*="warning" i], use[href*="eye" i], use[href*="warning" i]')) continue;
-        const btns = Array.from(box.querySelectorAll('button')).filter((b) =>
-          !b.querySelector('svg') &&
-          !b.closest('a, [role="tablist"]') &&
-          !/-(follow|unfollow|unblock)$/.test(b.getAttribute('data-testid') || '')
-        );
-        if (btns.length !== 1 || btns[0].dataset.bfAutoSkipped === '1') continue;
-        btns[0].dataset.bfAutoSkipped = '1';
-        lastSkippedProfilePath = location.pathname;
-        btns[0].click();
-        return;
-      }
-    }
-
-    if (!primary.querySelector(SELECTORS.userName)) return;
-
-    for (const container of primary.querySelectorAll(SELECTORS.emptyState)) {
-      if (container.querySelector('a[href*="rules"], a[href*="suspended"]')) continue;
-      const btnText = container.querySelector(SELECTORS.emptyStateBtnText);
-      if (!btnText || btnText.dataset.bfAutoSkipped === '1') continue;
-
-      const clickable = btnText.closest('button, [role="button"]') || btnText;
-      if (clickable.dataset.bfAutoSkipped === '1') continue;
-      if (clickable.querySelector('svg')) continue;
-      if (clickable.closest('[data-testid$="-follow"], [data-testid$="-unblock"], [data-testid$="-unfollow"]')) continue;
-
-      const hasBodyText = Boolean(container.querySelector(SELECTORS.emptyStateBodyText));
-      if (!hasBodyText) continue;
-
-      clickable.dataset.bfAutoSkipped = '1';
-      btnText.dataset.bfAutoSkipped = '1';
+    // Sensitive profile gate: require profile stats + a warning icon + a
+    // single non-header/non-follow button before skipping (never guess).
+    const hasProfileStats = Boolean(primary.querySelector('a[href$="/followers"], a[href$="/following"], a[href$="/verified_followers"]'));
+    if (!hasProfileStats) return;
+    for (const box of primary.querySelectorAll('section, div')) {
+      if (box.closest('header, [role="tablist"]') || box.querySelector('a[href$="/followers"], a[href$="/following"], a[href*="rules"], a[href*="suspended"]')) continue;
+      if (!box.querySelector('svg[data-icon*="eye" i], svg[data-icon*="warning" i], use[href*="eye" i], use[href*="warning" i]')) continue;
+      const btns = Array.from(box.querySelectorAll('button')).filter((b) =>
+        !b.querySelector('svg') &&
+        !b.closest('a, [role="tablist"]') &&
+        !/-(follow|unfollow|unblock)$/.test(b.getAttribute('data-testid') || '')
+      );
+      if (btns.length !== 1 || btns[0].dataset.bfAutoSkipped === '1') continue;
+      btns[0].dataset.bfAutoSkipped = '1';
       lastSkippedProfilePath = location.pathname;
-      clickable.click();
+      btns[0].click();
       return;
     }
   }
@@ -1826,11 +1467,11 @@
       }
 
       if (!incremental || checkDm) {
-        const dmDrawer = document.querySelector('[data-testid="DMDrawer"]');
-        if (DM_ROUTE_RE.test(location.pathname) || dmDrawer) {
+        const dmDockBtn = document.querySelector(SELECTORS.chatDrawer);
+        if (DM_ROUTE_RE.test(location.pathname) || dmDockBtn) {
           const dmRoots = [];
           if (DM_ROUTE_RE.test(location.pathname) && primary) dmRoots.push(primary);
-          if (dmDrawer && (!primary || !primary.contains(dmDrawer))) dmRoots.push(dmDrawer);
+          if (dmDockBtn && document.querySelector('[data-testid="conversation"]')) dmRoots.push(document.body);
           for (const rootEl of dmRoots) {
             for (const conv of rootEl.querySelectorAll('[data-testid="conversation"]')) {
               syncPromotedHidden(conv.closest(SELECTORS.cell) || conv, isPromotedConversation(conv));
@@ -2030,9 +1671,7 @@
 
   function maybeScheduleFirstLoadToast() {
     if (firstToastChecked || firstToastScheduled || !settings.enabled) return;
-    const feedRendered = Boolean(document.querySelector(
-      '[data-testid="primaryColumn"] article[data-testid="tweet"], [data-testid="primaryColumn"] [data-testid="cellInnerDiv"], main section ul > li[data-index] article'
-    ));
+    const feedRendered = Boolean(document.querySelector(SELECTORS.cell));
     if (!feedRendered) return;
     firstToastScheduled = true;
     S.getFirstToastSeen().then((seen) => {
@@ -2086,37 +1725,35 @@
 
     const needNav = dirty.nav;
     const needSidebar = dirty.sidebar;
-    const needMenu = dirty.menu || (Date.now() - lastMoreClickAt < 1800);
+    const needMenu = dirty.menu;
     const needTimeline = dirty.timeline;
     const needDm = dirty.dm;
     const needLinks = dirty.links;
-    const needStylesheet = dirty.stylesheet || needTimeline || needNav || needSidebar || needMenu;
     const fullTimeline = dirty.fullTimeline;
     const fullLinks = dirty.fullLinks;
     const changedCells = fullTimeline ? null : Array.from(dirtyCells);
     const linkRoots = fullLinks ? null : Array.from(pendingLinkRoots);
 
-    dirty.nav = dirty.sidebar = dirty.menu = dirty.timeline = dirty.dm = dirty.links = dirty.stylesheet = false;
+    dirty.nav = dirty.sidebar = dirty.menu = dirty.timeline = dirty.dm = dirty.links = false;
     dirty.fullTimeline = dirty.fullLinks = false;
     dirtyCells.clear();
     pendingLinkRoots.clear();
 
-    updateUiAttribute();
     syncDynamicRootAttrs();
-    if (needStylesheet) runSafe(scanRnwStylesheet);
     runSafe(ensureExitZenButton);
     runSafe(maybeScheduleFirstLoadToast);
 
-    const reactRoot = document.querySelector(SELECTORS.reactRoot);
-    if (reactRoot && observedRoot !== reactRoot && domObserver) {
+    const observeRoot = document.body || document.documentElement;
+    if (observeRoot && observedRoot !== observeRoot && domObserver) {
       domObserver.disconnect();
-      domObserver.observe(reactRoot, { childList: true, subtree: true });
-      observedRoot = reactRoot;
+      domObserver.observe(observeRoot, { childList: true, subtree: true });
+      observedRoot = observeRoot;
     }
 
     globalThis.BarefeedZoom?.pruneDisconnected();
 
     if (needNav || needSidebar) runSafe(tagPrimaryChrome);
+    if (needNav || needSidebar) runSafe(() => L.tagLayoutLandmarks());
     if (needNav) runSafe(scanAndSyncNavItems);
     if (needSidebar) runSafe(classifySidebarModules);
     if (needMenu) runSafe(syncMoreMenu);
@@ -2191,15 +1828,14 @@
           continue;
         }
 
-        if (t.id === 'react-native-stylesheet' || t.closest('head')) {
-          dirty.stylesheet = true;
+        if (t.closest('head')) {
           continue;
         }
 
         if (
           t.closest(SELECTORS.nav) ||
           t.closest(SELECTORS.banner) ||
-          t.closest('[data-bf-account-menu="true"], [data-testid="SideNav_AccountSwitcher_Button"], [data-testid="SideNav_NewTweet_Button"], button[data-slot="xds-dock-launcher"]')
+          t.closest('[data-bf-account-menu="true"], [data-bf-shell="nav-rail"], button[data-slot="xds-dock-launcher"]')
         ) {
           dirty.nav = true;
           continue;
@@ -2231,7 +1867,7 @@
           continue;
         }
 
-        if (t.closest('[data-testid="DMDrawer"], [data-testid="conversation"]')) {
+        if (t.closest('[data-bf-dock="chat"], [data-testid="conversation"]')) {
           dirty.timeline = true;
           dirty.dm = true;
           continue;
@@ -2268,13 +1904,10 @@
           continue;
         }
 
-        // Broad container mutation (#react-root / body / shell wrapper): inspect added subtrees
+        // Broad container mutation (body / shell wrapper): inspect added subtrees
         let matchedShellChild = false;
         for (const n of m.addedNodes) {
           if (!(n instanceof Element) || isBarefeedNode(n)) continue;
-          if (n.tagName === 'STYLE' || n.querySelector('style#react-native-stylesheet')) {
-            dirty.stylesheet = true;
-          }
           if (n.matches(SELECTORS.banner) || n.querySelector(SELECTORS.nav)) {
             dirty.nav = true;
             matchedShellChild = true;
@@ -2288,8 +1921,8 @@
             matchedShellChild = true;
           }
           if (
-            n.matches(`${SELECTORS.primaryCol}, [role="dialog"], [aria-modal="true"], [data-testid="DMDrawer"]`) ||
-            n.querySelector(`${SELECTORS.primaryCol}, [role="dialog"], [aria-modal="true"], [data-testid="DMDrawer"]`)
+            n.matches(`${SELECTORS.primaryCol}, [role="dialog"], [aria-modal="true"]`) ||
+            n.querySelector(`${SELECTORS.primaryCol}, [role="dialog"], [aria-modal="true"]`)
           ) {
             dirty.timeline = true;
             dirty.dm = true;
@@ -2308,7 +1941,7 @@
 
       if (hasWork) scheduleDomTick();
     });
-    const target = document.querySelector(SELECTORS.reactRoot) || document.body || document.documentElement || document;
+    const target = document.body || document.documentElement || document;
     observedRoot = target;
     domObserver.observe(target, { childList: true, subtree: true });
     syncDynamicRootAttrs(true);
@@ -2412,10 +2045,6 @@
 
   document.addEventListener('click', (e) => {
     if (!(e.target instanceof Element)) return;
-    if (e.target.closest(SELECTORS.moreBtn)) {
-      lastMoreClickAt = Date.now();
-      scheduleDomTick();
-    }
     const tab = e.target.closest('[role="tab"]');
     if (tab && HOME_ROUTE_RE.test(location.pathname)) {
       const primaryTablist = document.querySelector(`${SELECTORS.primaryCol} [role="tablist"]`);
@@ -2475,13 +2104,16 @@
     const switcherBtn = event.target.closest(SELECTORS.accountSwitcher) ||
       (() => {
         const trigger = event.target.closest(SELECTORS.xdsMenuTrigger);
-        if (!trigger || trigger.closest('main, [data-testid="primaryColumn"], aside, [data-testid="sidebarColumn"]')) return null;
+        if (!trigger || trigger.closest('main, aside')) return null;
         return trigger.querySelector('img[src*="profile_images"], [data-slot*="avatar" i]') ? trigger : null;
       })();
     if (!switcherBtn) return null;
 
-    const dotsBtn = switcherBtn.querySelector(':scope > div:nth-child(3)') ||
-      switcherBtn.querySelector('svg:has(use[href="#icon-more-dots-hor"])')?.parentElement;
+    const dotsBtn = switcherBtn.querySelector('[data-bf-account-dots="true"]') ||
+      (() => {
+        const icon = switcherBtn.querySelector('svg[data-icon="icon-more-dots-hor"], use[href="#icon-more-dots-hor"]');
+        return icon?.closest('button, [role="button"]') || icon?.parentElement || null;
+      })();
     if (dotsBtn && dotsBtn.contains(event.target)) return null;
 
     return switcherBtn;
@@ -2607,7 +2239,7 @@
         .filter(Boolean).join(' ');
       const info = `w:${Math.round(r.width)}x${Math.round(r.height)} @${Math.round(r.left)},${Math.round(r.top)} maxW:${cs.maxWidth} disp:${cs.display} flex:${cs.flex} pos:${cs.position} tf:${cs.transform}`;
       let out = `${'  '.repeat(depth)}<${el.tagName.toLowerCase()}${attrs ? ' ' + attrs : ''} [${info}]>\n`;
-      if (el.getAttribute('data-testid') === 'primaryColumn' || el.tagName === 'MAIN') return out;
+      if (el.tagName === 'MAIN') return out;
       for (const child of el.children) out += dump(child, depth + 1, maxDepth);
       return out;
     };
@@ -2616,7 +2248,7 @@
     const bannerEl = document.querySelector(SELECTORS.banner);
     const primaryEl = document.querySelector(SELECTORS.primaryCol);
     const sidebarEl = document.querySelector(SELECTORS.sidebarCol);
-    const rootEl = document.querySelector('div:has(> main + aside)')?.parentElement || bannerEl?.parentElement;
+    const rootEl = document.querySelector('[data-bf-shell="root"]') || document.querySelector('[data-bf-shell="columns"]') || bannerEl?.parentElement;
     const searchEl = sidebarEl?.querySelector(SELECTORS.searchForm)?.parentElement?.parentElement;
     const chatBtn = document.querySelector(SELECTORS.chatDrawer);
     const drawerEl = chatBtn?.closest('div.fixed, [class*="fixed"]') || chatBtn?.parentElement?.parentElement;
@@ -2789,12 +2421,12 @@
     const prev = settings;
     const wasEnabled = prev.enabled;
     if (wasEnabled && !next.enabled) {
-      flushDailySeconds();
-      dismissSessionCurtain();
+      globalThis.BarefeedSession?.flushDailySeconds();
+      globalThis.BarefeedSession?.dismissSessionCurtain();
     }
     settings = next;
     if (!wasEnabled && next.enabled && document.visibilityState === 'visible') {
-      activeTickStartedAt = Date.now();
+      globalThis.BarefeedSession?.noteTickStarted();
     }
     if (prev.feedMode !== next.feedMode) {
       autoSwitchedThisVisit = false;
@@ -2824,10 +2456,6 @@
       dirty.sidebar = true;
       needTick = true;
     }
-    if (prev.fontFamily !== next.fontFamily || prev.autoShowSensitiveMedia !== next.autoShowSensitiveMedia) {
-      dirty.stylesheet = true;
-      needTick = true;
-    }
     if ((!prev.hidePostGrok && next.hidePostGrok) || (!prev.autoExpandPosts && next.autoExpandPosts)) {
       document.querySelectorAll('[data-bf-checked]').forEach((el) => el.removeAttribute('data-bf-checked'));
     }
@@ -2851,204 +2479,8 @@
 
   S.onSettingsChanged((next) => applySettingsUpdate(next));
 
-  // === SECTION: Session Tracker & Gentle Curtain ===
-  /* --------------------------------------------------------------------------
-     Foreground Daily Time Tracker + Session End Gentle Curtain
-     -------------------------------------------------------------------------- */
-
-  let activeTickStartedAt = (document.visibilityState === 'visible' && settings.enabled) ? Date.now() : 0;
-  let sessionStateCache = null;
-  let sessionEndTimer = 0;
-  let deferredCurtain = false;
-  let activeCurtainDuration = 0;
-  let flushInFlight = false;
-
-  function formatTodayDuration(totalSeconds) {
-    const secs = Math.max(0, Math.floor(Number(totalSeconds) || 0));
-    if (secs < 60) return `${secs}s`;
-    const mins = Math.floor(secs / 60);
-    if (mins < 60) return `${mins}m`;
-    const hours = Math.floor(mins / 60);
-    const remMins = mins % 60;
-    return remMins > 0 ? `${hours}h ${remMins}m` : `${hours}h`;
-  }
-
-  function isComposerFocused() {
-    const el = document.activeElement;
-    return Boolean(el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable));
-  }
-
-  async function flushDailySeconds() {
-    if (flushInFlight) return sessionStateCache;
-    if (!activeTickStartedAt) return sessionStateCache;
-    const now = Date.now();
-    const elapsedSec = Math.floor((now - activeTickStartedAt) / 1000);
-    if (elapsedSec < 1) {
-      if (document.visibilityState !== 'visible' || !settings.enabled) {
-        activeTickStartedAt = 0;
-      }
-      return sessionStateCache;
-    }
-    activeTickStartedAt = (document.visibilityState === 'visible' && settings.enabled) ? now : 0;
-    flushInFlight = true;
-    try {
-      const current = await S.getSessionState();
-      const today = S.getLocalDateString();
-      const baseSecs = current.todayDate === today ? current.todaySeconds : 0;
-      const updated = await S.setSessionState({
-        ...current,
-        todayDate: today,
-        todaySeconds: baseSecs + elapsedSec
-      });
-      sessionStateCache = updated;
-      return updated;
-    } catch {
-      return sessionStateCache;
-    } finally {
-      flushInFlight = false;
-    }
-  }
-
-  function dismissSessionCurtain() {
-    deferredCurtain = false;
-    clearTimeout(sessionEndTimer);
-    sessionEndTimer = 0;
-    const existing = document.getElementById('bf-session-curtain');
-    if (existing) existing.remove();
-  }
-
-  function showSessionCurtain(durationMin, todaySeconds) {
-    if (!document.body || !settings.enabled) return;
-    const existing = document.getElementById('bf-session-curtain');
-    if (existing) existing.remove();
-
-    const curtain = document.createElement('div');
-    curtain.id = 'bf-session-curtain';
-    curtain.setAttribute('role', 'dialog');
-    curtain.setAttribute('aria-modal', 'true');
-    curtain.setAttribute('aria-labelledby', 'bf-curtain-title');
-
-    const card = document.createElement('div');
-    card.className = 'bf-curtain-card';
-
-    const title = document.createElement('h2');
-    title.id = 'bf-curtain-title';
-    title.className = 'bf-curtain-title';
-    title.textContent = `${durationMin || 10} minutes up`;
-
-    const sub = document.createElement('p');
-    sub.className = 'bf-curtain-sub';
-    sub.textContent = `Today on X: ${formatTodayDuration(todaySeconds)}`;
-
-    const actions = document.createElement('div');
-    actions.className = 'bf-curtain-actions';
-
-    const closeBtn = document.createElement('button');
-    closeBtn.type = 'button';
-    closeBtn.className = 'bf-curtain-btn-primary';
-    closeBtn.textContent = 'Close tab';
-    closeBtn.addEventListener('click', () => {
-      try {
-        S.extApi?.runtime?.sendMessage?.({ type: 'BF_CLOSE_TAB' })?.catch?.(() => {});
-      } catch {}
-    });
-
-    const extendBtn = document.createElement('button');
-    extendBtn.type = 'button';
-    extendBtn.className = 'bf-curtain-btn-secondary';
-    extendBtn.textContent = '+5 min';
-    extendBtn.addEventListener('click', () => {
-      dismissSessionCurtain();
-      try {
-        S.extApi?.runtime?.sendMessage?.({ type: 'BF_EXTEND_SESSION', minutes: 5 })?.catch?.(() => {});
-      } catch {}
-    });
-
-    actions.append(closeBtn, extendBtn);
-
-    const continueBtn = document.createElement('button');
-    continueBtn.type = 'button';
-    continueBtn.className = 'bf-curtain-link';
-    continueBtn.textContent = 'Continue anyway';
-    continueBtn.addEventListener('click', () => {
-      dismissSessionCurtain();
-      try {
-        S.extApi?.runtime?.sendMessage?.({ type: 'BF_END_SESSION' })?.catch?.(() => {});
-      } catch {}
-    });
-
-    card.append(title, sub, actions, continueBtn);
-    curtain.appendChild(card);
-    document.body.appendChild(curtain);
-    requestAnimationFrame(() => curtain.setAttribute('data-visible', 'true'));
-  }
-
-  async function handleSessionExpired(durationMin) {
-    if (!settings.enabled) return;
-    activeCurtainDuration = durationMin || 10;
-    const st = (await flushDailySeconds()) || (await S.getSessionState());
-    const today = S.getLocalDateString();
-    const todaySecs = st?.todayDate === today ? (st.todaySeconds || 0) : 0;
-
-    if (isComposerFocused()) {
-      deferredCurtain = true;
-      showToast("Session ended — wrap up when you're ready");
-      return;
-    }
-    deferredCurtain = false;
-    showSessionCurtain(activeCurtainDuration, todaySecs);
-  }
-
-  function syncSessionWatcher(nextState) {
-    sessionStateCache = nextState;
-    if (!settings.enabled || nextState.sessionEndedByUser) {
-      dismissSessionCurtain();
-      return;
-    }
-    if (nextState.sessionEndsAt > Date.now()) {
-      dismissSessionCurtain();
-      const delay = nextState.sessionEndsAt - Date.now();
-      const dur = nextState.sessionDurationMin || 10;
-      sessionEndTimer = setTimeout(() => {
-        handleSessionExpired(dur);
-      }, delay);
-    }
-  }
-
-  setInterval(() => {
-    if (document.visibilityState === 'visible' && settings.enabled) {
-      flushDailySeconds();
-    }
-  }, 30_000);
-
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') {
-      if (settings.enabled && !activeTickStartedAt) {
-        activeTickStartedAt = Date.now();
-      }
-    } else {
-      flushDailySeconds();
-    }
-  });
-
-  window.addEventListener('pagehide', () => {
-    flushDailySeconds();
-  });
-
-  document.addEventListener('focusout', () => {
-    if (!deferredCurtain) return;
-    setTimeout(async () => {
-      if (!deferredCurtain || !settings.enabled || isComposerFocused()) return;
-      deferredCurtain = false;
-      const st = (await flushDailySeconds()) || (await S.getSessionState());
-      const today = S.getLocalDateString();
-      const todaySecs = st?.todayDate === today ? (st.todaySeconds || 0) : 0;
-      showSessionCurtain(activeCurtainDuration, todaySecs);
-    }, 120);
-  });
-
-  S.getSessionState().then(syncSessionWatcher);
-  S.onSessionStateChanged(syncSessionWatcher);
+  // === SECTION: Session Tracker & Gentle Curtain (see session.js) ===
+  globalThis.BarefeedSession?.init({ getSettings: () => settings, showToast });
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', startObserver, { once: true });

@@ -35,6 +35,7 @@ All notable user-facing changes to Barefeed will be documented in this file.
 - Added `@media (prefers-reduced-transparency: reduce)` fallback for `#bf-session-curtain` in `styles.css`.
 - Modernized popup accessibility, theme `<meta name="color-scheme">` syncing, safe SVG DOM rendering, `role="switch"` on toggles, `.toSorted()`, and `:focus-visible` focus rings across `popup.html`, `popup.js`, and `styles.css`.
 - Improved X.com scrolling smoothness by making `content.js` DOM observation and `t.co` link unshortening incremental, batching stylesheet scans in `requestAnimationFrame`, scoping settings updates to affected features only, and replacing heavy timeline-row `:has()` selectors and `will-change: width` in `styles.css`.
+- Migrated the X.com engine to `xweb`-only: removed all legacy React Native Web support, moved selectors/routes/layout landmarks into the new `x-landmarks.js` module and the session tracker into `session.js`, and switched layout styling to `data-bf-shell` landmarks.
 
 ### Fixed
 - Made all navigation, sidebar, feed-filter, clutter-hiding, and lightbox-zoom selectors language-agnostic and updated layout spacing to logical CSS properties for RTL languages across `content.js`, `styles.css`, and `zoom.js`.
