@@ -44,8 +44,6 @@ Supports both X.com's modern Tailwind/xds ("xweb") UI and classic X/Twitter UI.
   Removes bold and italic styling in posts.
 - Hide Post Borders (hidePostBorders): ON / OFF (default: OFF)
 - Hide Column Borders (hideTimelineBorders): ON / OFF (default: OFF)
-- Restore X "Dim" Theme (restoreDimTheme): ON / OFF (default: OFF)
-  Replaces X's Lights Out black with classic dark blue.
 
 [Posts & Media]
 - Photo Zoom (imageZoom): ON / OFF (default: ON)
