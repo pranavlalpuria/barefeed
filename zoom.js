@@ -254,7 +254,15 @@
     const cached = wheelTargetCache;
     if (cached && cached.viewportEl.isConnected && (cached.node === node || cached.viewportEl.contains(node))) {
       const st = imageZoomState.get(cached.viewportEl);
-      if (st && st.targetScale > 1.01) return cached.target;
+      const cachedImg = cached.target.imgEl;
+      if (st && st.targetScale > 1.01 && cachedImg?.isConnected) {
+        // Slide/photo changed under a still-zoomed viewport: the cached
+        // media list is stale and would transform the old photo (plus its
+        // HD overlay) beside the new one. Re-resolve instead.
+        const nowCanon = canonicalMediaUrl(cachedImg.src || '');
+        const srcCanon = canonicalMediaUrl(st.sourceSrc || st.lastSrc || '');
+        if (!nowCanon || !srcCanon || nowCanon === srcCanon) return cached.target;
+      }
     }
     const target = resolveZoomTarget(node, clientX, clientY);
     wheelTargetCache = target ? { node, viewportEl: target.viewportEl, target } : null;
@@ -394,7 +402,14 @@
     if (state.hdEl) {
       // React may wipe appended children on re-render; re-attach and keep
       // the HD overlay in exact sync with the source image transform.
-      if (!viewportEl.contains(state.hdEl)) viewportEl.appendChild(state.hdEl);
+      // Recompute its box only when re-attached or when the source img
+      // changed (slide swap) — layout offsets do not move during zoom.
+      if (!viewportEl.contains(state.hdEl)) {
+        viewportEl.appendChild(state.hdEl);
+        syncHdOverlayBox(viewportEl, state);
+      } else if (state.hdBoxImg !== state.imgEl) {
+        syncHdOverlayBox(viewportEl, state);
+      }
       state.hdEl.style.transform = tf;
     }
     if (state.badgeEl && state.scale > 1.05) {
@@ -540,6 +555,32 @@
   // (src/srcset/sizes can be reverted on re-render). Show the decoded
   // original on our own overlay <img>, transformed in sync with the
   // source, and drop it cleanly when zoom returns to 1x.
+  // The overlay must occupy the source img's exact layout box, not the
+  // whole viewport: when X centers a tall/narrow photo inside a wider
+  // viewport, viewport-sized overlaying puts the HD copy at the viewport
+  // origin while the source sits centered, so the shared transform pulls
+  // the two copies apart into a visible double image. Layout offsets are
+  // transform-independent, so this stays correct at any zoom level.
+  function syncHdOverlayBox(viewportEl, state) {
+    const hd = state.hdEl;
+    const img = state.imgEl;
+    if (!hd || !img || !img.isConnected) return;
+    let x = 0;
+    let y = 0;
+    let el = img;
+    while (el && el !== viewportEl) {
+      x += el.offsetLeft || 0;
+      y += el.offsetTop || 0;
+      el = el.offsetParent;
+    }
+    if (el !== viewportEl) return;
+    hd.style.left = `${x}px`;
+    hd.style.top = `${y}px`;
+    hd.style.width = `${img.offsetWidth}px`;
+    hd.style.height = `${img.offsetHeight}px`;
+    state.hdBoxImg = img;
+  }
+
   function applyUpgradedMediaUrl(viewportEl, state, nextUrl) {
     if (!viewportEl.isConnected || !state.imgEl) return;
     if (!state.hdEl) {
@@ -560,6 +601,7 @@
       }
     } catch {}
     if (!viewportEl.contains(state.hdEl)) viewportEl.appendChild(state.hdEl);
+    syncHdOverlayBox(viewportEl, state);
     state.hdEl.style.transform =
       `translate3d(${state.tx.toFixed(2)}px, ${state.ty.toFixed(2)}px, 0) scale(${state.scale.toFixed(4)})`;
   }

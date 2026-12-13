@@ -462,12 +462,11 @@ html[data-bf-enabled="true"][data-bf-image-zoom="true"] [data-bf-zoom-viewport="
 }
 
 /* Barefeed HD overlay (zoom.js): decoded original shown on our own <img>
-   above the React-owned source image; never intercepts touches. */
+   above the React-owned source image; never intercepts touches.
+   zoom.js sizes it to the source image's exact layout box (inline
+   left/top/width/height) so transformed copies coincide at any zoom. */
 html[data-bf-enabled="true"][data-bf-image-zoom="true"] img[data-bf-zoom-hd="true"] {
   position: absolute !important;
-  inset: 0 !important;
-  width: 100% !important;
-  height: 100% !important;
   object-fit: contain !important;
   pointer-events: none !important;
   transform-origin: 0 0 !important;

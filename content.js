@@ -66,6 +66,40 @@
   // getSettings() load compares against this so a slow response can
   // never overwrite settings that already arrived via broadcast (M11).
   let settingsUpdateSeq = 0;
+  // Refresh scroll-drift guard: browser scroll restoration plus load-time
+  // layout changes (collapsed rows, width/font settling) can land the page
+  // slightly scrolled down with the composer cut off, instead of at the
+  // top. Take over restoration for this load and, after the first
+  // classification tick settles layout, snap small drifts back to the top
+  // — unless the user already scrolled during load, the page came from
+  // bfcache, or the restored position is deep in the page.
+  let userScrolledDuringLoad = false;
+  let initialScrollResetDone = false;
+  try {
+    if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+  } catch {}
+  const markScrollKey = (e) => {
+    if (['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', ' ', 'Home', 'End'].includes(e.key)) userScrolledDuringLoad = true;
+  };
+  const markUserScrolled = () => { userScrolledDuringLoad = true; };
+  addEventListener('wheel', markUserScrolled, { passive: true, capture: true });
+  addEventListener('touchmove', markUserScrolled, { passive: true, capture: true });
+  addEventListener('keydown', markScrollKey, { capture: true });
+  addEventListener('pageshow', (e) => {
+    // Bfcache restore: keep the browser-restored position untouched.
+    if (e.persisted) userScrolledDuringLoad = true;
+  }, { once: true });
+
+  function maybeResetInitialScroll() {
+    if (initialScrollResetDone) return;
+    initialScrollResetDone = true;
+    removeEventListener('wheel', markUserScrolled, { capture: true });
+    removeEventListener('touchmove', markUserScrolled, { capture: true });
+    removeEventListener('keydown', markScrollKey, { capture: true });
+    if (userScrolledDuringLoad) return;
+    const y = window.scrollY;
+    if (y > 0 && y <= window.innerHeight) window.scrollTo(0, 0);
+  }
   let lastSavedNavSignature = '';
   let lastSavedSidebarSignature = '';
 
@@ -1138,6 +1172,7 @@
         }
       });
     }
+    maybeResetInitialScroll();
   }
 
   function scheduleDomTick() {
