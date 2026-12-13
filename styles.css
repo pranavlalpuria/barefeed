@@ -1293,8 +1293,20 @@ html[data-bf-enabled="true"][data-bf-nav-spacing="relaxed"]
   padding-bottom: 0 !important;
 }
 
+/* Center Vertically: the rail becomes a full-height flex column and the
+   logo+nav group centers via auto margins on the stamped landmarks.
+   Targeting first/last-child divs broke whenever X moved the logo inside
+   the nav wrap, so anchor on logo-wrap/nav-wrap directly. The account
+   block stays pinned to the bottom by the nav wrap's auto bottom margin. */
+html[data-bf-enabled="true"][data-bf-center-nav="true"]:not([data-bf-zen-thread="true"])
+  [data-bf-shell="nav-rail"] {
+  display: flex !important;
+  flex-direction: column !important;
+  height: 100% !important;
+}
+
 html[data-bf-enabled="true"][data-bf-center-nav="true"]
-  [data-bf-shell="nav-rail"] > div:first-child:not([data-bf-shell="nav-wrap"]) {
+  [data-bf-shell="logo-wrap"] {
   margin-top: auto !important;
 }
 
@@ -1306,13 +1318,14 @@ html[data-bf-enabled="true"][data-bf-center-nav="true"]
   margin-bottom: auto !important;
 }
 
-html[data-bf-enabled="true"][data-bf-center-nav="true"]
-  [data-bf-shell="nav-rail"] > div:last-child:not([data-bf-shell="nav-wrap"]) {
-  margin-top: 0 !important;
-}
-
 html[data-bf-enabled="true"][data-bf-center-nav="true"][data-bf-show-x-logo="false"]
   [data-bf-shell="nav-wrap"] {
+  margin-top: auto !important;
+}
+
+html[data-bf-enabled="true"][data-bf-center-nav="true"]
+  [data-bf-shell="nav-rail"]:not(:has(> [data-bf-shell="logo-wrap"]))
+  > [data-bf-shell="nav-wrap"] {
   margin-top: auto !important;
 }
 

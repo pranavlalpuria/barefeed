@@ -92,3 +92,4 @@ All notable user-facing changes to Barefeed will be documented in this file.
 - Fixed promoted posts inside dialogs (such as the photo viewer) never hiding, recycled feed rows inheriting stale hidden analytics or Grok marks from the previous post, and auto-Following silently giving up after one manual For You visit or one ignored tab switch.
 - Fixed zooming a photo in the viewer showing two overlapping copies: the HD overlay is now sized exactly to the source image instead of the whole viewer, so tall or centered photos stay perfectly aligned while zoomed.
 - Fixed refreshing an X page with Barefeed on landing slightly scrolled down with the composer cut off instead of at the top.
+- Fixed Center Vertically for the left sidebar doing nothing: the rail is now a full-height flex column and the logo and navigation center using their stamped landmarks, with the account block staying pinned to the bottom.
