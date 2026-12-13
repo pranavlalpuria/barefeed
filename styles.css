@@ -1062,6 +1062,18 @@ html[data-bf-enabled="true"][data-bf-route="home"][data-bf-hide-inline-composer=
   pointer-events: none !important;
 }
 
+/* Modal promoted cells live outside main, so the feed 1px rule above
+   (main ancestor required) never matches them. Same 1px-collapse
+   contract, dialog-scoped — never display:none on feed rows. */
+html[data-bf-enabled="true"][data-bf-hide-promoted="true"]
+  :is([role="dialog"], [aria-modal="true"]) :is(li[data-index], [data-navigation-stop][data-href])[data-bf-hidden="promoted"] {
+  height: 1px !important;
+  min-height: 0 !important;
+  overflow: hidden !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
 html[data-bf-enabled="true"][data-bf-hide-promoted="true"]
   main [data-navigation-stop][data-href][data-bf-hidden="promoted"] {
   display: none !important;

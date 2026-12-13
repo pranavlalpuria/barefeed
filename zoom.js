@@ -28,6 +28,7 @@
   let touchGestureState = null;
   let suppressClickViewport = null;
   let zoomListenersAttached = false;
+  let wheelTargetCache = null;
 
   function prefersReducedMotion() {
     return Boolean(reducedMotionMq?.matches);
@@ -240,6 +241,24 @@
       }
     }
     return null;
+  }
+
+  // Wheel fast path (M24): ctrl-wheel/pinch ticks fire many times per
+  // second. Re-running resolveZoomTarget (closest walks, querySelectorAll,
+  // rect + computed-style reads) on every tick forces layout thrash.
+  // While the pointer stays inside an already-zoomed viewport, reuse the
+  // cached target; resolution runs again for the first zoom-in ticks and
+  // whenever the pointer moves to a new node/viewport. Cache is dropped
+  // on pointerleave, window blur, disable, and disconnected viewports.
+  function resolveWheelTarget(node, clientX, clientY) {
+    const cached = wheelTargetCache;
+    if (cached && cached.viewportEl.isConnected && (cached.node === node || cached.viewportEl.contains(node))) {
+      const st = imageZoomState.get(cached.viewportEl);
+      if (st && st.targetScale > 1.01) return cached.target;
+    }
+    const target = resolveZoomTarget(node, clientX, clientY);
+    wheelTargetCache = target ? { node, viewportEl: target.viewportEl, target } : null;
+    return target;
   }
 
   function getZoomState(target) {
@@ -658,7 +677,7 @@
 
     if (event.ctrlKey || event.altKey) {
       if (isSafariGesturing) return;
-      const target = resolveZoomTarget(event.target, event.clientX, event.clientY);
+      const target = resolveWheelTarget(event.target, event.clientX, event.clientY);
       if (!target) return;
       event.preventDefault();
       event.stopPropagation();
@@ -671,7 +690,7 @@
     }
 
     if (activeZoomedViewports.size === 0) return;
-    const target = resolveZoomTarget(event.target, event.clientX, event.clientY);
+    const target = resolveWheelTarget(event.target, event.clientX, event.clientY);
     if (!target) return;
     const state = getZoomState(target);
     if (state.targetScale <= 1) return; // Never block native X.com scroll at 1x
@@ -906,6 +925,7 @@
     safariTargetViewport = null;
     touchGestureState = null;
     suppressClickViewport = null;
+    wheelTargetCache = null;
     if (mouseDragState) {
       mouseDragState.viewportEl?.removeAttribute('data-bf-dragging');
       mouseDragState = null;
@@ -916,6 +936,7 @@
   function onZoomPointerLeave(event) {
     if (!(event.target instanceof Element)) return;
     if (!event.target.matches?.('[data-bf-zoom-viewport="true"]')) return;
+    if (wheelTargetCache && event.target === wheelTargetCache.viewportEl) wheelTargetCache = null;
     const vp = event.target;
     const state = imageZoomState.get(vp);
     if (!state || state.isLightbox || mouseDragState || touchGestureState || isSafariGesturing) return;
@@ -943,6 +964,9 @@
 
   // Two-step Escape + ArrowLeft/ArrowRight slide reset in capture phase
   function onZoomKeyDown(event) {
+    if (!isZoomEnabled()) return;
+    const activeEl = document.activeElement;
+    if (activeEl && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA' || activeEl.isContentEditable)) return;
     if (event.key === 'Escape' && activeZoomedViewports.size > 0) {
       event.preventDefault();
       event.stopImmediatePropagation();
@@ -1001,6 +1025,11 @@
       document.removeEventListener('dblclick', onZoomDblClick, { capture: true });
       document.removeEventListener('keydown', onZoomKeyDown, { capture: true });
       onZoomWindowBlur();
+      // Self-contained disable (L39): snap-reset every zoomed viewport
+      // (cancels pending rAFs, clears transforms/HD/badges via the render
+      // at-rest path) instead of relying on an external resetAll caller.
+      wheelTargetCache = null;
+      resetAllZoomedViewports(true);
     }
   }
 
@@ -1018,10 +1047,11 @@
         const st = imageZoomState.get(vp);
         if (!st || !vp.isConnected) {
           removeHdOverlay(st);
+          if (wheelTargetCache?.viewportEl === vp) wheelTargetCache = null;
           activeZoomedViewports.delete(vp);
           continue;
         }
-        if (st.isLightbox && st.imgEl) {
+        if (st.imgEl) {
           // Canonical compare (format/name stripped): React query-only
           // swaps keep zoom; a genuinely different photo resets it.
           const nowCanon = canonicalMediaUrl(st.imgEl.src || '');

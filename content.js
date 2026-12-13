@@ -62,6 +62,10 @@
   let firstToastChecked = false;
   let firstToastScheduled = false;
   let lastPathname = location.pathname;
+  // Incremented by every broadcast applySettingsUpdate. The startup
+  // getSettings() load compares against this so a slow response can
+  // never overwrite settings that already arrived via broadcast (M11).
+  let settingsUpdateSeq = 0;
   let lastSavedNavSignature = '';
   let lastSavedSidebarSignature = '';
 
@@ -265,18 +269,20 @@
     }
 
     root.style.setProperty('--bf-timeline-width', `${active.timelineWidth}px`);
-    syncDynamicRootAttrs(true);
-    if (!active.enabled || !active.imageZoom) globalThis.BarefeedZoom?.resetAll(true);
-    globalThis.BarefeedZoom?.syncListeners(Boolean(active.enabled && active.imageZoom));
-    if (!active.enabled || !active.unshortenTcoLinks) restoreTcoLinks();
-    cleanupFeatureArtifacts(active);
+    // Cross-module helpers are isolated (M8): one throwing helper must
+    // never abort the observer start/stop sync at the tail below.
+    runSafe(() => syncDynamicRootAttrs(true));
+    runSafe(() => { if (!active.enabled || !active.imageZoom) globalThis.BarefeedZoom?.resetAll(true); });
+    runSafe(() => globalThis.BarefeedZoom?.syncListeners(Boolean(active.enabled && active.imageZoom)));
+    runSafe(() => { if (!active.enabled || !active.unshortenTcoLinks) restoreTcoLinks(); });
+    runSafe(() => cleanupFeatureArtifacts(active));
     root.style.setProperty('--bf-font-family', FONT_STACKS[active.fontFamily] || FONT_STACKS.default);
     root.style.setProperty('--bf-font-size', `${active.fontSize}px`);
 
     updateRouteAttribute();
     runSafe(() => L.tagLayoutLandmarks());
-    applyNavOrder(active);
-    syncDocumentTitle();
+    runSafe(() => applyNavOrder(active));
+    runSafe(syncDocumentTitle);
 
     if (!active.enabled) {
       stopObserver();
@@ -1066,14 +1072,21 @@
     rafScheduled = false;
     rafId = 0;
     if (!settings.enabled) return;
-    attachTitleObserver();
+    runSafe(attachTitleObserver);
 
     if (location.pathname !== lastPathname) {
       const prevPathname = lastPathname;
-      lastPathname = location.pathname;
-      TL.handleRouteChange(prevPathname);
-      updateRouteAttribute();
-      cleanupFeatureArtifacts(previewSettings || settings);
+      // Isolate route handling (M7): advance lastPathname only after it
+      // succeeds, so a throw retries on the next tick instead of losing
+      // route cleanup for the whole batch permanently.
+      let routeHandled = false;
+      runSafe(() => {
+        TL.handleRouteChange(prevPathname);
+        routeHandled = true;
+      });
+      if (routeHandled) lastPathname = location.pathname;
+      runSafe(updateRouteAttribute);
+      runSafe(() => cleanupFeatureArtifacts(previewSettings || settings));
       markAllDirty(true);
     }
 
@@ -1093,7 +1106,7 @@
     dirtyCells.clear();
     pendingLinkRoots.clear();
 
-    syncDynamicRootAttrs();
+    runSafe(syncDynamicRootAttrs);
     runSafe(ensureExitZenButton);
     runSafe(maybeScheduleFirstLoadToast);
 
@@ -1706,10 +1719,16 @@
             });
           }
           applySettingsToRoot();
+          // JS-hidden items need a classify tick to update (M6); root
+          // attributes alone only cover CSS-gated features.
+          markAllDirty(true);
+          scheduleDomTick();
         } else if (msg.type === 'BF_CLEAR_PREVIEW') {
           if (previewSettings) {
             previewSettings = null;
             applySettingsToRoot();
+            markAllDirty(true);
+            scheduleDomTick();
           }
         }
       });
@@ -1718,6 +1737,8 @@
         if (previewSettings) {
           previewSettings = null;
           applySettingsToRoot();
+          markAllDirty(true);
+          scheduleDomTick();
         }
       });
     });
@@ -1776,13 +1797,17 @@
   if (cached) settings = S.sanitizeSettings(cached);
   applySettingsToRoot();
 
+  const startupSettingsSeq = settingsUpdateSeq;
   S.getSettings().then((loaded) => {
+    // A broadcast already applied newer settings during this slow load;
+    // never overwrite them with the stale snapshot (M11).
+    if (settingsUpdateSeq !== startupSettingsSeq) return;
     settings = loaded;
     writeLocalCache(settings);
     markAllDirty(true);
     applySettingsToRoot();
     scheduleDomTick();
-  });
+  }).catch(() => {});
 
   const POPUP_ONLY_KEYS = new Set(['theme', 'shortcut', 'quickToggles', 'sessionMode', 'schemaVersion']);
   const NAV_SYNC_KEYS = new Set(['hiddenNavKeys', 'navOrder', 'collapseHiddenToMore', 'fontFamily']);
@@ -1801,6 +1826,7 @@
   }
 
   function applySettingsUpdate(next, { persist = false } = {}) {
+    settingsUpdateSeq += 1;
     const prev = settings;
     const wasEnabled = prev.enabled;
     if (wasEnabled && !next.enabled) {
@@ -1849,6 +1875,11 @@
       dirty.timeline = true;
       dirty.dm = true;
       dirty.fullTimeline = true;
+      needTick = true;
+    }
+    // Zen exit button + title observer attach inside the tick (L18):
+    // toggling these ON on a static page must not wait for a mutation.
+    if (changedKeys.includes('zenThreadMode') || changedKeys.includes('hideTitleNotifications')) {
       needTick = true;
     }
     if (next.unshortenTcoLinks && (!prev.unshortenTcoLinks || prev.stripTrackingParams !== next.stripTrackingParams)) {

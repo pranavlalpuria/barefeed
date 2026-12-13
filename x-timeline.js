@@ -36,8 +36,6 @@
   // scope uses the rocket-free signal set and keeps label/twclid detection.
   const PROMOTED_SIGNAL_SEL = 'svg[data-icon*="rocket" i], use[href*="rocket" i], a[href*="twclid="], a[href*="/paid-partnerships-policy"], a[href*="business.x.com"], a[href*="ads.x.com"]';
   const TWEET_PROMOTED_SIGNAL_SEL = 'a[href*="twclid="], a[href*="/paid-partnerships-policy"], a[href*="business.x.com"], a[href*="ads.x.com"]';
-  const CONFIRMED_AD_SEL = TWEET_PROMOTED_SIGNAL_SEL;
-  const AD_DOTS_SEL = 'a[href]:has(+ button :is(use[href="#icon-more-dots-hor"], svg[data-icon="icon-more-dots-hor"]))';
   const UPGRADE_CELL_SEL = 'a[href*="/i/premium"], a[href*="/i/verified"]';
   const ANALYTICS_CELL_SEL = 'a[href*="/quick_promote"], a[href*="/i/account_analytics"]';
   const CREATOR_SUB_SEL = '[data-testid="superFollowsUpsell"], [data-testid$="-subscribe"], a[href*="/creator-subscriptions"]';
@@ -50,6 +48,7 @@
   // route changes, and feedMode setting changes).
   let manualForYouSelected = false;
   let autoSwitchedThisVisit = false;
+  let autoSwitchClickAttempts = 0;
   let lastSkippedProfilePath = '';
 
   const promotedCellCache = new WeakMap();
@@ -66,12 +65,17 @@
 
   function resetAutoSwitch() {
     autoSwitchedThisVisit = false;
+    autoSwitchClickAttempts = 0;
   }
 
   function handleRouteChange(prevPathname) {
     lastSkippedProfilePath = '';
     if (prevPathname && !HOME_ROUTE_RE.test(prevPathname) && HOME_ROUTE_RE.test(location.pathname)) {
       autoSwitchedThisVisit = false;
+      autoSwitchClickAttempts = 0;
+      // Returning Home fresh: a manual For You peek on a previous visit
+      // must not disable auto-Following for the rest of the session (L24).
+      manualForYouSelected = false;
     }
   }
 
@@ -179,6 +183,19 @@
     }, 350);
   }
 
+  // Inner stamps live on descendants, not the cell, so the cell-level
+  // signature cleanup cannot see them. When React recycles a cell for a
+  // new tweet, sweep them before re-tagging or the new tweet inherits
+  // the previous tweet's hidden analytics box / grok marks / expanded
+  // state (M18). Runs only on cell-signature change.
+  function sweepInnerStamps(cell) {
+    for (const el of cell.querySelectorAll('[data-bf-hidden="analytics-upsell"], [data-bf-post-grok], [data-bf-auto-expanded]')) {
+      delete el.dataset.bfHidden;
+      delete el.dataset.bfPostGrok;
+      delete el.dataset.bfAutoExpanded;
+    }
+  }
+
   function tagTweetAnalyticsUpsells(tweet, needAnalyticsUpsell) {
     if (!needAnalyticsUpsell || !tweet) return;
     for (const link of tweet.querySelectorAll('a[href*="/i/account_analytics"], a[href*="/quick_promote"], a[href*="/i/premium"]')) {
@@ -268,11 +285,9 @@
     const excludeSel = `[data-testid="tweetText"], [data-testid="User-Name"], [role="group"], [data-testid="card.wrapper"], [data-slot="embedded-tweet-frame"], video, [data-testid="videoPlayer"]${notif ? ', [dir="auto"]' : ''}`;
 
     // The author link + "···" button pair exists on every organic tweet,
-    // so it is never an ad signal on its own. Only a confirmed ad signal
-    // (twclid= or paid-partnerships / business.x.com / ads.x.com links;
-    // never the rocket icon, which is also the own-tweet Promote button)
-    // paired with that pair — or a matched disclosure label — counts.
-    if (scope.querySelector(AD_DOTS_SEL) && scope.querySelector(CONFIRMED_AD_SEL)) return true;
+    // so it is never an ad signal on its own. (The former dots+confirmed
+    // branch was unreachable: the fast-path check above already returns
+    // for every confirmed signal.) Only a matched disclosure label counts.
     return hasAdLabelText(scope, 'a, span', excludeSel, false);
   }
 
@@ -406,8 +421,14 @@
     }
 
     if (active.feedMode === 'auto-following' && !manualForYouSelected && !autoSwitchedThisVisit && followingTab) {
-      autoSwitchedThisVisit = true;
-      if (followingTab.getAttribute('aria-selected') !== 'true') {
+      // Latch only after aria-selected confirms the switch (L24): an
+      // ignored click retries on later ticks (bounded) instead of
+      // silently disabling auto-Following. The click handler that sets
+      // manualForYouSelected still wins immediately on a manual tap.
+      if (followingTab.getAttribute('aria-selected') === 'true') {
+        autoSwitchedThisVisit = true;
+      } else if (autoSwitchClickAttempts < 3) {
+        autoSwitchClickAttempts += 1;
         followingTab.click();
       }
     }
@@ -747,11 +768,11 @@
           cell.dataset.bfCellSig = sig;
           delete cell.dataset.bfChecked;
           delete cell.dataset.bfHidden;
-          delete cell.dataset.bfCheckedRepost;
           delete cell.dataset.bfPostGrok;
           delete cell.dataset.bfSugEnd;
           delete cell.dataset.bfRepostOpen;
           delete cell.dataset.bfDiscoverMode;
+          sweepInnerStamps(cell);
         }
 
         if (cell.dataset.bfChecked !== '1') {
@@ -766,14 +787,12 @@
           const tweet = getTweet();
           if (tweet) {
             if (isRepostTweet(tweet)) {
-              cell.dataset.bfCheckedRepost = '1';
               cell.dataset.bfHidden = 'repost';
               cell.dataset.bfRepostOpen = '1';
               hidPrevRepost = true;
               continue;
             }
             if (hidPrevRepost && isReplyToPreviousTweet(tweet)) {
-              cell.dataset.bfCheckedRepost = '1';
               cell.dataset.bfHidden = 'repost';
               cell.dataset.bfRepostOpen = '1';
               continue;
