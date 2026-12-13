@@ -59,8 +59,6 @@
 
   let settings = S.sanitizeSettings(null);
   let previewSettings = null;
-  let firstToastChecked = false;
-  let firstToastScheduled = false;
   let lastPathname = location.pathname;
   // Incremented by every broadcast applySettingsUpdate. The startup
   // getSettings() load compares against this so a slow response can
@@ -875,7 +873,6 @@
         menu.removeAttribute('data-bf-signature');
         menu.style.removeProperty('--bf-native-menu-font');
       }
-      document.getElementById('bf-first-toast-host')?.remove();
     }
   }
 
@@ -928,157 +925,6 @@
   function togglePaperMode() {
     if (settings.activeMode === 'paper') exitPaperMode();
     else enterPaperMode();
-  }
-
-  function mountFirstLoadToast() {
-    if (!document.body || !settings.enabled || document.getElementById('bf-first-toast-host')) return;
-
-    const host = document.createElement('div');
-    host.id = 'bf-first-toast-host';
-    host.style.cssText = 'position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:2147483647;pointer-events:none;';
-
-    const shadow = host.attachShadow({ mode: 'open' });
-    const root = document.documentElement;
-    const isDark = root.getAttribute('data-bf-x-dark') === 'true';
-    const isDim = isDark && root.getAttribute('data-bf-dim-theme') === 'true';
-
-    const bg = isDim ? '#15202b' : (isDark ? '#16181c' : '#ffffff');
-    const ink = isDark ? '#f5f5f7' : '#1d1d1f';
-    const muted = isDark ? 'rgba(245,245,247,0.72)' : 'rgba(29,29,31,0.68)';
-    const border = isDim ? 'rgba(255,255,255,0.16)' : (isDark ? 'rgba(255,255,255,0.14)' : 'rgba(0,0,0,0.12)');
-    const btnBg = isDark ? '#f5f5f7' : '#1d1d1f';
-    const btnInk = isDark ? '#111113' : '#ffffff';
-    const hoverBg = isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.06)';
-
-    const style = document.createElement('style');
-    style.textContent = `
-      :host { all: initial; }
-      .toast {
-        pointer-events: auto;
-        display: flex;
-        align-items: center;
-        gap: 10px;
-        padding-block: 9px;
-        padding-inline: 14px 10px;
-        border-radius: 14px;
-        background: ${bg};
-        color: ${ink};
-        border: 1px solid ${border};
-        box-shadow: 0 10px 30px rgba(0, 0, 0, ${isDark ? '0.48' : '0.14'});
-        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-        font-size: 13px;
-        line-height: 1.3;
-        max-width: calc(100vw - 32px);
-        opacity: 0;
-        transform: translate3d(0, 14px, 0) scale(0.98);
-        transition: opacity 240ms cubic-bezier(0.22, 1, 0.36, 1), transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
-      }
-      .toast[data-visible="true"] {
-        opacity: 1;
-        transform: translate3d(0, 0, 0) scale(1);
-      }
-      .msg { font-weight: 500; letter-spacing: -0.01em; white-space: normal; min-width: 0; }
-      .cta {
-        border: 0;
-        border-radius: 9999px;
-        padding: 5px 11px;
-        background: ${btnBg};
-        color: ${btnInk};
-        font: inherit;
-        font-size: 12px;
-        font-weight: 600;
-        cursor: pointer;
-        transition: opacity 140ms cubic-bezier(0.22, 1, 0.36, 1), transform 120ms cubic-bezier(0.22, 1, 0.36, 1);
-      }
-      .cta:hover { opacity: 0.88; }
-      .cta:active { transform: scale(0.96); }
-      .close {
-        border: 0;
-        width: 24px;
-        height: 24px;
-        border-radius: 9999px;
-        background: transparent;
-        color: ${muted};
-        font: inherit;
-        font-size: 16px;
-        line-height: 1;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        cursor: pointer;
-        transition: background-color 140ms cubic-bezier(0.22, 1, 0.36, 1), color 140ms cubic-bezier(0.22, 1, 0.36, 1);
-      }
-      .close:hover { background: ${hoverBg}; color: ${ink}; }
-      @media (prefers-reduced-motion: reduce) {
-        .toast {
-          transform: none;
-          transition: opacity 150ms cubic-bezier(0.22, 1, 0.36, 1);
-        }
-        .toast[data-visible="true"] {
-          transform: none;
-        }
-        .cta {
-          transition: opacity 150ms cubic-bezier(0.22, 1, 0.36, 1);
-        }
-        .cta:active {
-          transform: none;
-        }
-      }
-    `;
-
-    const card = document.createElement('div');
-    card.className = 'toast';
-    card.setAttribute('role', 'status');
-    card.setAttribute('aria-live', 'polite');
-
-    const msgSpan = document.createElement('span');
-    msgSpan.className = 'msg';
-    msgSpan.textContent = 'Barefeed is active \u2014 ads and sidebar noise are hidden.';
-
-    const ctaBtn = document.createElement('button');
-    ctaBtn.className = 'cta';
-    ctaBtn.type = 'button';
-    ctaBtn.textContent = 'Try Paper';
-
-    const closeBtn = document.createElement('button');
-    closeBtn.className = 'close';
-    closeBtn.type = 'button';
-    closeBtn.setAttribute('aria-label', 'Dismiss');
-    closeBtn.textContent = '\u00d7';
-
-    const dismiss = () => {
-      S.setFirstToastSeen(true);
-      card.removeAttribute('data-visible');
-      setTimeout(() => host.remove(), 230);
-    };
-
-    ctaBtn.addEventListener('click', () => {
-      dismiss();
-      enterPaperMode();
-    });
-    closeBtn.addEventListener('click', dismiss);
-
-    card.append(msgSpan, ctaBtn, closeBtn);
-    shadow.append(style, card);
-    document.body.appendChild(host);
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => card.setAttribute('data-visible', 'true'));
-    });
-  }
-
-  function maybeScheduleFirstLoadToast() {
-    if (firstToastChecked || firstToastScheduled || !settings.enabled) return;
-    const feedRendered = Boolean(document.querySelector(SELECTORS.cell));
-    if (!feedRendered) return;
-    firstToastScheduled = true;
-    S.getFirstToastSeen().then((seen) => {
-      firstToastChecked = true;
-      if (seen || !settings.enabled) return;
-      setTimeout(() => {
-        if (!settings.enabled) return;
-        mountFirstLoadToast();
-      }, 1500);
-    });
   }
 
   function ensureExitZenButton() {
@@ -1142,7 +988,6 @@
 
     runSafe(syncDynamicRootAttrs);
     runSafe(ensureExitZenButton);
-    runSafe(maybeScheduleFirstLoadToast);
 
     const observeRoot = document.body || document.documentElement;
     if (observeRoot && observedRoot !== observeRoot && domObserver) {
@@ -1213,7 +1058,7 @@
         if (t instanceof Element) {
           if (
             isBarefeedNode(t) ||
-            t.closest('#bf-toast, #bf-first-toast-host, #bf-session-curtain, video, [data-testid="videoPlayer"]')
+            t.closest('#bf-toast, #bf-session-curtain, video, [data-testid="videoPlayer"]')
           ) {
             continue;
           }

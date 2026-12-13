@@ -114,7 +114,6 @@
   const NEW_NAV_NOTICE_KEY = 'barefeedNewNavNotice';
   const OS_DARK_KEY = 'barefeedOsDark';
   const SESSION_STATE_KEY = 'barefeedSessionState';
-  const FIRST_TOAST_SEEN_KEY = 'barefeedFirstToastSeen';
   const SPOTLIGHT_ACK_KEY = 'barefeedSpotlightAck';
   const CACHE_KEY = 'bf_settings_cache_v1';
   const THEME_CACHE_KEY = 'bf_popup_theme_v1';
@@ -1489,8 +1488,6 @@
   const setNewNavNotice = (notice) => setLocalKey(NEW_NAV_NOTICE_KEY, notice);
   const getOsDark = async () => Boolean(await getLocalKey(OS_DARK_KEY));
   const setOsDark = (isDark) => setLocalKey(OS_DARK_KEY, Boolean(isDark));
-  const getFirstToastSeen = async () => Boolean(await getLocalKey(FIRST_TOAST_SEEN_KEY));
-  const setFirstToastSeen = (seen) => setLocalKey(FIRST_TOAST_SEEN_KEY, Boolean(seen));
   const getSpotlightAck = async () => {
     const val = await getLocalKey(SPOTLIGHT_ACK_KEY);
     return val && typeof val === 'object' && !Array.isArray(val) ? val : {};
@@ -1606,8 +1603,6 @@
     setNewNavNotice,
     getOsDark,
     setOsDark,
-    getFirstToastSeen,
-    setFirstToastSeen,
     getSpotlightAck,
     setSpotlightAck,
     onSettingsChanged

@@ -12,9 +12,9 @@
     "semantic_hash": ""
   },
   "content.js": {
-    "mtime": 1797197191.2719243,
-    "seen": 1797197202.331139,
-    "ast_hash": "90b96d24707809f18cf4029884ad3984",
+    "mtime": 1797197440.6099987,
+    "seen": 1797197474.670959,
+    "ast_hash": "1f884364bbd8fb1f87ecd14309fa6707",
     "semantic_hash": ""
   },
   "manifest.json": {
@@ -30,9 +30,9 @@
     "semantic_hash": ""
   },
   "schema.js": {
-    "mtime": 1797196268.9069767,
-    "seen": 1797196378.119914,
-    "ast_hash": "56ee817c96de9ac4a9a5c4cd47c8d893",
+    "mtime": 1797197440.6108575,
+    "seen": 1797197474.670965,
+    "ast_hash": "802fd91e7317b6e2aa6c25027fdecb7d",
     "semantic_hash": ""
   },
   "popup.html": {
@@ -96,9 +96,9 @@
     "semantic_hash": ""
   },
   "CHANGELOG.md": {
-    "mtime": 1797197196.030225,
-    "seen": 1797197202.331153,
-    "ast_hash": "4c4bdb2d011fd127a1c3c0b6fcfba60f",
+    "mtime": 1797197460.9872582,
+    "seen": 1797197474.6709719,
+    "ast_hash": "d13cc908387ad8f625aadf2055481abc",
     "semantic_hash": ""
   },
   "DESIGN.md": {
