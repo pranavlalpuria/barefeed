@@ -45,6 +45,7 @@
         "url-cleaner.js",
         "schema.js",
         "x-landmarks.js",
+        "x-timeline.js",
         "session.js",
         "zoom.js",
         "content.js"

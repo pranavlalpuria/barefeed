@@ -7,6 +7,7 @@ Zero-build, zero-dependency Manifest V3 browser extension for X.com (Chrome/Chro
 - `url-cleaner.js` — Shared tracking-parameter rules and `cleanTrackingUrl` helper (`BarefeedUrlCleaner`), loaded in both isolated and `MAIN` worlds.
 - `schema.js` — Single source of truth (`SETTINGS_REGISTRY`): defaults, popup metadata, presets, migrations, storage (`extApi`), and `parseMessage`.
 - `x-landmarks.js` — `xweb` selector registry (`BarefeedLandmarks.SELECTORS`), route names, nav/sidebar identification, dark-mode detection, and `data-bf-shell` layout landmark stamping, loaded before `content.js`.
+- `x-timeline.js` — Timeline/feed classification (`BarefeedTimeline`): promoted/ad detection (incl. deferred re-check), home-repost hiding, Topics/Discover-More sequential detectors, `feedMode` switching, xweb-native sensitive-media/profile-gate handling, and follower-count tagging, loaded after `x-landmarks.js` and before `content.js`.
 - `session.js` — Foreground daily time tracker + session-end gentle curtain (`BarefeedSession`), loaded before `content.js`.
 - `zoom.js` — 60/120Hz Image Zoom & Pan engine + lazy HD upgrade (`BarefeedZoom`), loaded before `content.js`.
 - `content.js` — Core X.com engine: zero-flash root attributes, single `MutationObserver` (`onDomTick`), signal detectors, session curtain, and live cleanup.
@@ -82,7 +83,7 @@ Every feature must obey the **ON / OFF / Navigate** contract:
 - **Single source of truth:** Declare every new setting once in `SETTINGS_REGISTRY` in `schema.js`. Never scatter fallback defaults across files.
 - **Small, single-purpose functions:** Name helpers by user-facing intent (`hidePromotedPosts`, `applyNavOrder`). Add short comments only for non-obvious X.com quirks, Safari workarounds, or performance trade-offs.
 - **Safe DOM hygiene:** Never use `innerHTML` with dynamic/untrusted data (use `textContent`, `createElement`, or `replaceSvgContent`). Keep production code free of `console.log` spam.
-- **Pre-finish self-check:** Before reporting done, verify zero JS/JSON syntax errors across all JS/JSON files (`url-cleaner.js`, `schema.js`, `x-landmarks.js`, `session.js`, `zoom.js`, `content.js`, `clipboard-main.js`, `background.js`, `popup-ui.js`, `popup.js`, `manifest.json`) and confirm any new setting is wired consistently across `schema.js`, `content.js`, `popup.js`, and `styles.css` (and `popup.css` / `popup-ui.js` / `zoom.js` if applicable).
+- **Pre-finish self-check:** Before reporting done, verify zero JS/JSON syntax errors across all JS/JSON files (`url-cleaner.js`, `schema.js`, `x-landmarks.js`, `x-timeline.js`, `session.js`, `zoom.js`, `content.js`, `clipboard-main.js`, `background.js`, `popup-ui.js`, `popup.js`, `manifest.json`) and confirm any new setting is wired consistently across `schema.js`, `content.js`, `popup.js`, and `styles.css` (and `popup.css` / `popup-ui.js` / `zoom.js` if applicable).
 
 ## 9. Backwards Compatibility, Store Updates, Docs & Graphify
 - **Silent Chrome Web Store updates:** Never add new `permissions` or `host_permissions` in `manifest.json` without explicit user approval (new permissions pause the extension for existing users until they re-accept).
