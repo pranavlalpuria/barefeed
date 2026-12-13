@@ -16,6 +16,7 @@ All notable user-facing changes to Barefeed will be documented in this file.
 - 2-level subview navigation stack in Settings with dedicated Keyboard Shortcuts, Customized Settings, Backup & Restore, and Layout Diagnostics sub-pages, plus Community & Support links and rotated X sharing.
 - Drag-and-drop `.json` file import support (with Undo toast) in Backup & Restore.
 - Auto-saved `My Setup` mode snapshot in Home Modes (separated by a hairline divider from `Balanced`, `Reader`, and `Zero Noise`) for one-tap round-tripping between presets and personal tweaks.
+- Added an `xweb` Selector Health Check to Layout Diagnostics (`=== SELECTOR HEALTH ===`): counts-only `OK (count)` / `MISSING` lines for the core anchors (primary nav, main, sidebar, search input, feed rows, articles, engagement groups, account menu, Post button, dock launchers, shell landmarks), with no usernames, handles, or post text.
 
 ### Changed
 - Reorganized Feed, Clutter, and Sidebar setting groups, updated copy and icons (`plainText`, `imageEdit`), and normalized Right Sidebar box toggles to `ON = visible`.
@@ -72,3 +73,5 @@ All notable user-facing changes to Barefeed will be documented in this file.
 - Fixed `unshortenTcoLinks` in `content.js` to avoid premature `data-bf-tco-done` locking (using a `WeakMap` signature cache for failed/unchanged links so recycled or late-populated nodes are re-checked) and expanded scanning to `document.body` so modals, DMs, hover cards, and sidebars are also unshortened.
 - Fixed the `xweb` split-click Account Switcher (`avatarOpensProfile`) stamping the whole account button instead of the ··· wrapper, which stopped avatar clicks from opening the profile.
 - Restored hiding promoted/ad DM conversations in the chat dock and `/messages` list when `hidePromotedPosts` is ON.
+- Fixed the daily time counter so overlapping visible X.com tabs count once and delayed updates keep their full time.
+- Fixed the toolbar icon flashing light icons on wake-up in dark mode by holding icon updates until the saved OS-dark choice has loaded.

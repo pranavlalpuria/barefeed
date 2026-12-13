@@ -21,6 +21,7 @@
     searchInput: 'form[role="search"] input[type="search"], form[role="search"] input[role="combobox"], form[role="search"] input',
     cell: 'main section ul > li[data-index], main [data-navigation-stop][data-href]',
     tweet: 'article',
+    engagementGroup: 'article [role="group"]',
     showMoreBtn: '[data-testid="tweet-text-show-more-link"]',
     socialContext: '[data-testid="socialContext"]',
     userCell: '[data-testid="UserCell"]',
@@ -32,6 +33,8 @@
     // Left-rail account switcher & Post button (xweb dock triggers)
     accountSwitcher: '[data-bf-account-menu="true"]',
     xdsMenuTrigger: 'button[data-slot="xds-menu-trigger"]',
+    accountMenuContent: 'img[src*="profile_images"], [data-slot*="avatar" i], [data-icon="icon-more-dots-hor"], use[href="#icon-more-dots-hor"]',
+    dockLauncher: 'button[data-slot="xds-dock-launcher"]',
     postBtn: 'a[href="/compose/post"]',
     profileLink: '[data-bf-nav-item="profile"]',
     // Timeline & explore ad/noise containers
@@ -312,6 +315,14 @@
 
   let stampedEls = new Set();
 
+  function findAccountMenu(nav, rail = nav?.closest('header[role="banner"]') || nav?.parentElement?.parentElement) {
+    if (!nav || !rail) return null;
+    return Array.from(rail.querySelectorAll(SELECTORS.xdsMenuTrigger)).find((button) =>
+      !nav.contains(button) && !button.closest('main, aside, [role="dialog"]') &&
+      Boolean(button.querySelector(SELECTORS.accountMenuContent))
+    ) || null;
+  }
+
   function clearLayoutLandmarks() {
     stampedEls.clear();
     for (const el of document.querySelectorAll('[data-bf-shell]')) {
@@ -427,6 +438,7 @@
     isFooterNav,
     getSvgIconName,
     getPrimaryNav,
+    findAccountMenu,
     identifyNavKey,
     identifySidebarCard,
     findMoreMenu,

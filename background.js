@@ -33,6 +33,12 @@ try {
 
   const SESSION_ALARM_NAME = 'barefeed-session-tick';
   let lastOsDark = false;
+  let hasLiveThemeHint = false;
+  const savedThemeReady = S.getOsDark().then((savedDark) => {
+    if (!hasLiveThemeHint) lastOsDark = savedDark;
+  }).catch(() => {});
+  let toolbarRequest = 0;
+  let sessionQueue = Promise.resolve();
 
   /**
    * @param {boolean} enabled
@@ -67,12 +73,61 @@ try {
     }
   }
 
-  async function startSession(minutes) {
-    let [settings, sessionState] = await Promise.all([S.getSettings(), S.getSessionState()]);
+  async function refreshToolbarState() {
+    if (!api.action) return;
+    const request = ++toolbarRequest;
+    if (!hasLiveThemeHint) await savedThemeReady;
+    if (request !== toolbarRequest) return;
+    const [settings, state] = await Promise.all([S.getSettings(), S.getSessionState()]);
+    if (request === toolbarRequest) updateToolbarState(settings.enabled, state);
+  }
+
+  function queueSessionUpdate(update) {
+    const task = sessionQueue.then(update);
+    sessionQueue = task.catch(() => {});
+    return task;
+  }
+
+  function coveredSeconds(ranges) {
+    return Math.floor(ranges.reduce((ms, [start, end]) => ms + end - start, 0) / 1000);
+  }
+
+  async function recordActiveTime(start, end) {
+    const current = await S.getSessionState(true);
+    const now = new Date();
+    const today = S.getLocalDateString(now);
+    const midnight = new Date(now).setHours(0, 0, 0, 0);
+    start = Math.max(start, midnight);
+    end = Math.min(end, now.getTime());
+    if (end <= start) return current;
+
+    const isToday = current.todayDate === today;
+    const priorRanges = isToday ? current.todayActiveRanges : [];
+    if (priorRanges.some(([from, to]) => from <= start && end <= to)) return current;
+
+    // Save the union with the total so overlapping tabs and retried messages
+    // stay deduplicated even after the service worker restarts.
+    const ranges = [];
+    for (const [from, to] of [...priorRanges, [start, end]].sort((a, b) => a[0] - b[0])) {
+      const last = ranges[ranges.length - 1];
+      if (last && from <= last[1]) last[1] = Math.max(last[1], to);
+      else ranges.push([from, to]);
+    }
+    return S.setSessionState({
+      ...current,
+      todayDate: today,
+      todaySeconds: (isToday ? current.todaySeconds : 0) + coveredSeconds(ranges) - coveredSeconds(priorRanges),
+      todayActiveRanges: ranges
+    });
+  }
+
+  async function startSession(minutes, mode) {
+    const [settings, sessionState] = await Promise.all([S.getSettings(), S.getSessionState(true)]);
     const sessionEndsAt = Date.now() + minutes * 60_000;
     let preSessionSnapshot = sessionState.preSessionSnapshot;
+    mode ??= settings.sessionMode;
 
-    if (settings.sessionMode && settings.sessionMode !== 'none' && S.PRESETS?.[settings.sessionMode]) {
+    if (mode !== 'none' && S.PRESETS?.[mode]) {
       if (!preSessionSnapshot && S.PRESET_BASE) {
         preSessionSnapshot = {};
         for (const k of Object.keys(S.PRESET_BASE)) {
@@ -80,10 +135,10 @@ try {
         }
         preSessionSnapshot.activeMode = settings.activeMode || 'bare';
       }
-      settings = await S.setSettings({ ...settings, ...S.PRESETS[settings.sessionMode], activeMode: settings.sessionMode });
+      await S.setSettings({ ...settings, ...S.PRESETS[mode], activeMode: mode });
     }
 
-    const nextState = await S.setSessionState({
+    await S.setSessionState({
       ...sessionState,
       sessionEndsAt,
       sessionDurationMin: minutes,
@@ -93,14 +148,14 @@ try {
     try {
       api.alarms?.create?.(SESSION_ALARM_NAME, { periodInMinutes: 1 })?.catch?.(() => {});
     } catch {}
-    updateToolbarState(settings.enabled, nextState);
+    refreshToolbarState().catch(() => {});
   }
 
   async function extendSession(minutes) {
-    const [settings, sessionState] = await Promise.all([S.getSettings(), S.getSessionState()]);
+    const sessionState = await S.getSessionState(true);
     const base = Math.max(Date.now(), sessionState.sessionEndsAt || 0);
     const sessionEndsAt = base + minutes * 60_000;
-    const nextState = await S.setSessionState({
+    await S.setSessionState({
       ...sessionState,
       sessionEndsAt,
       sessionDurationMin: sessionState.sessionDurationMin || minutes,
@@ -109,71 +164,60 @@ try {
     try {
       api.alarms?.create?.(SESSION_ALARM_NAME, { periodInMinutes: 1 })?.catch?.(() => {});
     } catch {}
-    updateToolbarState(settings.enabled, nextState);
+    refreshToolbarState().catch(() => {});
   }
 
   async function finalizeSession(endedByUser) {
-    let [settings, sessionState] = await Promise.all([S.getSettings(), S.getSessionState()]);
+    const [settings, sessionState] = await Promise.all([S.getSettings(), S.getSessionState(true)]);
     try {
       api.alarms?.clear?.(SESSION_ALARM_NAME)?.catch?.(() => {});
     } catch {}
     if (sessionState.preSessionSnapshot) {
-      settings = await S.setSettings({ ...settings, ...sessionState.preSessionSnapshot });
+      await S.setSettings({ ...settings, ...sessionState.preSessionSnapshot });
     }
-    const nextState = await S.setSessionState({
+    await S.setSessionState({
       ...sessionState,
       sessionEndsAt: 0,
       sessionDurationMin: 0,
       preSessionSnapshot: null,
       sessionEndedByUser: Boolean(endedByUser)
     });
-    updateToolbarState(settings.enabled, nextState);
+    refreshToolbarState().catch(() => {});
   }
 
-  async function syncInitialBadge() {
-    const [settings, savedDark, sessionState] = await Promise.all([
-      S.getSettings(),
-      S.getOsDark(),
-      S.getSessionState()
-    ]);
-    lastOsDark = Boolean(savedDark);
-    if (sessionState.sessionEndsAt > 0 && Date.now() >= sessionState.sessionEndsAt) {
-      await finalizeSession(false);
-      return;
-    }
-    if (sessionState.sessionEndsAt > Date.now()) {
-      try {
-        api.alarms?.create?.(SESSION_ALARM_NAME, { periodInMinutes: 1 })?.catch?.(() => {});
-      } catch {}
-    }
-    updateToolbarState(settings.enabled, sessionState);
+  function syncInitialBadge() {
+    queueSessionUpdate(async () => {
+      const sessionState = await S.getSessionState(true);
+      if (sessionState.sessionEndsAt > 0 && Date.now() >= sessionState.sessionEndsAt) {
+        await finalizeSession(false);
+      } else if (sessionState.sessionEndsAt > 0) {
+        try {
+          api.alarms?.create?.(SESSION_ALARM_NAME, { periodInMinutes: 1 })?.catch?.(() => {});
+        } catch {}
+      }
+    }).catch(() => {});
+    refreshToolbarState().catch(() => {});
   }
 
   if (api.runtime?.onInstalled) api.runtime.onInstalled.addListener(syncInitialBadge);
   if (api.runtime?.onStartup) api.runtime.onStartup.addListener(syncInitialBadge);
   syncInitialBadge();
 
-  S.onSettingsChanged((next) => {
-    S.getSessionState()
-      .then((st) => updateToolbarState(next.enabled, st))
-      .catch(() => updateToolbarState(next.enabled, null));
-  });
-
-  S.onSessionStateChanged((nextState) => {
-    S.getSettings()
-      .then((s) => updateToolbarState(s.enabled, nextState))
-      .catch(() => {});
-  });
+  const refreshBadge = () => { refreshToolbarState().catch(() => {}); };
+  S.onSettingsChanged(refreshBadge);
+  S.onSessionStateChanged(refreshBadge);
 
   if (api.alarms?.onAlarm) {
-    api.alarms.onAlarm.addListener(async (alarm) => {
+    api.alarms.onAlarm.addListener((alarm) => {
       if (alarm?.name !== SESSION_ALARM_NAME) return;
-      const [settings, sessionState] = await Promise.all([S.getSettings(), S.getSessionState()]);
-      if (sessionState.sessionEndsAt > 0 && Date.now() >= sessionState.sessionEndsAt) {
-        await finalizeSession(false);
-      } else {
-        updateToolbarState(settings.enabled, sessionState);
-      }
+      queueSessionUpdate(async () => {
+        const sessionState = await S.getSessionState(true);
+        if (sessionState.sessionEndsAt > 0 && Date.now() >= sessionState.sessionEndsAt) {
+          await finalizeSession(false);
+        } else {
+          refreshBadge();
+        }
+      }).catch(() => {});
     });
   }
 
@@ -185,35 +229,39 @@ try {
       switch (msg.type) {
         case 'BF_THEME_HINT':
           lastOsDark = msg.isDark;
+          hasLiveThemeHint = true;
           S.setOsDark(lastOsDark);
-          Promise.all([S.getSettings(), S.getSessionState()])
-            .then(([s, st]) => updateToolbarState(s.enabled, st))
-            .catch(() => {});
+          refreshBadge();
           return false;
         case 'BF_START_SESSION':
-          startSession(msg.minutes)
+          queueSessionUpdate(() => startSession(msg.minutes, msg.mode))
             .then(() => sendResponse({ ok: true }))
             .catch(() => sendResponse({ ok: false }));
           return true;
         case 'BF_EXTEND_SESSION':
-          extendSession(msg.minutes)
+          queueSessionUpdate(() => extendSession(msg.minutes))
             .then(() => sendResponse({ ok: true }))
             .catch(() => sendResponse({ ok: false }));
           return true;
         case 'BF_END_SESSION':
-          finalizeSession(true)
+          queueSessionUpdate(() => finalizeSession(true))
             .then(() => sendResponse({ ok: true }))
             .catch(() => sendResponse({ ok: false }));
           return true;
+        case 'BF_RECORD_ACTIVE_TIME':
+          queueSessionUpdate(() => recordActiveTime(msg.start, msg.end))
+            .then((state) => sendResponse({ ok: true, state }))
+            .catch(() => sendResponse({ ok: false }));
+          return true;
         case 'BF_CLOSE_TAB':
-          finalizeSession(true).finally(() => {
+          queueSessionUpdate(() => finalizeSession(true)).then(() => {
             if (sender?.tab?.id && api.tabs?.remove) {
               try {
                 api.tabs.remove(sender.tab.id).catch?.(() => {});
               } catch {}
             }
             sendResponse({ ok: true });
-          });
+          }).catch(() => sendResponse({ ok: false }));
           return true;
         case 'BF_TOGGLE_TOAST':
         case 'BF_GET_DIAGNOSTICS':
@@ -240,7 +288,7 @@ try {
       if (!isDefaultAltShiftX) return;
       lastCommandToggleAt = now;
       const next = await S.setSettings({ ...current, enabled: !current.enabled });
-      updateToolbarState(next.enabled);
+      refreshBadge();
 
       try {
         const tabs = await api.tabs.query({ active: true, currentWindow: true });

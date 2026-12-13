@@ -442,11 +442,7 @@
       if (nav.dataset.bfPrimaryNav !== 'true') nav.dataset.bfPrimaryNav = 'true';
       const railRoot = nav.closest('header[role="banner"]') || nav.parentElement?.parentElement;
       if (railRoot) {
-        const acctBtn =
-          Array.from(railRoot.querySelectorAll(SELECTORS.xdsMenuTrigger)).find((btn) =>
-            !nav.contains(btn) &&
-            Boolean(btn.querySelector('img[src*="profile_images"], [data-slot*="avatar" i], [data-icon="icon-more-dots-hor"], use[href="#icon-more-dots-hor"]'))
-          ) || null;
+        const acctBtn = L.findAccountMenu(nav, railRoot);
         if (acctBtn && acctBtn.dataset.bfAccountMenu !== 'true') {
           acctBtn.dataset.bfAccountMenu = 'true';
         }
@@ -1636,6 +1632,23 @@
       }
     }
 
+    // Counts only: no handles, names, or post text ever leave the page here.
+    const nav = getPrimaryNav();
+    const healthChecks = [
+      ['primaryNav', nav ? 1 : 0],
+      ['main', document.querySelectorAll(SELECTORS.primaryCol).length],
+      ['sidebar', document.querySelectorAll(SELECTORS.sidebarCol).length],
+      ['searchInput', document.querySelectorAll(SELECTORS.searchInput).length],
+      ['feedItems', document.querySelectorAll(SELECTORS.cell).length],
+      ['articles', document.querySelectorAll(SELECTORS.tweet).length],
+      ['engagementGroup', document.querySelectorAll(SELECTORS.engagementGroup).length],
+      ['accountMenu', L.findAccountMenu(nav) ? 1 : 0],
+      ['postButton', document.querySelectorAll(SELECTORS.postBtn).length],
+      ['dockLaunchers', document.querySelectorAll(SELECTORS.dockLauncher).length],
+      ['shellLandmarks', document.querySelectorAll('[data-bf-shell]').length]
+    ];
+    const healthLines = healthChecks.map(([name, count]) => `${name}: ${count > 0 ? `OK (${count})` : 'MISSING'}`);
+
     return [
       '=== SUMMARY ===',
       `Version=v${ver} | ${new Date().toISOString()}`,
@@ -1647,6 +1660,7 @@
       `CustomizedSettings (${customized.length})=${customized.join(' | ') || 'Default'}`,
       `Geometry | Banner=${bRect ? `${Math.round(bRect.width)}px` : 'none'} | Primary=${pRect ? `${Math.round(pRect.width)}px @${Math.round(pRect.left)}..${Math.round(pRect.right)}` : 'none'} | Sidebar=${sRect ? `${Math.round(sRect.width)}px disp=${getComputedStyle(sidebarEl).display}` : 'none'} | TimelineTarget=${settings.timelineWidth}px`,
       `RootAttrs=[${bfAttrs.join(', ')}]`,
+      '=== SELECTOR HEALTH ===\n' + healthLines.join('\n'),
       '=== LAYOUT SHELL ===\n' + dump(rootEl, 0, 4),
       '=== LEFT RAIL ===\n' + dump(bannerEl, 0, 3),
       '=== RIGHT SIDEBAR ===\n' + dump(sidebarEl, 0, 3),
@@ -1776,7 +1790,7 @@
     const prev = settings;
     const wasEnabled = prev.enabled;
     if (wasEnabled && !next.enabled) {
-      globalThis.BarefeedSession?.flushDailySeconds();
+      globalThis.BarefeedSession?.flushDailySeconds(true);
       globalThis.BarefeedSession?.dismissSessionCurtain();
     }
     settings = next;

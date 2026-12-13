@@ -30,10 +30,11 @@
    * @typedef {{ type: 'BF_THEME_HINT', isDark: boolean }} ThemeHintMessage
    * @typedef {{ type: 'BF_TOGGLE_TOAST', enabled: boolean }} ToggleToastMessage
    * @typedef {{ type: 'BF_GET_DIAGNOSTICS' }} GetDiagnosticsMessage
-   * @typedef {{ type: 'BF_START_SESSION', minutes: number }} StartSessionMessage
+   * @typedef {{ type: 'BF_START_SESSION', minutes: number, mode?: string }} StartSessionMessage
    * @typedef {{ type: 'BF_EXTEND_SESSION', minutes: number }} ExtendSessionMessage
    * @typedef {{ type: 'BF_END_SESSION' }} EndSessionMessage
    * @typedef {{ type: 'BF_CLOSE_TAB' }} CloseTabMessage
+   * @typedef {{ type: 'BF_RECORD_ACTIVE_TIME', start: number, end: number }} RecordActiveTimeMessage
    * @typedef {{
    *   type: 'BF_PREVIEW_MODE',
    *   mode: ActiveMode,
@@ -48,6 +49,7 @@
    *   ExtendSessionMessage |
    *   EndSessionMessage |
    *   CloseTabMessage |
+   *   RecordActiveTimeMessage |
    *   PreviewModeMessage |
    *   ClearPreviewMessage
    * } BarefeedMessage
@@ -1353,7 +1355,8 @@
       case 'BF_START_SESSION': {
         const minutes = Number(raw.minutes);
         if (!Number.isFinite(minutes) || minutes <= 0) return null;
-        return { type: 'BF_START_SESSION', minutes: Math.round(minutes) };
+        const mode = ['none', 'bare', 'paper', 'quiet'].includes(raw.mode) ? raw.mode : undefined;
+        return { type: 'BF_START_SESSION', minutes: Math.round(minutes), mode };
       }
       case 'BF_EXTEND_SESSION': {
         const minutes = raw.minutes === undefined ? 5 : Number(raw.minutes);
@@ -1364,6 +1367,11 @@
         return { type: 'BF_END_SESSION' };
       case 'BF_CLOSE_TAB':
         return { type: 'BF_CLOSE_TAB' };
+      case 'BF_RECORD_ACTIVE_TIME': {
+        const { start, end } = raw;
+        if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start <= 0 || end <= start) return null;
+        return { type: 'BF_RECORD_ACTIVE_TIME', start, end };
+      }
       case 'BF_PREVIEW_MODE': {
         const mode = migrateModeName(raw.mode);
         if (!['bare', 'paper', 'quiet', 'custom'].includes(mode)) return null;
@@ -1389,10 +1397,11 @@
         const done = (val) => {
           if (!settled) { settled = true; resolve(val); }
         };
-        const res = area[method](arg, (items) => {
+        const callback = (items) => {
           if (extApi?.runtime?.lastError) return done(fallback);
           done(method === 'get' ? (items || fallback) : true);
-        });
+        };
+        const res = extApi === globalThis.browser ? area[method](arg) : area[method](arg, callback);
         if (res && typeof res.then === 'function') {
           res.then((val) => done(method === 'get' ? (val || fallback) : true)).catch(() => done(fallback));
         }
@@ -1486,19 +1495,25 @@
       sessionDurationMin: Number.isFinite(dur) && dur > 0 ? Math.round(dur) : 0,
       todayDate: typeof src.todayDate === 'string' ? src.todayDate : '',
       todaySeconds: Number.isFinite(secs) && secs > 0 ? Math.floor(secs) : 0,
+      todayActiveRanges: Array.isArray(src.todayActiveRanges) ? src.todayActiveRanges.filter((range) =>
+        Array.isArray(range) && range.length === 2 && Number.isSafeInteger(range[0]) &&
+        Number.isSafeInteger(range[1]) && range[0] > 0 && range[1] > range[0]) : [],
       preSessionSnapshot: snap,
       sessionEndedByUser: Boolean(src.sessionEndedByUser)
     };
   }
 
-  async function getSessionState() {
-    const raw = await getLocalKey(SESSION_STATE_KEY);
-    return sanitizeSessionState(raw);
+  async function getSessionState(requireStorage = false) {
+    const data = await storageCall(extApi?.storage?.local, 'get', SESSION_STATE_KEY, null);
+    if (!data && requireStorage) throw new Error('Could not read session state');
+    return sanitizeSessionState(data?.[SESSION_STATE_KEY]);
   }
 
   async function setSessionState(nextState) {
     const clean = sanitizeSessionState(nextState);
-    await setLocalKey(SESSION_STATE_KEY, clean);
+    if (!await areaSet(extApi?.storage?.local, { [SESSION_STATE_KEY]: clean })) {
+      throw new Error('Could not save session state');
+    }
     return clean;
   }
 

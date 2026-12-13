@@ -1,7 +1,6 @@
 /* ============================================================================
    Barefeed — session.js
    Foreground daily time tracker + session-end gentle curtain.
-   Extracted from content.js (Phase 1); behavior is unchanged.
    Loaded before content.js; content.js wires dependencies via init().
    ============================================================================ */
 (() => {
@@ -18,7 +17,8 @@
   let sessionEndTimer = 0;
   let deferredCurtain = false;
   let activeCurtainDuration = 0;
-  let flushInFlight = false;
+  let flushInFlight = null;
+  const pendingRanges = [];
   let initialized = false;
 
   function formatTodayDuration(totalSeconds) {
@@ -36,35 +36,25 @@
     return Boolean(el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable));
   }
 
-  async function flushDailySeconds() {
-    if (flushInFlight) return sessionStateCache;
-    if (!activeTickStartedAt) return sessionStateCache;
+  async function flushDailySeconds(stop = false) {
     const now = Date.now();
-    const elapsedSec = Math.floor((now - activeTickStartedAt) / 1000);
-    if (elapsedSec < 1) {
-      if (document.visibilityState !== 'visible' || !getSettings().enabled) {
-        activeTickStartedAt = 0;
-      }
-      return sessionStateCache;
+    if (activeTickStartedAt) {
+      if (now > activeTickStartedAt) pendingRanges.push([activeTickStartedAt, now]);
+      activeTickStartedAt = (!stop && document.visibilityState === 'visible' && getSettings().enabled) ? now : 0;
     }
-    activeTickStartedAt = (document.visibilityState === 'visible' && getSettings().enabled) ? now : 0;
-    flushInFlight = true;
-    try {
-      const current = await S.getSessionState();
-      const today = S.getLocalDateString();
-      const baseSecs = current.todayDate === today ? current.todaySeconds : 0;
-      const updated = await S.setSessionState({
-        ...current,
-        todayDate: today,
-        todaySeconds: baseSecs + elapsedSec
-      });
-      sessionStateCache = updated;
-      return updated;
-    } catch {
-      return sessionStateCache;
-    } finally {
-      flushInFlight = false;
+    if (!flushInFlight && pendingRanges.length) {
+      flushInFlight = (async () => {
+        while (pendingRanges.length) {
+          const [start, end] = pendingRanges[0];
+          const response = await S.extApi.runtime.sendMessage({ type: 'BF_RECORD_ACTIVE_TIME', start, end });
+          if (!response?.ok) return sessionStateCache;
+          pendingRanges.shift();
+          sessionStateCache = response.state;
+        }
+        return sessionStateCache;
+      })().catch(() => sessionStateCache).finally(() => { flushInFlight = null; });
     }
+    return flushInFlight || sessionStateCache;
   }
 
   function dismissSessionCurtain() {
@@ -198,7 +188,12 @@
     });
 
     window.addEventListener('pagehide', () => {
-      flushDailySeconds();
+      flushDailySeconds(true);
+    });
+    window.addEventListener('pageshow', () => {
+      if (document.visibilityState === 'visible' && getSettings().enabled && !activeTickStartedAt) {
+        activeTickStartedAt = Date.now();
+      }
     });
 
     document.addEventListener('focusout', () => {

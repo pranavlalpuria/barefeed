@@ -3089,23 +3089,9 @@
         const minutes = Number(btn.getAttribute('data-session-min'));
         if (!Number.isFinite(minutes) || minutes <= 0) return;
         try {
-          const effMode = getEffectiveSessionMode();
-          if (effMode !== 'none' && S.PRESETS?.[effMode]) {
-            let preSessionSnapshot = sessionState?.preSessionSnapshot || null;
-            if (!preSessionSnapshot && S.PRESET_BASE) {
-              preSessionSnapshot = {};
-              for (const k of Object.keys(S.PRESET_BASE)) {
-                preSessionSnapshot[k] = settings[k];
-              }
-              preSessionSnapshot.activeMode = detectActivePreset();
-            }
-            saveSetting({ ...S.PRESETS[effMode], activeMode: effMode }, true, { fromPreset: true });
-            if (preSessionSnapshot && S.setSessionState) {
-              const nextSess = await S.setSessionState({ ...sessionState, preSessionSnapshot });
-              if (nextSess) sessionState = nextSess;
-            }
-          }
-          api?.runtime?.sendMessage?.({ type: 'BF_START_SESSION', minutes })?.catch?.(() => {});
+          await api?.runtime?.sendMessage?.({
+            type: 'BF_START_SESSION', minutes, mode: getEffectiveSessionMode()
+          });
         } catch {}
       });
     });
