@@ -8,58 +8,171 @@
 (() => {
   'use strict';
 
+  // === SECTION: Constants, Links & Tip Dismissals ===
+
   const S = globalThis.BarefeedSchema;
   if (!S) return;
   const api = S.extApi;
 
-  const CHEVRON_SVG = '<svg class="disclosure-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>';
+  const LINKS = Object.freeze({
+    xProfile: 'https://x.com/pranavlalpuria',
+    github: '',          // Add once repo is public
+    chromeWebStore: '',  // Add once CWS listing is live
+    appStore: '',        // Add if/when Safari App Store listing is live
+    buyMeACoffee: '',    // Add once Buy Me a Coffee page is live
+    changelog: '',       // e.g. https://github.com/pranavlalpuria/barefeed/blob/main/CHANGELOG.md
+    privacy: ''          // e.g. https://github.com/pranavlalpuria/barefeed/blob/main/PRIVACY.md
+  });
+
+  const SESSION_MODE_OVERRIDE_KEY = 'bf_session_mode_override_v1';
+  const SHARE_X_INDEX_KEY = 'bf_share_x_idx_v1';
+
+  const SHARE_X_TEMPLATES = Object.freeze([
+    'Switched to Barefeed to strip the noise out of X. Feels like a completely different app.',
+    'Been using Barefeed to keep X clean and readable without the algorithmic clutter.',
+    'Barefeed turns X into a calm reading feed. Highly recommend if your timeline feels too loud.',
+    'Quietly made X usable again with Barefeed — clean layout, zero distraction.'
+  ]);
+
+  function openExternalLink(url, label = '') {
+    if (!url) {
+      showFeedback(label ? `${label} link coming soon` : 'Link coming soon');
+      return;
+    }
+    if (api?.tabs?.create) api.tabs.create({ url });
+    else window.open(url, '_blank', 'noopener');
+  }
+
+  function openShareOnX() {
+    let idx = 0;
+    try {
+      const raw = Number(localStorage.getItem(SHARE_X_INDEX_KEY));
+      if (Number.isInteger(raw) && raw >= 0) idx = raw % SHARE_X_TEMPLATES.length;
+      localStorage.setItem(SHARE_X_INDEX_KEY, String((idx + 1) % SHARE_X_TEMPLATES.length));
+    } catch {}
+    const shareUrl = LINKS.chromeWebStore || LINKS.github || '';
+    const text = shareUrl
+      ? `${SHARE_X_TEMPLATES[idx]}\n\n${shareUrl}`
+      : `${SHARE_X_TEMPLATES[idx]} (@pranavlalpuria)`;
+    openExternalLink(`https://x.com/intent/tweet?text=${encodeURIComponent(text)}`, 'Share on X');
+  }
+
+  function getEffectiveSessionMode() {
+    if (settings.sessionMode === 'none') {
+      try {
+        const legacy = localStorage.getItem(SESSION_MODE_OVERRIDE_KEY);
+        if (legacy === 'balanced' || legacy === 'bare') return 'bare';
+      } catch {}
+    }
+    return S.migrateModeName ? S.migrateModeName(settings.sessionMode) : settings.sessionMode;
+  }
+
+  const TIP_DISMISS_KEYS = [
+    'bf_dismiss_profile_tip_v1',
+    'bf_dismiss_header_tabs_tip_v1',
+    'bf_dismiss_grok_panel_tip_v1',
+    'bf_dismiss_compose_tip_v1'
+  ];
+
+  function isTipDismissed(key) {
+    try { return window.localStorage.getItem(key) === '1'; } catch { return false; }
+  }
+
+  function dismissTip(key) {
+    try { window.localStorage.setItem(key, '1'); } catch {}
+  }
+
+  function clearAllTipDismissals() {
+    for (const key of TIP_DISMISS_KEYS) {
+      try { window.localStorage.removeItem(key); } catch {}
+    }
+  }
+
+  function createChevronSvg() {
+    const ns = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('class', 'disclosure-chevron');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '2');
+    svg.setAttribute('stroke-linecap', 'round');
+    svg.setAttribute('stroke-linejoin', 'round');
+    const poly = document.createElementNS(ns, 'polyline');
+    poly.setAttribute('points', '6 9 12 15 18 9');
+    svg.appendChild(poly);
+    return svg;
+  }
+
+  function createSectionTitle(text, badgeText = '') {
+    const title = document.createElement('div');
+    title.className = 'section-title';
+    const span = document.createElement('span');
+    span.textContent = text;
+    title.appendChild(span);
+    if (badgeText) {
+      const badge = document.createElement('span');
+      badge.className = 'tweak-badge';
+      badge.textContent = badgeText;
+      title.appendChild(badge);
+    }
+    return title;
+  }
 
   const FEATURE_ICONS = Object.freeze({
     width: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12H3"/><path d="m17 8 4 4-4 4"/><path d="m7 8-4 4 4 4"/></svg>',
     sidebar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg>',
-    tabs: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h10"/></svg>',
-    zen: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>',
+    tabs: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/><path d="M12 4v5"/></svg>',
+    zen: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/></svg>',
     font: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7V4h16v3"/><path d="M12 4v16"/><path d="M8 20h8"/></svg>',
+    plainText: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16"/><path d="M4 12h12"/><path d="M4 18h8"/></svg>',
+    imageEdit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>',
     fontSize: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 19 8 5l5 14"/><path d="M4.8 14.5h6.4"/><path d="M15 19l3-8 3 8"/><path d="M16 16.5h4"/></svg>',
     postBorders: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M3 18h18"/></svg>',
     railBorders: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4v16"/><path d="M18 4v16"/></svg>',
-    following: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>',
+    following: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><polyline points="17 11 19 13 23 9"/></svg>',
     link: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>',
+    directLink: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>',
     ads: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m5.6 5.6 12.8 12.8"/></svg>',
     upgrade: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12l4 6-10 13L2 9Z"/><path d="M11 3 8 9l4 13 4-13-3-6"/><path d="M2 9h20"/></svg>',
-    creatorSub: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="10" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>',
+    settings: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>',
     metrics: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>',
     followers: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>',
-    verifiedBadge: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2l2.4 2.1 3.1-.3.8 3 2.7 1.6-.8 3 1.4 2.8-2.2 2.2.3 3.1-3 .8-1.6 2.7-3-.8-2.1 2.4-2.1-2.4-3 .8-1.6-2.7-3-.8.3-3.1L2.4 14l1.4-2.8-.8-3 2.7-1.6.8-3 3.1.3L12 2z"/><path d="m9 12 2 2 4-4"/></svg>',
+    verifiedBadge: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76Z"/><path d="m9 12 2 2 4-4"/></svg>',
+    companyBadge: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="16" height="20" x="4" y="2" rx="2" ry="2"/><path d="M9 22v-4h6v4"/><path d="M8 6h.01"/><path d="M16 6h.01"/><path d="M12 6h.01"/><path d="M12 10h.01"/><path d="M12 14h.01"/><path d="M16 10h.01"/><path d="M16 14h.01"/><path d="M8 10h.01"/><path d="M8 14h.01"/></svg>',
     topics: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h16"/><path d="M4 15h16"/><path d="M10 3 8 21"/><path d="M16 3l-2 18"/></svg>',
     discover: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>',
     repost: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg>',
     composer: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>',
     newPill: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>',
-    /* X.com native Grok mark (slanted slash + ring/spark geometry) */
-    grokSpark: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="m8 16 8-8"/></svg>',
+    /* X.com native Grok mark */
+    grokSpark: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M9.27 15.29l7.978-5.897c.391-.29.95-.177 1.137.272.98 2.369.542 5.215-1.41 7.169-1.951 1.954-4.667 2.382-7.149 1.406l-2.711 1.257c3.889 2.661 8.611 2.003 11.562-.953 2.341-2.344 3.066-5.539 2.388-8.42l.006.007c-.983-4.232.242-5.924 2.75-9.383.06-.082.12-.164.179-.248l-3.301 3.305v-.01L9.267 15.292M7.623 16.723c-2.792-2.67-2.31-6.801.071-9.184 1.761-1.763 4.647-2.483 7.166-1.425l2.705-1.25a7.808 7.808 0 0 0-1.829-1A8.975 8.975 0 0 0 5.984 5.83c-2.533 2.536-3.33 6.436-1.962 9.764 1.022 2.487-.653 4.246-2.34 6.022-.599.63-1.199 1.259-1.682 1.925l7.62-6.815"/></svg>',
     spaces: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/></svg>',
     expand: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 3 6 6"/><path d="m9 21-6-6"/><path d="M21 3v6h-6"/><path d="M3 21v-6h6"/><path d="M21 3 14 10"/><path d="M3 21 10 14"/></svg>',
     hoverActions: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>',
     badgeDot: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/><circle cx="18" cy="5" r="2.5"/></svg>',
-    tabTitle: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h6l2 2h6a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><circle cx="18" cy="5" r="2.5"/></svg>',
+    tabTitle: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 5H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-5"/><path d="M3 10h12"/><circle cx="18.5" cy="6.5" r="2.5"/></svg>',
     labels: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2H2v10l9.29 9.29c.94.94 2.48.94 3.42 0l6.58-6.58c.94-.94.94-2.48 0-3.42L12 2Z"/><circle cx="7.5" cy="7.5" r="1.5"/></svg>',
-    spacing: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M3 12h18"/><path d="M3 18h18"/></svg>',
+    spacing: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h14"/><path d="M5 20h14"/><path d="M12 7.5v9"/><path d="m9.5 10 2.5-2.5L14.5 10"/><path d="m9.5 14 2.5 2.5 2.5-2.5"/></svg>',
     centerVert: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h18"/><path d="m8 7 4-4 4 4"/><path d="m8 17 4 4 4-4"/></svg>',
     navList: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13"/><path d="M8 12h13"/><path d="M8 18h13"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg>',
-    moreMenu: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="1"/><circle cx="16" cy="12" r="1"/><circle cx="8" cy="12" r="1"/></svg>',
+    moreMenu: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="7.5" cy="12" r="1.25" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.25" fill="currentColor" stroke="none"/><circle cx="16.5" cy="12" r="1.25" fill="currentColor" stroke="none"/></svg>',
     /* X.com native brand mark */
     xLogo: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21.742 21.75l-7.563-11.179 7.056-8.321h-2.456l-5.691 6.714-4.54-6.714H2.359l7.29 10.776L2.25 21.75h2.456l6.035-7.118 4.818 7.118h6.191-.008zM7.739 3.818L18.81 20.182h-2.447L5.29 3.818h2.447z"/></svg>',
     postBtn: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>',
     account: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M20 21a8 8 0 0 0-16 0"/></svg>',
-    search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7.5"/><path d="m20.5 20.5-4-4"/></svg>',
+    search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7.5"/><path d="m20.5 20.5-4.2-4.2"/></svg>',
     /* X.com native Grok drawer icon */
-    grokDrawer: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="m8 16 8-8"/></svg>',
+    grokDrawer: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M9.27 15.29l7.978-5.897c.391-.29.95-.177 1.137.272.98 2.369.542 5.215-1.41 7.169-1.951 1.954-4.667 2.382-7.149 1.406l-2.711 1.257c3.889 2.661 8.611 2.003 11.562-.953 2.341-2.344 3.066-5.539 2.388-8.42l.006.007c-.983-4.232.242-5.924 2.75-9.383.06-.082.12-.164.179-.248l-3.301 3.305v-.01L9.267 15.292M7.623 16.723c-2.792-2.67-2.31-6.801.071-9.184 1.761-1.763 4.647-2.483 7.166-1.425l2.705-1.25a7.808 7.808 0 0 0-1.829-1A8.975 8.975 0 0 0 5.984 5.83c-2.533 2.536-3.33 6.436-1.962 9.764 1.022 2.487-.653 4.246-2.34 6.022-.599.63-1.199 1.259-1.682 1.925l7.62-6.815"/></svg>',
     /* X.com native Chat / Direct Messages speech bubble icon */
     chatDrawer: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>',
     toggle: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="10" rx="5"/><circle cx="16" cy="12" r="2.5"/></svg>',
     timeline: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="6" rx="1.5"/><rect x="4" y="14" width="16" height="6" rx="1.5"/></svg>',
-    navigation: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>'
+    navigation: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>',
+    sensitiveMedia: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>',
+    imageZoom: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7.5"/><line x1="20.5" y1="20.5" x2="16.5" y2="16.5"/><line x1="11" y1="8" x2="11" y2="14"/><line x1="8" y1="11" x2="14" y2="11"/></svg>',
+    dimTheme: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>',
+    cockpit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>'
   });
 
   const QUICK_OPTION_MAP = new Map(S.QUICK_TOGGLE_OPTIONS.map((o) => [o.key, o]));
@@ -67,29 +180,80 @@
   const FALLBACK_ICONS = {
     home: 'M12 1.696L.622 8.807l1.06 1.696L3 9.679V19.5C3 20.881 4.119 22 5.5 22h13c1.381 0 2.5-1.119 2.5-2.5V9.679l1.318.824 1.06-1.696L12 1.696z',
     explore: 'M10.25 3.75c-3.59 0-6.5 2.91-6.5 6.5s2.91 6.5 6.5 6.5c1.795 0 3.419-.726 4.596-1.904l4.781 4.781-1.414 1.414-4.781-4.781c-1.447 1.142-3.276 1.824-5.262 1.824-4.694 0-8.5-3.806-8.5-8.5s3.806-8.5 8.5-8.5 8.5 3.806 8.5 8.5c0 1.986-.682 3.815-1.824 5.262z',
-    generic: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 15a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm1-5h-2V7h2v5z'
+    history: 'M18.5 7c0-.72 0-1.2-.03-1.56a2 2 0 0 0-.13-.62 1.5 1.5 0 0 0-.66-.66c-.1-.05-.26-.1-.62-.13S16.22 4 15.5 4h-7c-.72 0-1.2 0-1.56.03s-.52.08-.62.13a1.5 1.5 0 0 0-.66.66c-.05.1-.1.26-.13.62-.03.37-.03.84-.03 1.56v11.33l6.5-3.46 6.5 3.46zm2 14.67L12 17.13l-8.5 4.54V7q-.01-1.03.04-1.72c.04-.48.12-.94.34-1.37a3.5 3.5 0 0 1 1.53-1.53c.43-.22.89-.3 1.37-.34q.7-.05 1.72-.04h7q1.02-.01 1.72.04c.48.04.94.12 1.37.34.66.34 1.2.87 1.53 1.53.22.43.3.89.34 1.37q.05.7.04 1.72z',
+    generic: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zm0 2a6 6 0 1 1 0 12 6 6 0 0 1 0-12zm0 3.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z'
   };
   const SAFE_SVG_TAGS = new Set(['path', 'circle', 'rect', 'polygon', 'polyline', 'line', 'ellipse']);
 
-  const TAB_ORDER = ['timeline', 'focus', 'navigation'];
+  const TAB_ORDER = ['cockpit', 'feed', 'clutter', 'sidebar'];
+  const TAB_LABELS = Object.freeze({
+    cockpit: 'Dashboard',
+    feed: 'Feed',
+    clutter: 'Clutter',
+    sidebar: 'Sidebar'
+  });
 
   let settings = S.sanitizeSettings(null);
+  let sessionState = S.sanitizeSessionState(null);
+  let sessionTickTimer = 0;
   let detectedNav = null;
   let detectedSidebar = null;
-  let activeTab = 'timeline';
-  let engagementsOpen = false;
+  let activeTab = 'cockpit';
+  const switchGroupOpen = Object.create(null);
   let sidebarOpen = false;
+  let redrawAboutAscii = null;
   let recordingShortcut = false;
   let isSweepingSlider = false;
   let resetConfirmTimer = null;
   let feedbackTimer = null;
-  let prevSearchActive = false;
+  /**
+   * @typedef {{ kind: 'tabs' }} TabsMainMode
+   * @typedef {{ kind: 'search', query: string }} SearchMainMode
+   * @typedef {TabsMainMode | SearchMainMode} PopupMainMode
+   */
+  /** @type {PopupMainMode} */
+  let mainViewMode = { kind: 'tabs' };
 
   let masterToggleApi = null;
   let mainTabPillApi = null;
   let themePillApi = null;
+  let presetPillApi = null;
+  let sessionModeCtrl = null;
   const pillGroupApis = [];
+
+  function clearDynamicPillGroups() {
+    for (const item of pillGroupApis) {
+      item.destroy?.();
+    }
+    pillGroupApis.length = 0;
+  }
   let activeTabBindings = [];
+  let customizedBindings = [];
+  let quickEditRendered = false;
+  let aboutFooterInitialized = false;
+  let resetAboutFooterRects = null;
+  let aboutRectResetTimer = 0;
+
+  function clearBindingList(list) {
+    for (const b of list) {
+      b.ctrl?.destroy?.();
+      b.parentToggle?.destroy?.();
+      if (Array.isArray(b.children)) {
+        for (const c of b.children) {
+          c.ctrl?.destroy?.();
+        }
+      }
+    }
+    list.length = 0;
+  }
+
+  function clearActiveTabBindings() {
+    clearBindingList(activeTabBindings);
+  }
+
+  function clearCustomizedBindings() {
+    clearBindingList(customizedBindings);
+  }
   let quickEditBindings = [];
   let navItemBindings = [];
 
@@ -97,29 +261,110 @@
   const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
   const prefersReducedMotion = () => Boolean(reducedMotionQuery?.matches);
 
+  function stepSpring(s, target, stiffness, damping, mass, subDt) {
+    const accel = ((target - s.pos) * stiffness - s.vel * damping) / mass;
+    s.vel += accel * subDt;
+    s.pos += s.vel * subDt;
+  }
+
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  const svgParser = new DOMParser();
+
+  function replaceSvgContent(container, svgMarkup) {
+    if (!container) return;
+    if (!svgMarkup || typeof svgMarkup !== 'string') {
+      container.replaceChildren();
+      return;
+    }
+    const normalized = /\bxmlns\s*=/.test(svgMarkup)
+      ? svgMarkup
+      : svgMarkup.replace(/<svg\b/i, `<svg xmlns="${SVG_NS}"`);
+    const doc = svgParser.parseFromString(normalized, 'image/svg+xml');
+    const root = doc.documentElement;
+    if (!root || root.namespaceURI !== SVG_NS || doc.querySelector('parsererror')) {
+      container.replaceChildren();
+      return;
+    }
+    container.replaceChildren(document.importNode(root, true));
+  }
+
   try {
     const savedEarlyTheme = localStorage.getItem(S.THEME_CACHE_KEY) || 'auto';
     const earlyDark = savedEarlyTheme === 'dark' || (savedEarlyTheme === 'auto' && mediaDark.matches);
     document.documentElement.setAttribute('data-theme', earlyDark ? 'dark' : 'light');
+    const metaColorScheme = document.querySelector('meta[name="color-scheme"]');
+    if (metaColorScheme) {
+      metaColorScheme.content = savedEarlyTheme === 'dark' ? 'dark' : (savedEarlyTheme === 'light' ? 'light' : 'light dark');
+    }
   } catch {}
 
   function snapAllPills() {
     if (mainTabPillApi) mainTabPillApi.snap();
     if (themePillApi) themePillApi.snap();
+    if (presetPillApi) presetPillApi.snap();
     for (const apiItem of pillGroupApis) {
       if (apiItem.element.isConnected) apiItem.snap();
     }
   }
 
+  const LIGHT_ICONS = Object.freeze({
+    16: 'icons/icon-16.png',
+    32: 'icons/icon-32.png',
+    48: 'icons/icon-48.png',
+    128: 'icons/icon-128.png'
+  });
+
+  const DARK_ICONS = Object.freeze({
+    16: 'icons/icon-dark-16.png',
+    32: 'icons/icon-dark-32.png',
+    48: 'icons/icon-dark-48.png',
+    128: 'icons/icon-dark-128.png'
+  });
+
+  let lastAppliedTheme = null;
+  let lastAppliedMediaDark = null;
+
+  function notifyToolbarOsDark(isDark) {
+    try {
+      if (api?.action?.setIcon) {
+        api.action.setIcon({ path: isDark ? DARK_ICONS : LIGHT_ICONS })?.catch?.(() => {});
+      }
+      if (api?.runtime?.sendMessage) {
+        api.runtime.sendMessage({ type: 'BF_THEME_HINT', isDark }).catch(() => {});
+      }
+    } catch {}
+  }
+
   function applyTheme(mode) {
+    if (mode === lastAppliedTheme && mediaDark.matches === lastAppliedMediaDark) return;
+    const isInitialPaint = lastAppliedTheme === null;
+    lastAppliedTheme = mode;
+    lastAppliedMediaDark = mediaDark.matches;
     const isDark = mode === 'dark' || (mode === 'auto' && mediaDark.matches);
-    document.documentElement.setAttribute('data-theme', isDark ? 'dark' : 'light');
+
+    const commitTheme = () => {
+      document.documentElement.setAttribute('data-theme', isDark ? 'dark' : 'light');
+      const metaColorScheme = document.querySelector('meta[name="color-scheme"]');
+      if (metaColorScheme) {
+        metaColorScheme.content = mode === 'dark' ? 'dark' : (mode === 'light' ? 'light' : 'light dark');
+      }
+      if (typeof redrawAboutAscii === 'function') redrawAboutAscii();
+    };
+
+    if (!isInitialPaint && !prefersReducedMotion() && typeof document.startViewTransition === 'function') {
+      document.startViewTransition(commitTheme);
+    } else {
+      commitTheme();
+    }
+
     try { localStorage.setItem(S.THEME_CACHE_KEY, mode); } catch {}
+    notifyToolbarOsDark(mediaDark.matches);
     if (themePillApi) themePillApi.setValue(mode);
     requestAnimationFrame(snapAllPills);
   }
 
   mediaDark.addEventListener('change', () => {
+    notifyToolbarOsDark(mediaDark.matches);
     if (settings.theme === 'auto') applyTheme('auto');
   });
 
@@ -128,13 +373,57 @@
     document.fonts.ready.then(snapAllPills).catch(() => {});
   }
 
-  function showFeedback(message) {
+  function showFeedback(message, options = null) {
     const toast = document.getElementById('feedbackToast');
     if (!toast) return;
-    toast.textContent = message;
+    toast.textContent = '';
+    const msgSpan = document.createElement('span');
+    msgSpan.textContent = message;
+    toast.appendChild(msgSpan);
+
+    if (options && typeof options.onAction === 'function') {
+      toast.classList.add('has-action');
+      const actionBtn = document.createElement('button');
+      actionBtn.type = 'button';
+      actionBtn.className = 'feedback-toast-action';
+      actionBtn.textContent = options.actionLabel || 'Undo';
+      actionBtn.addEventListener('click', () => {
+        clearTimeout(feedbackTimer);
+        toast.classList.remove('visible', 'has-action');
+        options.onAction();
+      });
+      toast.appendChild(actionBtn);
+    } else {
+      toast.classList.remove('has-action');
+    }
+
     toast.classList.add('visible');
     clearTimeout(feedbackTimer);
-    feedbackTimer = setTimeout(() => toast.classList.remove('visible'), 1800);
+    const duration = options?.onAction ? (options.duration || 4500) : 1800;
+    feedbackTimer = setTimeout(() => {
+      toast.classList.remove('visible', 'has-action');
+    }, duration);
+  }
+
+  const isMac = /mac|iphone|ipad/i.test(navigator.platform || navigator.userAgent || '');
+  let closeSearchDrawer = () => {};
+
+  let activeTabUrl = '';
+  let previewPort = null;
+  let previewHoverTimer = 0;
+
+  function sendPreviewMessage(payload) {
+    try {
+      previewPort?.postMessage?.(payload);
+    } catch {
+      previewPort = null;
+    }
+  }
+
+  function clearModePreview() {
+    clearTimeout(previewHoverTimer);
+    previewHoverTimer = 0;
+    sendPreviewMessage({ type: 'BF_CLEAR_PREVIEW' });
   }
 
   async function detectCurrentTab() {
@@ -142,741 +431,78 @@
     if (!openLink || !api?.tabs?.query) return;
     try {
       const tabs = await api.tabs.query({ active: true, currentWindow: true });
-      const url = tabs?.[0]?.url || '';
-      openLink.classList.toggle('visible', !/^https?:\/\/(x|twitter)\.com\//i.test(url));
+      const tab = tabs?.[0];
+      const url = tab?.url || '';
+      activeTabUrl = url;
+      const isXTab = /^https?:\/\/((www|mobile)\.)?(x|twitter)\.com\//i.test(url);
+      const showOpenX = !isXTab;
+      openLink.classList.toggle('visible', showOpenX);
+      document.body.toggleAttribute('data-has-open-x', showOpenX);
+      if (isXTab && tab?.id != null && !previewPort && api?.tabs?.connect) {
+        try {
+          previewPort = api.tabs.connect(tab.id, { name: 'bf-mode-preview' });
+          previewPort.onDisconnect?.addListener?.(() => {
+            void api?.runtime?.lastError;
+            previewPort = null;
+          });
+        } catch {
+          previewPort = null;
+        }
+      }
+      if (typeof renderSpotlightCard === 'function') renderSpotlightCard(true);
     } catch {
       openLink.classList.add('visible');
+      document.body.setAttribute('data-has-open-x', 'true');
     }
   }
 
+  // === SECTION: UI Controls Bridge (popup-ui.js) ===
   /* --------------------------------------------------------------------------
-     Design Element Factories: Toggle, PillGroup, WakeSlider
+     Design Element Factories (see popup-ui.js)
      -------------------------------------------------------------------------- */
 
-  function createToggle({ label, checked = false, compact = false, disabled = false, onChange }) {
-    const root = document.createElement('label');
-    root.className = 'bf-toggle' + (compact ? ' is-compact' : '') + (disabled ? ' is-disabled' : '');
-
-    const input = document.createElement('input');
-    input.type = 'checkbox';
-    input.checked = Boolean(checked);
-    input.disabled = Boolean(disabled);
-    input.setAttribute('aria-label', label);
-
-    const track = document.createElement('span');
-    track.className = 'bf-toggle-track';
-    root.append(input, track);
-
-    const pad = 2;
-    const knobSize = compact ? 18 : 20;
-    const defaultTravel = compact ? 16 : 20;
-    const SPRING_K = 430;
-    const SPRING_D = 31;
-
-    let isDisabled = Boolean(disabled);
-    let pointerId = null;
-    let startX = 0;
-    let lastX = 0;
-    let lastMoveTime = 0;
-    let signedVelPx = 0;
-    let dragged = false;
-    let suppressClick = false;
-    let rafId = 0;
-    let pos = input.checked ? 1 : 0;
-    let vel = 0;
-    let goal = pos;
-    let lastSyncedChecked = input.checked;
-
-    function getTravel() {
-      const w = root.clientWidth;
-      return w > 0 ? Math.max(4, w - knobSize - pad * 2) : defaultTravel;
-    }
-
-    function writeKnob(p, sx = 1, sy = 1) {
-      const clampedP = Math.max(-0.06, Math.min(1.06, p));
-      const x = pad + clampedP * getTravel();
-      track.style.setProperty('--t-x', `${x.toFixed(2)}px`);
-      track.style.setProperty('--t-sx', sx.toFixed(3));
-      track.style.setProperty('--t-sy', sy.toFixed(3));
-    }
-
-    function runSpringTo(targetGoal) {
-      goal = targetGoal;
-      cancelAnimationFrame(rafId);
-      rafId = 0;
-
-      if (prefersReducedMotion() || (Math.abs(goal - pos) <= 0.001 && Math.abs(vel) <= 0.01)) {
-        pos = goal;
-        vel = 0;
-        writeKnob(goal, 1, 1);
-        return;
-      }
-
-      let prev = performance.now();
-
-      const tick = (now) => {
-        const frameDt = Math.min(0.033, Math.max(0.001, (now - prev) / 1000));
-        prev = now;
-
-        const steps = Math.max(1, Math.ceil(frameDt / 0.004));
-        const subDt = frameDt / steps;
-        for (let s = 0; s < steps; s++) {
-          const force = (goal - pos) * SPRING_K - vel * SPRING_D;
-          vel += force * subDt;
-          pos += vel * subDt;
-        }
-
-        const speedNorm = Math.min(1, Math.abs(vel) / 9);
-        const sx = 1 + speedNorm * 0.15;
-        const sy = 1 - speedNorm * 0.065;
-
-        if (Math.abs(goal - pos) > 0.001 || Math.abs(vel) > 0.01) {
-          writeKnob(pos, sx, sy);
-          rafId = requestAnimationFrame(tick);
-        } else {
-          pos = goal;
-          vel = 0;
-          writeKnob(goal, 1, 1);
-          rafId = 0;
-        }
-      };
-
-      rafId = requestAnimationFrame(tick);
-    }
-
-    root.addEventListener('click', (e) => {
-      if (isDisabled) {
-        e.preventDefault();
-        return;
-      }
-      if (suppressClick) {
-        e.preventDefault();
-        e.stopPropagation();
-        suppressClick = false;
-      }
-    }, true);
-
-    root.addEventListener('pointerdown', (e) => {
-      if (isDisabled || e.button !== 0) return;
-      cancelAnimationFrame(rafId);
-      rafId = 0;
-      vel = 0;
-      pointerId = e.pointerId;
-      startX = e.clientX;
-      lastX = e.clientX;
-      lastMoveTime = performance.now();
-      signedVelPx = 0;
-      dragged = false;
-      if (!prefersReducedMotion()) writeKnob(pos, 1.07, 0.94);
-      try { root.setPointerCapture(pointerId); } catch {}
-    });
-
-    root.addEventListener('pointermove', (e) => {
-      if (isDisabled || pointerId !== e.pointerId) return;
-      const now = performance.now();
-      const dt = Math.max(0.004, (now - lastMoveTime) / 1000);
-      const dx = e.clientX - startX;
-      const stepDelta = e.clientX - lastX;
-      lastX = e.clientX;
-      lastMoveTime = now;
-      signedVelPx = signedVelPx * 0.55 + (stepDelta / dt) * 0.45;
-
-      if (!dragged && Math.abs(dx) > 2.5) {
-        dragged = true;
-      }
-      if (dragged) {
-        const travel = getTravel();
-        const startPos = (input.checked ? 1 : 0) * travel;
-        const nextPx = Math.max(0, Math.min(travel, startPos + dx));
-        pos = nextPx / travel;
-        const velNorm = Math.min(1, Math.abs(signedVelPx) / 600);
-        writeKnob(pos, 1.07 + velNorm * 0.11, 0.94 - velNorm * 0.04);
-      }
-    });
-
-    function finishPointer(e) {
-      if (pointerId !== e.pointerId) return;
-      const wasDragged = dragged;
-      const travel = getTravel();
-      const releaseVel = Math.max(-14, Math.min(14, signedVelPx / Math.max(1, travel)));
-      pointerId = null;
-      dragged = false;
-      signedVelPx = 0;
-      try { root.releasePointerCapture(e.pointerId); } catch {}
-
-      if (wasDragged && !isDisabled) {
-        suppressClick = true;
-        setTimeout(() => { suppressClick = false; }, 0);
-        const projected = Math.max(0, Math.min(1, pos + releaseVel * 0.04));
-        const nextChecked = projected >= 0.5;
-        e.preventDefault();
-        vel = releaseVel;
-        if (nextChecked !== input.checked) {
-          input.checked = nextChecked;
-          lastSyncedChecked = input.checked;
-          runSpringTo(input.checked ? 1 : 0);
-          if (typeof onChange === 'function') onChange(input.checked);
-        } else {
-          runSpringTo(input.checked ? 1 : 0);
-        }
-      } else if (e.type === 'pointercancel') {
-        runSpringTo(input.checked ? 1 : 0);
-      } else {
-        writeKnob(pos, 1, 1);
-        const expectedChecked = input.checked;
-        queueMicrotask(() => {
-          if (input.checked === expectedChecked && !rafId && Math.abs((expectedChecked ? 1 : 0) - pos) > 0.002) {
-            runSpringTo(expectedChecked ? 1 : 0);
-          }
-        });
-      }
-    }
-
-    root.addEventListener('pointerup', finishPointer);
-    root.addEventListener('pointercancel', finishPointer);
-
-    input.addEventListener('change', () => {
-      lastSyncedChecked = input.checked;
-      runSpringTo(input.checked ? 1 : 0);
-      if (!isDisabled && typeof onChange === 'function') onChange(input.checked);
-    });
-
-    writeKnob(pos, 1, 1);
-
-    return {
-      element: root,
-      setChecked(val) {
-        const nextBool = Boolean(val);
-        const changed = nextBool !== lastSyncedChecked || input.checked !== nextBool;
-        input.checked = nextBool;
-        lastSyncedChecked = nextBool;
-        if (changed) {
-          runSpringTo(nextBool ? 1 : 0);
-        } else if (!rafId) {
-          pos = nextBool ? 1 : 0;
-          vel = 0;
-          writeKnob(pos, 1, 1);
-        }
-      },
-      setDisabled(nextDisabled) {
-        isDisabled = Boolean(nextDisabled);
-        input.disabled = isDisabled;
-        root.classList.toggle('is-disabled', isDisabled);
-      }
-    };
-  }
-
-  const lastPillPositions = new Map();
-
-  function createPillGroup({ label, options, value, fullWidth = false, compact = false, onChange, registerDynamic = true }) {
-    const group = document.createElement('div');
-    group.className = 'bf-pill-group' + (fullWidth ? ' is-full' : '') + (compact ? ' is-compact' : '');
-    if (fullWidth) group.setAttribute('data-full-width', '');
-    group.setAttribute('role', 'radiogroup');
-    group.setAttribute('aria-label', label);
-
-    const track = document.createElement('div');
-    track.className = 'bf-pill-track';
-    group.appendChild(track);
-
-    const thumb = document.createElement('span');
-    thumb.className = 'bf-pill-thumb';
-    thumb.setAttribute('aria-hidden', 'true');
-    track.appendChild(thumb);
-
-    const PILL_K = 480;
-    const PILL_D = 38;
-
-    let current = value;
-    let rafId = 0;
-    let curX = null;
-    let curW = null;
-    let vx = 0;
-    let vw = 0;
-    let targetX = 0;
-    let targetW = 0;
-    let mountedAnimated = false;
-
-    function updateEdgeFades() {
-      const maxScroll = Math.max(0, track.scrollWidth - track.clientWidth);
-      if (maxScroll <= 2) {
-        track.removeAttribute('data-fade-start');
-        track.removeAttribute('data-fade-end');
-        return;
-      }
-      if (track.scrollLeft > 2) track.setAttribute('data-fade-start', '');
-      else track.removeAttribute('data-fade-start');
-
-      if (track.scrollLeft < maxScroll - 2) track.setAttribute('data-fade-end', '');
-      else track.removeAttribute('data-fade-end');
-    }
-
-    track.addEventListener('scroll', updateEdgeFades, { passive: true });
-
-    const buttons = options.map((opt) => {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'bf-pill-opt';
-      if (opt.fontPreview) btn.style.fontFamily = opt.fontPreview;
-
-      const lblSpan = document.createElement('span');
-      lblSpan.className = 'bf-pill-label';
-      if (opt.showFontGlyph) {
-        const badge = document.createElement('span');
-        badge.className = 'font-glyph-badge';
-        badge.setAttribute('aria-hidden', 'true');
-        badge.textContent = 'Aa';
-        const txt = document.createElement('span');
-        txt.textContent = opt.label;
-        lblSpan.append(badge, txt);
-      } else if (opt.icon && FEATURE_ICONS[opt.icon]) {
-        const ico = document.createElement('span');
-        ico.setAttribute('aria-hidden', 'true');
-        ico.innerHTML = FEATURE_ICONS[opt.icon];
-        ico.style.cssText = 'display:inline-flex;width:13px;height:13px;margin-right:5px;vertical-align:-2px;';
-        lblSpan.append(ico, document.createTextNode(opt.label));
-      } else {
-        lblSpan.textContent = opt.label;
-      }
-      btn.appendChild(lblSpan);
-      btn.dataset.val = String(opt.value);
-      btn.addEventListener('click', () => {
-        if (opt.value !== current) {
-          setValue(opt.value, true, true);
-          btn.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'nearest', inline: 'nearest' });
-        }
-      });
-      track.appendChild(btn);
-      return btn;
-    });
-
-    function applyThumbRect(x, w, stretch = 0) {
-      const safeW = Math.max(0, w);
-      thumb.style.setProperty('--pg-w', `${safeW.toFixed(2)}px`);
-      thumb.style.setProperty('--pg-x', `${x.toFixed(2)}px`);
-      thumb.style.setProperty('--pg-sx', `${(1 + stretch).toFixed(3)}`);
-      lastPillPositions.set(label, { x, w: safeW, val: String(current) });
-    }
-
-    function animateThumb() {
-      cancelAnimationFrame(rafId);
-      rafId = 0;
-
-      if (prefersReducedMotion()) {
-        curX = targetX;
-        curW = targetW;
-        vx = 0;
-        vw = 0;
-        applyThumbRect(targetX, targetW, 0);
-        return;
-      }
-
-      let prev = performance.now();
-
-      const stepFrame = (now) => {
-        const frameDt = Math.min(0.033, Math.max(0.001, (now - prev) / 1000));
-        prev = now;
-
-        const steps = Math.max(1, Math.ceil(frameDt / 0.004));
-        const subDt = frameDt / steps;
-        for (let s = 0; s < steps; s++) {
-          const fx = (targetX - curX) * PILL_K - vx * PILL_D;
-          const fw = (targetW - curW) * PILL_K - vw * PILL_D;
-          vx += fx * subDt;
-          vw += fw * subDt;
-          curX += vx * subDt;
-          curW += vw * subDt;
-        }
-
-        const dx = Math.abs(targetX - curX);
-        const dw = Math.abs(targetW - curW);
-        const speed = Math.abs(vx) + Math.abs(vw) * 0.5;
-        const stretch = Math.min(0.035, speed / 18000);
-
-        if (dx > 0.08 || dw > 0.08 || Math.abs(vx) > 1.5 || Math.abs(vw) > 1.5) {
-          applyThumbRect(curX, curW, stretch);
-          rafId = requestAnimationFrame(stepFrame);
-        } else {
-          curX = targetX;
-          curW = targetW;
-          vx = 0;
-          vw = 0;
-          applyThumbRect(targetX, targetW, 0);
-          rafId = 0;
-        }
-      };
-
-      rafId = requestAnimationFrame(stepFrame);
-    }
-
-    function syncThumb(animate) {
-      updateEdgeFades();
-      const active = buttons.find((b) => b.dataset.val === String(current)) || buttons[0];
-      if (!active || !active.offsetWidth) return;
-      targetX = active.offsetLeft;
-      targetW = active.offsetWidth;
-
-      if (!mountedAnimated) {
-        mountedAnimated = true;
-        const saved = lastPillPositions.get(label);
-        if (saved && saved.w > 0 && saved.val !== String(current)) {
-          curX = saved.x;
-          curW = saved.w;
-          applyThumbRect(curX, curW, 0);
-          animateThumb();
-          return;
-        }
-        curX = targetX;
-        curW = targetW;
-        applyThumbRect(targetX, targetW, 0);
-        return;
-      }
-
-      if (!animate) {
-        if (rafId) return;
-        curX = targetX;
-        curW = targetW;
-        vx = 0;
-        vw = 0;
-        applyThumbRect(targetX, targetW, 0);
-        return;
-      }
-
-      if (curX === null || curW === null) {
-        curX = targetX;
-        curW = targetW;
-      }
-      animateThumb();
-    }
-
-    function setValue(nextVal, animate = true, emit = false) {
-      current = nextVal;
-      buttons.forEach((b) => {
-        const selected = b.dataset.val === String(current);
-        b.setAttribute('aria-selected', String(selected));
-        b.tabIndex = selected ? 0 : -1;
-      });
-      syncThumb(animate);
-      if (emit && typeof onChange === 'function') onChange(current);
-    }
-
-    group.addEventListener('keydown', (e) => {
-      const idx = buttons.findIndex((b) => b.dataset.val === String(current));
-      if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
-        e.preventDefault();
-        const next = (idx + 1) % buttons.length;
-        buttons[next].focus();
-        setValue(options[next].value, true, true);
-        buttons[next].scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'nearest', inline: 'nearest' });
-      } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
-        e.preventDefault();
-        const prev = (idx - 1 + buttons.length) % buttons.length;
-        buttons[prev].focus();
-        setValue(options[prev].value, true, true);
-        buttons[prev].scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'nearest', inline: 'nearest' });
-      }
-    });
-
-    setValue(value, false, false);
-    requestAnimationFrame(() => {
-      syncThumb(true);
-      requestAnimationFrame(() => syncThumb(true));
-    });
-
-    const ctrlApi = {
-      element: group,
-      setValue(v) {
-        if (String(v) === String(current)) return;
-        setValue(v, true, false);
-      },
-      snap() { syncThumb(false); }
-    };
-    if (registerDynamic) pillGroupApis.push(ctrlApi);
-    return ctrlApi;
-  }
-
-  /* ══ Wake slider (silky-smooth GPU-composited Bencho WakeSlider port) ═══════
-     Pure GPU `scale3d` transforms (zero layout reflow during animation),
-     Gaussian neighbor envelope so adjacent bars move as one fluid wave,
-     and throttled storage writes during active drags so 60/120fps frames stay locked. */
-  function createWakeSlider({ label, iconHtml, min, max, step = 1, value, defaultVal, unit = '', bars, wake = 60, onChange }) {
-    const H = 20;
-    const totalSteps = Math.max(1, Math.round((max - min) / step));
-    const barCount = typeof bars === 'number' ? bars : totalSteps + 1;
-    const resetTarget = typeof defaultVal === 'number' ? defaultVal : Number(value);
-    const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
-
-    const row = document.createElement('div');
-    row.className = 'row stacked';
-
-    const header = document.createElement('div');
-    header.className = 'wks-header';
-
-    const mainLeft = document.createElement('div');
-    mainLeft.className = 'row-main';
-    if (iconHtml) {
-      const iconSpan = document.createElement('span');
-      iconSpan.className = 'row-icon';
-      iconSpan.setAttribute('aria-hidden', 'true');
-      iconSpan.innerHTML = iconHtml;
-      mainLeft.appendChild(iconSpan);
-    }
-    const title = document.createElement('span');
-    title.className = 'row-label';
-    title.textContent = label;
-    mainLeft.appendChild(title);
-    header.appendChild(mainLeft);
-
-    const wks = document.createElement('div');
-    wks.className = 'wks';
-
-    const track = document.createElement('div');
-    track.className = 'wks-track';
-    track.setAttribute('role', 'slider');
-    track.setAttribute('tabindex', '0');
-    track.setAttribute('aria-label', label);
-    track.setAttribute('aria-valuemin', String(min));
-    track.setAttribute('aria-valuemax', String(max));
-    track.style.height = `${Math.round(H * 2.5)}px`;
-
-    const barEls = [];
-    const energy = new Float32Array(barCount);
-    let down = false;
-    let pointerId = null;
-    let lastX = 0;
-    let lastT = 0;
-    let speed = 0;
-    let raf = 0;
-    let at = clamp((Number(value) - min) / Math.max(1e-9, max - min), 0, 1);
-    let current = Number(value);
-    let lastEmitted = current;
-    let emitTimer = 0;
-    let resetPulseTimer = 0;
-
-    for (let i = 0; i < barCount; i++) {
-      const b = document.createElement('span');
-      b.className = 'wks-bar';
-      b.setAttribute('aria-hidden', 'true');
-      track.appendChild(b);
-      barEls.push(b);
-    }
-
-    const valBtn = document.createElement('button');
-    valBtn.type = 'button';
-    valBtn.className = 'wks-value';
-    valBtn.title = `Click to reset to ${resetTarget}${unit}`;
-
-    wks.append(track, valBtn);
-    row.append(header, wks);
-
-    function formatNum(n) {
-      return Number.isInteger(n) ? String(n) : n.toFixed(1);
-    }
-
-    function emitChange(val, immediate = false) {
-      if (immediate) {
-        clearTimeout(emitTimer);
-        emitTimer = 0;
-        if (val !== lastEmitted) {
-          lastEmitted = val;
-          onChange(val);
-        }
-        return;
-      }
-      if (emitTimer) return;
-      emitTimer = setTimeout(() => {
-        emitTimer = 0;
-        if (current !== lastEmitted) {
-          lastEmitted = current;
-          onChange(current);
-        }
-      }, 45);
-    }
-
-    function paintBars() {
-      const lit = Math.round(at * (barCount - 1));
-      for (let i = 0; i < barEls.length; i++) {
-        if (current > min && i <= lit) barEls[i].setAttribute('data-on', 'true');
-        else barEls[i].removeAttribute('data-on');
-      }
-      track.setAttribute('aria-valuenow', String(current));
-      valBtn.textContent = `${formatNum(current)}${unit}`;
-    }
-
-    function loop() {
-      if (raf || prefersReducedMotion()) return;
-      let prev = performance.now();
-      const run = (now) => {
-        const dt = Math.min(0.033, Math.max(0.001, (now - prev) / 1000));
-        prev = now;
-        let live = false;
-        const fall = Math.exp(-dt * 7.4);
-        for (let i = 0; i < energy.length; i++) {
-          energy[i] *= fall;
-          if (energy[i] < 0.0015) energy[i] = 0;
-          else live = true;
-          const b = barEls[i];
-          if (b) {
-            const e = energy[i];
-            const sy = (1 + e * 1.45).toFixed(3);
-            b.style.transform = `translateZ(0) scale3d(1, ${sy}, 1)`;
-          }
-        }
-        raf = live || down ? requestAnimationFrame(run) : 0;
-      };
-      raf = requestAnimationFrame(run);
-    }
-
-    function injectWave(centerPos, strength) {
-      if (prefersReducedMotion()) return;
-      const radius = 2.5;
-      const lo = Math.max(0, Math.floor(centerPos - radius * 2));
-      const hi = Math.min(barCount - 1, Math.ceil(centerPos + radius * 2));
-      for (let i = lo; i <= hi; i++) {
-        const d = (i - centerPos) / radius;
-        const gaussian = Math.exp(-0.5 * d * d);
-        const val = strength * gaussian;
-        if (val > energy[i]) energy[i] = val;
-      }
-    }
-
-    /* move the value to a fraction, waking every bar along a fluid wave */
-    function to(f, pxPerSec, immediateEmit = false) {
-      f = clamp(f, 0, 1);
-      const fromPos = at * (barCount - 1);
-      at = f;
-      const toPos = at * (barCount - 1);
-
-      const speedNorm = 1 - Math.exp(-pxPerSec / 700);
-      const push = Math.min(1.05, (0.36 + speedNorm * 0.69) * (wake / 60));
-
-      const steps = Math.max(1, Math.ceil(Math.abs(toPos - fromPos)));
-      for (let s = 0; s <= steps; s++) {
-        const t = s / steps;
-        const pos = fromPos + (toPos - fromPos) * t;
-        const trailFactor = 0.72 + 0.28 * t;
-        injectWave(pos, push * trailFactor);
-      }
-
-      const rawVal = min + f * (max - min);
-      const snapped = Math.round(rawVal / step) * step;
-      current = Number(clamp(snapped, min, max).toFixed(2));
-      paintBars();
-      emitChange(current, immediateEmit);
-      loop();
-    }
-
-    function frac(clientX) {
-      const r = track.getBoundingClientRect();
-      return clamp((clientX - r.left) / Math.max(1, r.width), 0, 1);
-    }
-
-    track.addEventListener('pointerdown', (e) => {
-      if (e.button !== 0) return;
-      try { track.setPointerCapture(e.pointerId); } catch {}
-      pointerId = e.pointerId;
-      down = true;
-      isSweepingSlider = true;
-      track.classList.add('is-sweeping');
-      lastX = e.clientX;
-      lastT = performance.now();
-      speed = 0;
-
-      const f = frac(e.clientX);
-      to(f, 520, false);
-      injectWave(f * (barCount - 1), Math.min(1.0, 0.85 * (wake / 60)));
-      loop();
-    });
-
-    track.addEventListener('pointermove', (e) => {
-      if (!down || pointerId !== e.pointerId) return;
-      const now = performance.now();
-      const dt = Math.max(0.004, (now - lastT) / 1000);
-      const v = Math.abs(e.clientX - lastX) / dt;
-      speed = speed * 0.65 + v * 0.35;
-      lastX = e.clientX;
-      lastT = now;
-      to(frac(e.clientX), speed, false);
-    });
-
-    function stopSweep(e) {
-      if (pointerId !== null && e && e.pointerId !== pointerId) return;
-      down = false;
-      isSweepingSlider = false;
-      pointerId = null;
-      track.classList.remove('is-sweeping');
-      if (e && typeof e.pointerId === 'number') {
-        try { track.releasePointerCapture(e.pointerId); } catch {}
-      }
-      emitChange(current, true);
-      loop();
-    }
-
-    track.addEventListener('pointerup', stopSweep);
-    track.addEventListener('pointercancel', stopSweep);
-
-    track.addEventListener('keydown', (e) => {
-      const mult = e.shiftKey ? 5 : 1;
-      const delta = step * mult;
-      let next = null;
-      if (e.key === 'ArrowRight' || e.key === 'ArrowUp') next = current + delta;
-      if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') next = current - delta;
-      if (e.key === 'Home') next = min;
-      if (e.key === 'End') next = max;
-      if (next === null) return;
-      e.preventDefault();
-      const clampedNext = Number(clamp(next, min, max).toFixed(2));
-      to((clampedNext - min) / Math.max(1e-9, max - min), 650, true);
-    });
-
-    valBtn.addEventListener('click', () => {
-      if (current === resetTarget) return;
-      const clampedReset = Number(clamp(resetTarget, min, max).toFixed(2));
-      to((clampedReset - min) / Math.max(1e-9, max - min), 520, true);
-      valBtn.classList.add('just-reset');
-      clearTimeout(resetPulseTimer);
-      resetPulseTimer = setTimeout(() => valBtn.classList.remove('just-reset'), 240);
-      showFeedback(`Reset to ${formatNum(clampedReset)}${unit}`);
-    });
-
-    paintBars();
-
-    return {
-      element: row,
-      setValue(v) {
-        const nextVal = Number(clamp(Number(v), min, max).toFixed(2));
-        if (nextVal === current) return;
-        const nextAt = (nextVal - min) / Math.max(1e-9, max - min);
-        if (down) {
-          current = nextVal;
-          at = nextAt;
-          paintBars();
-        } else {
-          at = nextAt;
-          current = nextVal;
-          lastEmitted = nextVal;
-          paintBars();
-          injectWave(at * (barCount - 1), 0.55);
-          loop();
-        }
-      }
-    };
-  }
-
+  globalThis.BarefeedPopupUI.init({
+    prefersReducedMotion: () => prefersReducedMotion(),
+    stepSpring: (...args) => stepSpring(...args),
+    getFeatureIcon: (key) => FEATURE_ICONS[key] || '',
+    replaceSvgContent: (...args) => replaceSvgContent(...args),
+    onRegisterTabApi: (ctrlApi) => pillGroupApis.push(ctrlApi),
+    onSliderSweepChange: (sweeping) => { isSweepingSlider = sweeping; },
+    showFeedback: (...args) => showFeedback(...args)
+  });
+
+  const {
+    createToggle,
+    createBeuiTabs,
+    createNumberFlow,
+    createWakeSlider
+  } = globalThis.BarefeedPopupUI;
+
+  // === SECTION: Icon & Row Helpers ===
   /* --------------------------------------------------------------------------
      Icon & Row Helpers
      -------------------------------------------------------------------------- */
+
+  const SAFE_SVG_ATTRS = new Set([
+    'd', 'cx', 'cy', 'r', 'rx', 'ry', 'x', 'y', 'width', 'height',
+    'points', 'x1', 'y1', 'x2', 'y2', 'fill-rule', 'clip-rule'
+  ]);
 
   function createSvg(liveIcon, key) {
     const ns = 'http://www.w3.org/2000/svg';
     const svg = document.createElementNS(ns, 'svg');
     svg.setAttribute('fill', 'currentColor');
     if (liveIcon?.shapes?.length) {
-      svg.setAttribute('viewBox', liveIcon.viewBox || '0 0 24 24');
+      const vb = typeof liveIcon.viewBox === 'string' && /^[\d.\s-]+$/.test(liveIcon.viewBox)
+        ? liveIcon.viewBox
+        : '0 0 24 24';
+      svg.setAttribute('viewBox', vb);
       for (const sh of liveIcon.shapes) {
         if (!SAFE_SVG_TAGS.has(sh.tag)) continue;
         const el = document.createElementNS(ns, sh.tag);
-        for (const [k, v] of Object.entries(sh.attrs || {})) el.setAttribute(k, String(v));
+        for (const [k, v] of Object.entries(sh.attrs || {})) {
+          if (SAFE_SVG_ATTRS.has(k)) el.setAttribute(k, String(v));
+        }
         svg.appendChild(el);
       }
       return svg;
@@ -890,8 +516,7 @@
 
   const NATIVE_NAV_ICON_MAP = {
     grokSpark: 'grok',
-    grokDrawer: 'grok',
-    verifiedBadge: 'premium'
+    grokDrawer: 'grok'
   };
 
   function makeRowIcon(iconKey) {
@@ -903,7 +528,7 @@
     if (navItem) {
       span.appendChild(createSvg(navItem.icon, navKey));
     } else {
-      span.innerHTML = FEATURE_ICONS[iconKey] || FEATURE_ICONS.toggle;
+      replaceSvgContent(span, FEATURE_ICONS[iconKey] || FEATURE_ICONS.toggle);
     }
     return span;
   }
@@ -911,14 +536,20 @@
   function getActiveSidebarCards() {
     if (!detectedSidebar?.items?.length) return [];
     const seen = new Set();
-    return [...detectedSidebar.items]
-      .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+    return detectedSidebar.items
+      .toSorted((a, b) => (a.order ?? 0) - (b.order ?? 0))
       .filter((c) => !seen.has(c.key) && seen.add(c.key));
   }
 
+  // === SECTION: Quick Toggles & Edit View ===
   /* --------------------------------------------------------------------------
      Quick Toggles (2x2 Monochrome Grid + Edit Subview)
      -------------------------------------------------------------------------- */
+
+  function getQuickStateLabel(meta, isOn) {
+    const labels = meta?.stateLabels;
+    return (Array.isArray(labels) && labels.length === 2) ? labels[isOn ? 1 : 0] : (isOn ? 'On' : 'Off');
+  }
 
   function renderQuickToggles() {
     const grid = document.getElementById('quickTogglesGrid');
@@ -932,8 +563,20 @@
     if (canSyncInPlace) {
       for (const btn of existingBtns) {
         const key = btn.dataset.key;
-        const nextPressed = String(Boolean(settings[key]));
+        const meta = QUICK_OPTION_MAP.get(key);
+        const isOn = Boolean(settings[key]);
+        const nextPressed = String(isOn);
         const prevPressed = btn.getAttribute('aria-pressed');
+        const stateText = getQuickStateLabel(meta, isOn);
+        const stateEl = btn.querySelector('.quick-state');
+        if (stateEl && stateEl.textContent !== stateText) {
+          stateEl.textContent = stateText;
+        }
+        if (meta) {
+          const fullLabel = `${meta.quickLabel}: ${stateText}`;
+          btn.title = fullLabel;
+          btn.setAttribute('aria-label', fullLabel);
+        }
         if (prevPressed !== nextPressed) {
           btn.setAttribute('aria-pressed', nextPressed);
           if (nextPressed === 'true' && !prefersReducedMotion()) {
@@ -952,24 +595,36 @@
       const meta = QUICK_OPTION_MAP.get(key);
       if (!meta) continue;
       const isOn = Boolean(settings[key]);
+      const stateText = getQuickStateLabel(meta, isOn);
+      const fullLabel = `${meta.quickLabel}: ${stateText}`;
 
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'quick-tile';
       btn.dataset.key = key;
       btn.setAttribute('aria-pressed', String(isOn));
-      btn.title = meta.label;
+      btn.setAttribute('aria-label', fullLabel);
+      btn.title = fullLabel;
 
       const iconWrap = document.createElement('span');
       iconWrap.className = 'quick-icon';
       iconWrap.setAttribute('aria-hidden', 'true');
-      iconWrap.innerHTML = FEATURE_ICONS[meta.icon] || FEATURE_ICONS.toggle;
+      replaceSvgContent(iconWrap, FEATURE_ICONS[meta.icon] || FEATURE_ICONS.toggle);
+
+      const textWrap = document.createElement('span');
+      textWrap.className = 'quick-text';
 
       const lbl = document.createElement('span');
       lbl.className = 'quick-label';
       lbl.textContent = meta.quickLabel;
+      lbl.title = meta.quickLabel;
 
-      btn.append(iconWrap, lbl);
+      const stateEl = document.createElement('span');
+      stateEl.className = 'quick-state';
+      stateEl.textContent = stateText;
+
+      textWrap.append(lbl, stateEl);
+      btn.append(iconWrap, textWrap);
       btn.addEventListener('click', () => {
         saveSetting({ [key]: !Boolean(settings[key]) });
       });
@@ -977,19 +632,12 @@
     }
   }
 
-  function syncQuickEditView() {
-    const badge = document.getElementById('quickCountBadge');
-    const selected = settings.quickToggles || [];
-    if (badge) badge.textContent = `${selected.length} / 4 selected`;
+  const QUICK_TOGGLES_MIN = 1;
+  const QUICK_TOGGLES_MAX = 6;
+  const GRIP_ICON_SVG = '<svg width="12" height="14" viewBox="0 0 12 14" fill="currentColor" aria-hidden="true"><circle cx="3.5" cy="2.5" r="1.15"/><circle cx="8.5" cy="2.5" r="1.15"/><circle cx="3.5" cy="7" r="1.15"/><circle cx="8.5" cy="7" r="1.15"/><circle cx="3.5" cy="11.5" r="1.15"/><circle cx="8.5" cy="11.5" r="1.15"/></svg>';
 
-    for (const entry of quickEditBindings) {
-      const isSelected = selected.includes(entry.key);
-      const atMax = !isSelected && selected.length >= 4;
-      const isOnlyOne = isSelected && selected.length <= 1;
-      entry.row.classList.toggle('is-disabled', atMax);
-      entry.ctrl.setDisabled(atMax || isOnlyOne);
-      entry.ctrl.setChecked(isSelected);
-    }
+  function syncQuickEditView() {
+    renderQuickEditView();
   }
 
   function renderQuickEditView() {
@@ -999,29 +647,195 @@
     container.textContent = '';
     quickEditBindings = [];
 
-    const selected = settings.quickToggles || [];
-    if (badge) badge.textContent = `${selected.length} / 4 selected`;
+    const selected = (settings.quickToggles && settings.quickToggles.length)
+      ? settings.quickToggles
+      : [...S.DEFAULT_QUICK_TOGGLES];
+    if (badge) badge.textContent = `${selected.length} / ${QUICK_TOGGLES_MAX} selected`;
 
-    const tabOrder = ['timeline', 'focus', 'navigation'];
-    const tabNames = { timeline: 'Timeline', focus: 'Focus', navigation: 'Navigation' };
+    const selectedSet = new Set(selected);
+    const atMax = selected.length >= QUICK_TOGGLES_MAX;
+    const atMin = selected.length <= QUICK_TOGGLES_MIN;
 
-    for (const tab of tabOrder) {
-      const opts = S.QUICK_TOGGLE_OPTIONS.filter((o) => o.tab === tab);
-      if (!opts.length) continue;
+    // 1. Pinned on Home (exact Home grid order, drag-to-reorder)
+    const pinnedSec = document.createElement('section');
+    pinnedSec.className = 'section-group';
+    pinnedSec.appendChild(createSectionTitle('Pinned on Home'));
+    const pinnedCard = document.createElement('div');
+    pinnedCard.className = 'card quick-pinned-list';
 
-      const sec = document.createElement('section');
-      sec.className = 'section-group';
-      const title = document.createElement('div');
-      title.className = 'section-title';
-      title.innerHTML = `<span>${tabNames[tab]}</span>`;
-      const card = document.createElement('div');
-      card.className = 'card';
+    const pinnedRows = [];
 
-      for (const opt of opts) {
-        const isSelected = selected.includes(opt.key);
-        const atMax = !isSelected && selected.length >= 4;
-        const isOnlyOne = isSelected && selected.length <= 1;
+    selected.forEach((key, idx) => {
+      const opt = QUICK_OPTION_MAP.get(key);
+      if (!opt) return;
 
+      const row = document.createElement('div');
+      row.className = 'row quick-pinned-row';
+      row.dataset.key = key;
+
+      const dragHandle = document.createElement('button');
+      dragHandle.type = 'button';
+      dragHandle.className = 'quick-drag-handle' + (atMin ? ' is-disabled' : '');
+      replaceSvgContent(dragHandle, GRIP_ICON_SVG);
+      dragHandle.setAttribute('aria-label', `Reorder ${opt.label}`);
+      if (atMin) {
+        dragHandle.setAttribute('aria-disabled', 'true');
+        dragHandle.tabIndex = -1;
+      } else {
+        dragHandle.tabIndex = 0;
+      }
+
+      dragHandle.addEventListener('keydown', (e) => {
+        if (atMin) return;
+        if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+        e.preventDefault();
+        const swapIdx = e.key === 'ArrowUp' ? idx - 1 : idx + 1;
+        if (swapIdx < 0 || swapIdx >= selected.length) return;
+        const next = [...selected];
+        [next[idx], next[swapIdx]] = [next[swapIdx], next[idx]];
+        saveSetting({ quickToggles: next });
+        const nextHandle = container.querySelector(`.quick-pinned-row[data-key="${key}"] .quick-drag-handle`);
+        if (nextHandle) nextHandle.focus();
+      });
+
+      let dragState = null;
+
+      dragHandle.addEventListener('pointerdown', (e) => {
+        if (atMin) return;
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        e.preventDefault();
+        try { dragHandle.setPointerCapture(e.pointerId); } catch {}
+        const rects = pinnedRows.map((r) => r.getBoundingClientRect());
+        const startRect = rects[idx];
+        dragState = {
+          pointerId: e.pointerId,
+          startY: e.clientY,
+          startIndex: idx,
+          targetIndex: idx,
+          rects,
+          rowHeight: startRect.height,
+          minDy: rects[0].top - startRect.top,
+          maxDy: rects[rects.length - 1].bottom - startRect.bottom
+        };
+        row.classList.add('is-dragging');
+        pinnedCard.classList.add('is-reordering');
+      });
+
+      dragHandle.addEventListener('pointermove', (e) => {
+        if (!dragState || e.pointerId !== dragState.pointerId) return;
+        const { startY, startIndex, rects, rowHeight, minDy, maxDy } = dragState;
+        const dy = Math.max(minDy, Math.min(maxDy, e.clientY - startY));
+        row.style.transform = `translate3d(0, ${dy.toFixed(1)}px, 0)`;
+
+        const dragCenter = rects[startIndex].top + rects[startIndex].height / 2 + dy;
+        let nextTarget = startIndex;
+        if (dy > 0) {
+          for (let i = startIndex + 1; i < rects.length; i++) {
+            const mid = rects[i].top + rects[i].height / 2;
+            if (dragCenter > mid) nextTarget = i;
+          }
+        } else if (dy < 0) {
+          for (let i = startIndex - 1; i >= 0; i--) {
+            const mid = rects[i].top + rects[i].height / 2;
+            if (dragCenter < mid) nextTarget = i;
+          }
+        }
+
+        if (nextTarget !== dragState.targetIndex) {
+          dragState.targetIndex = nextTarget;
+          for (let i = 0; i < pinnedRows.length; i++) {
+            if (i === startIndex) continue;
+            if (startIndex < nextTarget && i > startIndex && i <= nextTarget) {
+              pinnedRows[i].style.transform = `translate3d(0, ${(-rowHeight).toFixed(1)}px, 0)`;
+            } else if (startIndex > nextTarget && i >= nextTarget && i < startIndex) {
+              pinnedRows[i].style.transform = `translate3d(0, ${rowHeight.toFixed(1)}px, 0)`;
+            } else {
+              pinnedRows[i].style.transform = '';
+            }
+          }
+        }
+      });
+
+      const finishDrag = (e, commit) => {
+        if (!dragState || e.pointerId !== dragState.pointerId) return;
+        const { startIndex, targetIndex } = dragState;
+        dragState = null;
+        try {
+          if (dragHandle.hasPointerCapture(e.pointerId)) {
+            dragHandle.releasePointerCapture(e.pointerId);
+          }
+        } catch {}
+
+        row.classList.remove('is-dragging');
+        pinnedCard.classList.remove('is-reordering');
+        for (const r of pinnedRows) {
+          r.style.transition = 'none';
+          r.style.transform = '';
+        }
+        void pinnedCard.offsetHeight;
+        for (const r of pinnedRows) {
+          r.style.transition = '';
+        }
+
+        if (commit && targetIndex !== startIndex) {
+          const next = [...selected];
+          const [moved] = next.splice(startIndex, 1);
+          next.splice(targetIndex, 0, moved);
+          saveSetting({ quickToggles: next });
+        }
+      };
+
+      dragHandle.addEventListener('pointerup', (e) => finishDrag(e, true));
+      dragHandle.addEventListener('pointercancel', (e) => finishDrag(e, false));
+
+      const mainLeft = document.createElement('div');
+      mainLeft.className = 'row-main';
+      mainLeft.appendChild(makeRowIcon(opt.icon));
+
+      const optionTitle = opt.standaloneLabel || opt.label;
+      const lbl = document.createElement('span');
+      lbl.className = 'row-label';
+      lbl.textContent = optionTitle;
+      mainLeft.appendChild(lbl);
+
+      const actions = document.createElement('div');
+      actions.className = 'quick-edit-actions';
+
+      const removeBtn = document.createElement('button');
+      removeBtn.type = 'button';
+      removeBtn.className = 'quick-edit-btn';
+      removeBtn.textContent = '×';
+      removeBtn.title = atMin ? 'Keep at least 1 quick toggle' : 'Remove';
+      removeBtn.setAttribute('aria-label', `Remove ${optionTitle}`);
+      removeBtn.disabled = atMin;
+      removeBtn.addEventListener('click', () => {
+        if (selected.length <= QUICK_TOGGLES_MIN) {
+          showFeedback('Keep at least 1 quick toggle');
+          return;
+        }
+        const next = selected.filter((k) => k !== key);
+        saveSetting({ quickToggles: next });
+      });
+
+      actions.appendChild(removeBtn);
+      row.append(dragHandle, mainLeft, actions);
+      pinnedCard.appendChild(row);
+      pinnedRows.push(row);
+    });
+
+    pinnedSec.appendChild(pinnedCard);
+    container.appendChild(pinnedSec);
+
+    // 2. Available Toggles
+    const availableOpts = S.QUICK_TOGGLE_OPTIONS.filter((o) => !selectedSet.has(o.key));
+    if (availableOpts.length) {
+      const availSec = document.createElement('section');
+      availSec.className = 'section-group';
+      availSec.appendChild(createSectionTitle('Available Toggles'));
+      const availCard = document.createElement('div');
+      availCard.className = 'card';
+
+      for (const opt of availableOpts) {
         const row = document.createElement('div');
         row.className = 'row' + (atMax ? ' is-disabled' : '');
 
@@ -1029,337 +843,549 @@
         mainLeft.className = 'row-main';
         mainLeft.appendChild(makeRowIcon(opt.icon));
 
+        const optionTitle = opt.standaloneLabel || opt.label;
         const lbl = document.createElement('span');
         lbl.className = 'row-label';
-        lbl.textContent = opt.label;
+        lbl.textContent = optionTitle;
         mainLeft.appendChild(lbl);
 
-        const toggleCtrl = createToggle({
-          label: opt.label,
-          checked: isSelected,
-          disabled: atMax || isOnlyOne,
-          onChange: (checked) => {
-            const currentSelected = settings.quickToggles || [];
-            let next = [...currentSelected];
-            if (checked) {
-              if (next.length >= 4) {
-                showFeedback('Maximum 4 quick toggles');
-                syncQuickEditView();
-                return;
-              }
-              if (!next.includes(opt.key)) next.push(opt.key);
-            } else {
-              if (next.length <= 1) {
-                showFeedback('Keep at least 1 quick toggle');
-                syncQuickEditView();
-                return;
-              }
-              next = next.filter((k) => k !== opt.key);
-            }
-            saveSetting({ quickToggles: next });
+        const addBtn = document.createElement('button');
+        addBtn.type = 'button';
+        addBtn.className = 'quick-edit-btn quick-edit-add-btn';
+        addBtn.textContent = '+ Add';
+        addBtn.disabled = atMax;
+        addBtn.setAttribute('aria-label', `Add ${optionTitle}`);
+        addBtn.addEventListener('click', () => {
+          const cur = settings.quickToggles || [];
+          if (cur.length >= QUICK_TOGGLES_MAX) {
+            showFeedback(`Maximum ${QUICK_TOGGLES_MAX} quick toggles`);
+            return;
+          }
+          if (!cur.includes(opt.key)) {
+            saveSetting({ quickToggles: [...cur, opt.key] });
           }
         });
 
-        row.append(mainLeft, toggleCtrl.element);
-        card.appendChild(row);
-        quickEditBindings.push({ key: opt.key, row, ctrl: toggleCtrl });
+        row.append(mainLeft, addBtn);
+        availCard.appendChild(row);
       }
 
-      sec.append(title, card);
-      container.appendChild(sec);
+      availSec.appendChild(availCard);
+      container.appendChild(availSec);
     }
   }
 
+  // === SECTION: Feature Row Rendering ===
   /* --------------------------------------------------------------------------
      Feature Row Rendering (Inline Option Pickers, Wake Sliders, Toggles)
      -------------------------------------------------------------------------- */
 
-  function wrapCollapsible(node, dependsOn) {
-    const wrapper = document.createElement('div');
-    const isOpen = Boolean(settings[dependsOn]);
-    wrapper.className = 'collapsible-row' + (isOpen ? ' open' : '');
-    wrapper.inert = !isOpen;
+  function createInlineSuggestion({ dismissKey, text, ctaLabel, shouldShow, onAction, inCard = false, targetBindings = activeTabBindings }) {
+    const wrap = document.createElement('div');
+    wrap.className = 'inline-suggest-wrap' + (inCard ? ' in-card' : '');
     const inner = document.createElement('div');
-    inner.className = 'collapsible-row-inner';
-    inner.appendChild(node);
-    wrapper.appendChild(inner);
-    activeTabBindings.push({ type: 'collapsible', dependsOn, wrapper });
-    return wrapper;
+    inner.className = 'inline-suggest-inner';
+    const box = document.createElement('div');
+    box.className = 'inline-suggest';
+
+    const textEl = document.createElement('span');
+    textEl.className = 'inline-suggest-text';
+    textEl.textContent = text;
+
+    const actions = document.createElement('div');
+    actions.className = 'inline-suggest-actions';
+
+    const cta = document.createElement('button');
+    cta.type = 'button';
+    cta.className = 'resume-pill';
+    cta.textContent = ctaLabel;
+
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.className = 'nav-notice-close';
+    closeBtn.setAttribute('aria-label', 'Dismiss suggestion');
+    const svgNs = 'http://www.w3.org/2000/svg';
+    const xSvg = document.createElementNS(svgNs, 'svg');
+    xSvg.setAttribute('width', '12');
+    xSvg.setAttribute('height', '12');
+    xSvg.setAttribute('viewBox', '0 0 24 24');
+    xSvg.setAttribute('fill', 'none');
+    xSvg.setAttribute('stroke', 'currentColor');
+    xSvg.setAttribute('stroke-width', '2.25');
+    xSvg.setAttribute('stroke-linecap', 'round');
+    xSvg.setAttribute('aria-hidden', 'true');
+    const l1 = document.createElementNS(svgNs, 'line');
+    l1.setAttribute('x1', '18'); l1.setAttribute('y1', '6'); l1.setAttribute('x2', '6'); l1.setAttribute('y2', '18');
+    const l2 = document.createElementNS(svgNs, 'line');
+    l2.setAttribute('x1', '6'); l2.setAttribute('y1', '6'); l2.setAttribute('x2', '18'); l2.setAttribute('y2', '18');
+    xSvg.append(l1, l2);
+    closeBtn.appendChild(xSvg);
+
+    const update = () => {
+      const open = Boolean(shouldShow() && !isTipDismissed(dismissKey));
+      wrap.classList.toggle('open', open);
+      wrap.inert = !open;
+    };
+
+    cta.addEventListener('click', () => {
+      cta.blur();
+      onAction();
+    });
+
+    closeBtn.addEventListener('click', () => {
+      closeBtn.blur();
+      dismissTip(dismissKey);
+      update();
+    });
+
+    actions.append(cta, closeBtn);
+    box.append(textEl, actions);
+    inner.appendChild(box);
+    wrap.appendChild(inner);
+    update();
+    targetBindings.push({ type: 'inline-suggest', update });
+    return { element: wrap, update };
   }
 
-  function renderItemRow(item, options = {}) {
-    if (item.dependsOn && options.skipHiddenDependency && !settings[item.dependsOn]) return null;
+  function createDrillRow({ label, metaText, icon, onClick }) {
+    const row = document.createElement('div');
+    row.className = 'row';
+    row.style.padding = '0';
 
-    if (item.type === 'drilldown') {
-      const row = document.createElement('div');
-      row.className = 'row';
-      row.style.padding = '0';
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'drill-btn';
 
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'drill-btn';
+    const mainLeft = document.createElement('span');
+    mainLeft.className = 'row-main';
+    mainLeft.appendChild(makeRowIcon(icon));
+    const lbl = document.createElement('span');
+    lbl.className = 'row-label';
+    lbl.textContent = label;
+    mainLeft.appendChild(lbl);
 
-      const mainLeft = document.createElement('div');
-      mainLeft.className = 'row-main';
-      mainLeft.appendChild(makeRowIcon(item.icon));
-      const lbl = document.createElement('span');
-      lbl.className = 'row-label';
-      lbl.textContent = item.label;
-      mainLeft.appendChild(lbl);
+    const meta = document.createElement('span');
+    meta.className = 'drill-meta';
+    const metaLabel = document.createElement('span');
+    metaLabel.textContent = metaText;
+    const arrow = document.createElement('span');
+    arrow.className = 'drill-arrow';
+    arrow.setAttribute('aria-hidden', 'true');
+    arrow.textContent = '›';
+    meta.append(metaLabel, arrow);
 
-      const hiddenCount = getHiddenNavCount();
-      const metaText = hiddenCount === 0 ? 'All shown' : `${hiddenCount} hidden`;
-      const meta = document.createElement('span');
-      meta.className = 'drill-meta';
-      const metaLabel = document.createElement('span');
-      metaLabel.textContent = metaText;
-      const arrow = document.createElement('span');
-      arrow.className = 'drill-arrow';
-      arrow.textContent = '›';
-      meta.append(metaLabel, arrow);
+    btn.append(mainLeft, meta);
+    btn.addEventListener('click', onClick);
+    row.appendChild(btn);
+    return { row, metaLabel };
+  }
 
-      btn.append(mainLeft, meta);
-      btn.addEventListener('click', () => openSubview('navItems'));
-      row.appendChild(btn);
-      activeTabBindings.push({ type: 'drilldown', metaLabel });
-      return row;
-    }
+  function createDisclosureRow(item, getOpen, setOpen, descText) {
+    const frag = document.createDocumentFragment();
+    const row = document.createElement('div');
+    row.className = 'row';
 
-    if (item.type === 'slider') {
-      const sliderCtrl = createWakeSlider({
-        label: item.label,
-        iconHtml: FEATURE_ICONS[item.icon],
-        min: item.min,
-        max: item.max,
-        step: item.step,
-        value: settings[item.key],
-        defaultVal: item.defaultVal,
-        unit: item.unit,
-        onChange: (nextVal) => saveSetting({ [item.key]: nextVal }, false)
-      });
-      activeTabBindings.push({ type: 'slider', key: item.key, ctrl: sliderCtrl });
-      return sliderCtrl.element;
-    }
+    const mainLeft = document.createElement('div');
+    mainLeft.className = 'row-main';
+    mainLeft.appendChild(makeRowIcon(item.icon));
 
-    if (item.type === 'segmented') {
-      const row = document.createElement('div');
-      row.className = 'row stacked';
+    const trigger = document.createElement('button');
+    trigger.type = 'button';
+    trigger.className = 'disclosure-trigger';
+    trigger.setAttribute('aria-expanded', String(getOpen()));
+    const trigLbl = document.createElement('span');
+    trigLbl.className = 'row-label';
+    trigLbl.textContent = item.label;
+    trigger.append(trigLbl, createChevronSvg());
 
-      const header = document.createElement('div');
-      header.className = 'wks-header';
-
-      const mainLeft = document.createElement('div');
-      mainLeft.className = 'row-main';
-      mainLeft.appendChild(makeRowIcon(item.icon));
-      const lbl = document.createElement('span');
-      lbl.className = 'row-label';
-      lbl.textContent = item.label;
-      mainLeft.appendChild(lbl);
-      header.appendChild(mainLeft);
-
-      const isFourWay = item.options.length >= 4;
-      const mappedOptions = item.options.map((opt) => ({
-        ...opt,
-        showFontGlyph: Boolean(opt.fontPreview)
-      }));
-
-      const pillCtrl = createPillGroup({
-        label: item.label,
-        options: mappedOptions,
-        value: settings[item.key],
-        fullWidth: true,
-        compact: isFourWay,
-        onChange: (nextVal) => saveSetting({ [item.key]: nextVal }, false)
-      });
-
-      row.append(header, pillCtrl.element);
-      activeTabBindings.push({ type: 'segmented', key: item.key, ctrl: pillCtrl });
-      return row;
-    }
-
-    if (item.type === 'sidebar-group') {
-      const frag = document.createDocumentFragment();
-      const row = document.createElement('div');
-      row.className = 'row';
-      const parentOn = Boolean(settings[item.key]);
-
-      const mainLeft = document.createElement('div');
-      mainLeft.className = 'row-main';
-      mainLeft.appendChild(makeRowIcon(item.icon));
-
+    let descEl = null;
+    if (descText) {
       const copy = document.createElement('div');
       copy.className = 'row-copy';
-      const trigger = document.createElement('button');
-      trigger.type = 'button';
-      trigger.className = 'disclosure-trigger';
-      trigger.setAttribute('aria-expanded', String(sidebarOpen));
-      trigger.innerHTML = `<span class="row-label">${item.label}</span>${CHEVRON_SVG}`;
-      copy.appendChild(trigger);
-
-      let descEl = null;
-      if (item.desc) {
-        descEl = document.createElement('span');
-        descEl.className = 'row-desc';
-        descEl.textContent = parentOn ? 'All sidebar boxes hidden' : item.desc;
-        copy.appendChild(descEl);
-      }
+      descEl = document.createElement('span');
+      descEl.className = 'row-desc';
+      descEl.textContent = descText;
+      copy.append(trigger, descEl);
       mainLeft.appendChild(copy);
-
-      const subWrap = document.createElement('div');
-      subWrap.className = 'sub-rows' + (sidebarOpen ? ' open' : '');
-      subWrap.inert = !sidebarOpen;
-      const subInner = document.createElement('div');
-      subInner.className = 'sub-rows-inner';
-      subWrap.appendChild(subInner);
-
-      trigger.addEventListener('click', () => {
-        sidebarOpen = !sidebarOpen;
-        subWrap.classList.toggle('open', sidebarOpen);
-        subWrap.inert = !sidebarOpen;
-        trigger.setAttribute('aria-expanded', String(sidebarOpen));
-      });
-
-      const parentToggle = createToggle({
-        label: item.label,
-        checked: parentOn,
-        onChange: (v) => {
-          if (!v && !sidebarOpen) {
-            sidebarOpen = true;
-            subWrap.classList.add('open');
-            subWrap.inert = false;
-            trigger.setAttribute('aria-expanded', 'true');
-          }
-          saveSetting({ [item.key]: v });
-        }
-      });
-
-      row.append(mainLeft, parentToggle.element);
-      frag.appendChild(row);
-
-      const childEntries = [];
-      const cards = getActiveSidebarCards();
-      if (!cards.length) {
-        const empty = document.createElement('div');
-        empty.className = 'sub-empty';
-        empty.textContent = 'Open x.com with sidebar visible to sync cards.';
-        subInner.appendChild(empty);
-      } else {
-        for (const card of cards) {
-          const cRow = document.createElement('div');
-          cRow.className = 'row' + (parentOn ? ' is-disabled' : '');
-          const cLbl = document.createElement('span');
-          cLbl.className = 'row-label';
-          cLbl.textContent = card.label;
-          const isCardHidden = parentOn ? true : Boolean(settings.hiddenSidebarKeys[card.key]);
-          const childToggle = createToggle({
-            label: card.label,
-            checked: isCardHidden,
-            disabled: parentOn,
-            onChange: (v) => {
-              const nextHiddenSidebar = { ...settings.hiddenSidebarKeys, [card.key]: v };
-              const allCardsHidden = v && cards.length > 0 && cards.every((c) => Boolean(nextHiddenSidebar[c.key]));
-              saveSetting(allCardsHidden
-                ? { hiddenSidebarKeys: nextHiddenSidebar, [item.key]: true }
-                : { hiddenSidebarKeys: nextHiddenSidebar }
-              );
-            }
-          });
-          cRow.append(cLbl, childToggle.element);
-          subInner.appendChild(cRow);
-          childEntries.push({ key: card.key, row: cRow, ctrl: childToggle });
-        }
-      }
-      frag.appendChild(subWrap);
-      activeTabBindings.push({
-        type: 'sidebar-group',
-        key: item.key,
-        parentToggle,
-        descEl,
-        descText: item.desc,
-        children: childEntries
-      });
-      return frag;
+    } else {
+      mainLeft.appendChild(trigger);
     }
 
-    if (item.type === 'switch-group') {
-      const frag = document.createDocumentFragment();
-      const row = document.createElement('div');
-      row.className = 'row';
+    const subWrap = document.createElement('div');
+    const subInner = document.createElement('div');
+    subInner.className = 'sub-rows-inner';
+    subWrap.appendChild(subInner);
 
-      const mainLeft = document.createElement('div');
-      mainLeft.className = 'row-main';
-      mainLeft.appendChild(makeRowIcon(item.icon));
+    const setExpanded = (nextOpen) => {
+      setOpen(nextOpen);
+      subWrap.className = 'sub-rows' + (nextOpen ? ' open' : '');
+      subWrap.inert = !nextOpen;
+      trigger.setAttribute('aria-expanded', String(nextOpen));
+    };
+    setExpanded(getOpen());
+    trigger.addEventListener('click', () => setExpanded(!getOpen()));
 
-      const trigger = document.createElement('button');
-      trigger.type = 'button';
-      trigger.className = 'disclosure-trigger';
-      trigger.setAttribute('aria-expanded', String(engagementsOpen));
-      trigger.innerHTML = `<span class="row-label">${item.label}</span>${CHEVRON_SVG}`;
-      mainLeft.appendChild(trigger);
+    return { frag, row, mainLeft, subWrap, subInner, descEl, setExpanded };
+  }
 
-      const subWrap = document.createElement('div');
-      subWrap.className = 'sub-rows' + (engagementsOpen ? ' open' : '');
-      subWrap.inert = !engagementsOpen;
-      const subInner = document.createElement('div');
-      subInner.className = 'sub-rows-inner';
-      subWrap.appendChild(subInner);
+  function renderSidebarItemRow(key, label, parentHidden, targetBindings = activeTabBindings) {
+    const row = document.createElement('div');
+    row.className = 'row' + (parentHidden ? ' is-disabled' : '');
+    const mainLeft = document.createElement('div');
+    mainLeft.className = 'row-main';
+    mainLeft.appendChild(makeRowIcon('sidebar'));
+    const lbl = document.createElement('span');
+    lbl.className = 'row-label';
+    lbl.textContent = label;
+    mainLeft.appendChild(lbl);
+    const sw = createToggle({
+      label,
+      checked: parentHidden ? false : !Boolean(settings.hiddenSidebarKeys[key]),
+      disabled: parentHidden,
+      onChange: (checked) => {
+        saveSetting({ hiddenSidebarKeys: { ...settings.hiddenSidebarKeys, [key]: !checked } });
+      }
+    });
+    row.append(mainLeft, sw.element);
+    targetBindings.push({ type: 'sidebar-item', key, row, ctrl: sw });
+    return row;
+  }
 
-      trigger.addEventListener('click', () => {
-        engagementsOpen = !engagementsOpen;
-        subWrap.classList.toggle('open', engagementsOpen);
-        subWrap.inert = !engagementsOpen;
-        trigger.setAttribute('aria-expanded', String(engagementsOpen));
+  function renderSegmentedRow(item, targetBindings = activeTabBindings) {
+    const row = document.createElement('div');
+    row.className = 'row stacked';
+
+    const header = document.createElement('div');
+    header.className = 'wks-header';
+
+    const mainLeft = document.createElement('div');
+    mainLeft.className = 'row-main';
+    mainLeft.appendChild(makeRowIcon(item.icon));
+    const lbl = document.createElement('span');
+    lbl.className = 'row-label';
+    lbl.textContent = item.label;
+    if (item.desc) {
+      const copy = document.createElement('div');
+      copy.className = 'row-copy';
+      const descEl = document.createElement('span');
+      descEl.className = 'row-desc';
+      descEl.textContent = item.desc;
+      copy.append(lbl, descEl);
+      mainLeft.appendChild(copy);
+    } else {
+      mainLeft.appendChild(lbl);
+    }
+    header.appendChild(mainLeft);
+
+    const pillCtrl = createBeuiTabs({
+      label: item.label,
+      options: item.options,
+      value: settings[item.key],
+      variant: 'segment',
+      fullWidth: true,
+      compact: item.options.length >= 4,
+      onChange: (nextVal) => saveSetting({ [item.key]: nextVal }, false)
+    });
+
+    row.append(header, pillCtrl.element);
+    targetBindings.push({ type: 'segmented', key: item.key, ctrl: pillCtrl });
+    if (item.key === 'headerTabs') {
+      const suggest = createInlineSuggestion({
+        dismissKey: 'bf_dismiss_header_tabs_tip_v1',
+        text: 'Avoid getting stuck on For You while tabs are hidden.',
+        ctaLabel: 'Use Following',
+        shouldShow: () => settings.headerTabs === 'hidden' && settings.feedMode === 'default',
+        targetBindings,
+        onAction: () => {
+          saveSetting({ feedMode: 'following-only' });
+          showFeedback('Home Feed set to Following Only');
+        }
       });
+      row.appendChild(suggest.element);
+    }
+    return row;
+  }
 
-      const parentOn = Boolean(settings[item.key]);
-      const parentToggle = createToggle({
-        label: item.label,
-        checked: parentOn,
-        onChange: (v) => saveSetting({ [item.key]: v })
+  function createDropdownControl({ options, value, onChange }) {
+    const wrap = document.createElement('div');
+    wrap.className = 'bf-dropdown-wrap';
+
+    const trigger = document.createElement('button');
+    trigger.type = 'button';
+    trigger.className = 'bf-dropdown-pill';
+    trigger.setAttribute('aria-haspopup', 'listbox');
+    trigger.setAttribute('aria-expanded', 'false');
+
+    const triggerText = document.createElement('span');
+    const chevron = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    chevron.setAttribute('viewBox', '0 0 16 16');
+    chevron.setAttribute('fill', 'none');
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('d', 'M4 6l4 4 4-4');
+    path.setAttribute('stroke', 'currentColor');
+    path.setAttribute('stroke-width', '1.6');
+    path.setAttribute('stroke-linecap', 'round');
+    path.setAttribute('stroke-linejoin', 'round');
+    chevron.appendChild(path);
+    trigger.append(triggerText, chevron);
+
+    const menu = document.createElement('div');
+    menu.className = 'bf-dropdown-menu';
+    menu.setAttribute('role', 'listbox');
+
+    const setOpen = (open) => {
+      wrap.classList.toggle('is-open', open);
+      trigger.setAttribute('aria-expanded', String(open));
+    };
+
+    const setValue = (val) => {
+      const match = options.find((o) => String(o.value) === String(val)) || options[0];
+      triggerText.textContent = match ? match.label : '';
+      triggerText.style.fontFamily = match?.fontPreview || '';
+      menu.querySelectorAll('.bf-dropdown-item').forEach((btn) => {
+        const isSel = btn.dataset.val === String(match?.value);
+        btn.classList.toggle('is-selected', isSel);
+        btn.setAttribute('aria-selected', String(isSel));
       });
-      row.append(mainLeft, parentToggle.element);
-      frag.appendChild(row);
+    };
 
-      const childEntries = [];
-      for (const child of item.children) {
+    options.forEach((opt) => {
+      const optBtn = document.createElement('button');
+      optBtn.type = 'button';
+      optBtn.className = 'bf-dropdown-item';
+      optBtn.dataset.val = String(opt.value);
+      optBtn.setAttribute('role', 'option');
+      optBtn.textContent = opt.label;
+      if (opt.fontPreview) optBtn.style.fontFamily = opt.fontPreview;
+      optBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        setValue(opt.value);
+        setOpen(false);
+        onChange(opt.value);
+      });
+      menu.appendChild(optBtn);
+    });
+
+    trigger.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const nextOpen = !wrap.classList.contains('is-open');
+      document.querySelectorAll('.bf-dropdown-wrap.is-open').forEach((el) => {
+        if (el !== wrap) el.classList.remove('is-open');
+      });
+      setOpen(nextOpen);
+    });
+
+    setValue(value);
+    wrap.append(trigger, menu);
+    return { element: wrap, setValue };
+  }
+
+  function renderDropdownRow(item, targetBindings = activeTabBindings) {
+    const row = document.createElement('div');
+    row.className = 'row';
+
+    const mainLeft = document.createElement('div');
+    mainLeft.className = 'row-main';
+    mainLeft.appendChild(makeRowIcon(item.icon));
+    const lbl = document.createElement('span');
+    lbl.className = 'row-label';
+    lbl.textContent = item.label;
+    mainLeft.appendChild(lbl);
+
+    const ctrl = createDropdownControl({
+      options: item.options,
+      value: settings[item.key],
+      onChange: (val) => saveSetting({ [item.key]: val }, false)
+    });
+    row.append(mainLeft, ctrl.element);
+    targetBindings.push({ type: 'dropdown', key: item.key, ctrl: { setValue: ctrl.setValue } });
+    return row;
+  }
+
+  function renderSidebarGroupRow(item, targetBindings = activeTabBindings) {
+    const parentOn = Boolean(settings[item.key]);
+    const parentHidden = !parentOn;
+    const { frag, row, mainLeft, subWrap, subInner, descEl, setExpanded } = createDisclosureRow(
+      item,
+      () => sidebarOpen,
+      (v) => { sidebarOpen = v; },
+      item.desc ? (parentHidden ? 'All sidebar boxes hidden' : item.desc) : ''
+    );
+
+    const parentToggle = createToggle({
+      label: item.label,
+      checked: parentOn,
+      onChange: (v) => {
+        if (v && !sidebarOpen) setExpanded(true);
+        saveSetting({ [item.key]: v });
+      }
+    });
+
+    row.append(mainLeft, parentToggle.element);
+    frag.appendChild(row);
+
+    const childEntries = [];
+    const cards = getActiveSidebarCards();
+    if (!cards.length) {
+      const empty = document.createElement('div');
+      empty.className = 'sub-empty';
+      empty.textContent = 'Visit x.com with the sidebar visible to load its boxes here.';
+      subInner.appendChild(empty);
+    } else {
+      for (const card of cards) {
         const cRow = document.createElement('div');
-        cRow.className = 'row' + (parentOn ? ' is-disabled' : '');
+        cRow.className = 'row' + (parentHidden ? ' is-disabled' : '');
         const cLbl = document.createElement('span');
         cLbl.className = 'row-label';
-        cLbl.textContent = child.label;
+        cLbl.textContent = card.label;
+        const isCardVisible = parentHidden ? false : !Boolean(settings.hiddenSidebarKeys[card.key]);
         const childToggle = createToggle({
-          label: child.label,
-          checked: parentOn ? true : settings[child.key],
-          disabled: parentOn,
+          label: card.label,
+          checked: isCardVisible,
+          disabled: parentHidden,
           onChange: (v) => {
-            const nextPatch = { [child.key]: v };
-            const allChildrenOn = v && item.children.every((c) => (c.key === child.key ? v : Boolean(settings[c.key])));
-            if (allChildrenOn) nextPatch[item.key] = true;
-            saveSetting(nextPatch);
+            const nextHiddenSidebar = { ...settings.hiddenSidebarKeys, [card.key]: !v };
+            const allCardsHidden = !v && cards.length > 0 && cards.every((c) => Boolean(nextHiddenSidebar[c.key]));
+            saveSetting(allCardsHidden
+              ? { hiddenSidebarKeys: nextHiddenSidebar, [item.key]: false }
+              : { hiddenSidebarKeys: nextHiddenSidebar }
+            );
           }
         });
         cRow.append(cLbl, childToggle.element);
         subInner.appendChild(cRow);
-        childEntries.push({ key: child.key, row: cRow, ctrl: childToggle });
+        childEntries.push({ key: card.key, row: cRow, ctrl: childToggle });
       }
-      frag.appendChild(subWrap);
-      activeTabBindings.push({
-        type: 'switch-group',
-        key: item.key,
-        parentToggle,
-        children: childEntries
-      });
-      return frag;
     }
+    frag.appendChild(subWrap);
+    targetBindings.push({
+      type: 'sidebar-group',
+      key: item.key,
+      parentToggle,
+      descEl,
+      descText: item.desc,
+      children: childEntries
+    });
+    return frag;
+  }
 
+  function renderSwitchGroupRow(item, targetBindings = activeTabBindings) {
+    const { frag, row, mainLeft, subWrap, subInner } = createDisclosureRow(
+      item,
+      () => Boolean(switchGroupOpen[item.key]),
+      (v) => { switchGroupOpen[item.key] = v; },
+      item.desc || ''
+    );
+
+    const parentOn = Boolean(settings[item.key]);
+    const isShowParent = item.key === 'showSearchBar' || item.key === 'showAccountSwitcher';
+    const disableChildren = isShowParent ? !parentOn : parentOn;
+    const parentToggle = createToggle({
+      label: item.label,
+      checked: parentOn,
+      onChange: (v) => saveSetting({ [item.key]: v })
+    });
+    row.append(mainLeft, parentToggle.element);
+    frag.appendChild(row);
+
+    const childEntries = [];
+    for (const child of item.children) {
+      const cRow = document.createElement('div');
+      cRow.className = 'row' + (disableChildren ? ' is-disabled' : '');
+      const cLbl = document.createElement('span');
+      cLbl.className = 'row-label';
+      cLbl.textContent = child.label;
+      const childToggle = createToggle({
+        label: child.label,
+        checked: isShowParent ? settings[child.key] : (parentOn ? true : settings[child.key]),
+        disabled: disableChildren,
+        onChange: (v) => {
+          const nextPatch = { [child.key]: v };
+          if (!isShowParent) {
+            const allChildrenOn = v && item.children.every((c) => (c.key === child.key ? v : Boolean(settings[c.key])));
+            if (allChildrenOn) nextPatch[item.key] = true;
+          }
+          saveSetting(nextPatch);
+        }
+      });
+      if (child.desc) {
+        const copy = document.createElement('div');
+        copy.className = 'row-copy';
+        const desc = document.createElement('span');
+        desc.className = 'row-desc';
+        desc.textContent = child.desc;
+        copy.append(cLbl, desc);
+        cRow.append(copy, childToggle.element);
+      } else {
+        cRow.append(cLbl, childToggle.element);
+      }
+      subInner.appendChild(cRow);
+      childEntries.push({ key: child.key, row: cRow, ctrl: childToggle });
+    }
+    if (item.key === 'showAccountSwitcher') {
+      const suggest = createInlineSuggestion({
+        dismissKey: 'bf_dismiss_profile_tip_v1',
+        text: 'Hide the extra Profile icon from your sidebar?',
+        ctaLabel: 'Hide Profile',
+        shouldShow: () => settings.showAccountSwitcher && settings.avatarOpensProfile && !settings.hiddenNavKeys?.profile,
+        targetBindings,
+        onAction: () => {
+          saveSetting({ hiddenNavKeys: { ...settings.hiddenNavKeys, profile: true } });
+          showFeedback('Profile hidden from sidebar');
+        }
+      });
+      subInner.appendChild(suggest.element);
+    }
+    frag.appendChild(subWrap);
+    targetBindings.push({
+      type: 'switch-group',
+      key: item.key,
+      parentToggle,
+      children: childEntries
+    });
+    return frag;
+  }
+
+  const INLINE_SWITCH_SUGGESTIONS = {
+    hidePostGrok: {
+      dismissKey: 'bf_dismiss_grok_panel_tip_v1',
+      text: 'Also hide the floating Grok panel on X?',
+      ctaLabel: 'Hide Panel',
+      shouldShow: () => settings.hidePostGrok && settings.showGrokDrawer,
+      onAction: () => {
+        saveSetting({ showGrokDrawer: false });
+        showFeedback('Grok panel hidden');
+      }
+    },
+    hideInlineComposer: {
+      dismissKey: 'bf_dismiss_compose_tip_v1',
+      text: 'All Post buttons are hidden (press N on X to post).',
+      ctaLabel: 'Show Post Button',
+      shouldShow: () => settings.hideInlineComposer && !settings.showPostButton,
+      onAction: () => {
+        saveSetting({ showPostButton: true });
+        showFeedback('Post button restored');
+      }
+    },
+    showPostButton: {
+      dismissKey: 'bf_dismiss_compose_tip_v1',
+      text: 'All Post buttons are hidden (press N on X to post).',
+      ctaLabel: 'Show Post Box',
+      shouldShow: () => settings.hideInlineComposer && !settings.showPostButton,
+      onAction: () => {
+        saveSetting({ hideInlineComposer: false });
+        showFeedback('Post box restored');
+      }
+    }
+  };
+
+  function renderSwitchRow(item, targetBindings = activeTabBindings) {
     const row = document.createElement('div');
-    row.className = 'row' + (item.indent ? ' indented' : '');
+    row.className = 'row';
 
     const mainLeft = document.createElement('div');
     mainLeft.className = 'row-main';
-    if (!item.indent) {
-      mainLeft.appendChild(makeRowIcon(item.icon));
-    }
+    mainLeft.appendChild(makeRowIcon(item.icon));
 
     const copy = document.createElement('div');
     copy.className = 'row-copy';
@@ -1382,10 +1408,58 @@
     });
 
     row.append(mainLeft, toggleCtrl.element);
-    activeTabBindings.push({ type: 'switch', key: item.key, ctrl: toggleCtrl });
-    return item.dependsOn ? wrapCollapsible(row, item.dependsOn) : row;
+    targetBindings.push({ type: 'switch', key: item.key, ctrl: toggleCtrl });
+
+    const inlineCfg = INLINE_SWITCH_SUGGESTIONS[item.key];
+    if (!inlineCfg) return row;
+    const frag = document.createDocumentFragment();
+    frag.append(row, createInlineSuggestion({ ...inlineCfg, inCard: true, targetBindings }).element);
+    return frag;
   }
 
+  /** @param {import('./schema.js').SettingMetaItem} item */
+  function renderItemRow(item, targetBindings = activeTabBindings) {
+    switch (item.type) {
+      case 'drilldown': {
+        const hiddenCount = getHiddenNavCount();
+        const { row, metaLabel } = createDrillRow({
+          label: item.label,
+          metaText: hiddenCount === 0 ? 'All shown' : `${hiddenCount} hidden`,
+          icon: item.icon,
+          onClick: () => pushSubview('navItems')
+        });
+        targetBindings.push({ type: 'drilldown', metaLabel });
+        return row;
+      }
+      case 'slider': {
+        const sliderCtrl = createWakeSlider({
+          label: item.label,
+          iconHtml: FEATURE_ICONS[item.icon],
+          min: item.min,
+          max: item.max,
+          step: item.step,
+          value: settings[item.key],
+          defaultVal: item.defaultVal,
+          unit: item.unit,
+          onChange: (nextVal) => saveSetting({ [item.key]: nextVal }, false)
+        });
+        targetBindings.push({ type: 'slider', key: item.key, ctrl: sliderCtrl });
+        return sliderCtrl.element;
+      }
+      case 'segmented':
+        return renderSegmentedRow(item, targetBindings);
+      case 'dropdown':
+        return renderDropdownRow(item, targetBindings);
+      case 'sidebar-group':
+        return renderSidebarGroupRow(item, targetBindings);
+      case 'switch-group':
+        return renderSwitchGroupRow(item, targetBindings);
+      case 'switch':
+        return renderSwitchRow(item, targetBindings);
+    }
+  }
+
+  // === SECTION: Navigation Items Drill-Down ===
   /* --------------------------------------------------------------------------
      Navigation Items Drill-Down
      -------------------------------------------------------------------------- */
@@ -1393,21 +1467,171 @@
   function getActiveNavItems() {
     if (!detectedNav?.items?.length) return [];
     const seen = new Set();
-    return [...detectedNav.items]
-      .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+    const orderList = Array.isArray(settings.navOrder) ? settings.navOrder : [];
+    const list = detectedNav.items
+      .toSorted((a, b) => (a.order ?? 0) - (b.order ?? 0))
       .map((i) => (i.key === 'bookmarks' ? { ...i, key: 'history', label: 'History' } : i))
       .filter((i) => !seen.has(i.key) && seen.add(i.key));
+    if (!orderList.length) return list;
+    return list.toSorted((a, b) => {
+      const ia = orderList.indexOf(a.key);
+      const ib = orderList.indexOf(b.key);
+      if (ia !== -1 && ib !== -1) return ia - ib;
+      if (ia !== -1) return -1;
+      if (ib !== -1) return 1;
+      return (a.order ?? 0) - (b.order ?? 0);
+    });
+  }
+
+  function getActiveNavKeySet() {
+    return new Set(getActiveNavItems().map((i) => i.key));
+  }
+
+  function formatNavLabel(key, activeNavList) {
+    const list = activeNavList || getActiveNavItems();
+    const found = list.find((i) => i.key === key);
+    if (found?.label && !/^custom_/i.test(found.label)) return found.label;
+    if (key === 'history') return 'History';
+    if (key.startsWith('custom_')) {
+      return key
+        .slice(7)
+        .replace(/_/g, ' ')
+        .trim()
+        .replace(/\b\w/g, (c) => c.toUpperCase()) || 'Custom Item';
+    }
+    return key.replace(/([A-Z])/g, ' $1').replace(/^./, (c) => c.toUpperCase()).trim();
   }
 
   function getHiddenNavCount() {
     const items = getActiveNavItems();
-    if (!items.length) return Object.values(settings.hiddenNavKeys || {}).filter(Boolean).length;
+    if (!items.length) {
+      return Object.keys(S.DEFAULT_HIDDEN_NAV).filter((k) => Boolean(settings.hiddenNavKeys?.[k])).length;
+    }
     return items.filter((i) => Boolean(settings.hiddenNavKeys[i.key])).length;
   }
 
-  function renderNavItemRow(item, registerIn) {
+  function attachNavDragReorder(handle, row, card, rows, idx, key, keys) {
+    const disabled = keys.length <= 1;
+    if (disabled) {
+      handle.classList.add('is-disabled');
+      handle.setAttribute('aria-disabled', 'true');
+      handle.tabIndex = -1;
+      return;
+    }
+    handle.tabIndex = 0;
+
+    handle.addEventListener('keydown', (e) => {
+      if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+      e.preventDefault();
+      const swapIdx = e.key === 'ArrowUp' ? idx - 1 : idx + 1;
+      if (swapIdx < 0 || swapIdx >= keys.length) return;
+      const next = [...keys];
+      [next[idx], next[swapIdx]] = [next[swapIdx], next[idx]];
+      saveSetting({ navOrder: next });
+      const nextHandle = card.querySelector(`.nav-item-row[data-key="${key}"] .quick-drag-handle`);
+      if (nextHandle) nextHandle.focus();
+    });
+
+    let dragState = null;
+
+    handle.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      e.preventDefault();
+      try { handle.setPointerCapture(e.pointerId); } catch {}
+      const rects = rows.map((r) => r.getBoundingClientRect());
+      const startRect = rects[idx];
+      dragState = {
+        pointerId: e.pointerId,
+        startY: e.clientY,
+        startIndex: idx,
+        targetIndex: idx,
+        rects,
+        rowHeight: startRect.height,
+        minDy: rects[0].top - startRect.top,
+        maxDy: rects[rects.length - 1].bottom - startRect.bottom
+      };
+      row.classList.add('is-dragging');
+      card.classList.add('is-reordering');
+    });
+
+    handle.addEventListener('pointermove', (e) => {
+      if (!dragState || e.pointerId !== dragState.pointerId) return;
+      const { startY, startIndex, rects, rowHeight, minDy, maxDy } = dragState;
+      const rawDy = e.clientY - startY;
+      const dy = Math.max(minDy, Math.min(maxDy, rawDy));
+      row.style.transform = `translate3d(0, ${dy.toFixed(1)}px, 0)`;
+
+      const dragCenter = rects[startIndex].top + rects[startIndex].height / 2 + rawDy;
+      let nextTarget = startIndex;
+      if (rawDy > 0) {
+        for (let i = startIndex + 1; i < rects.length; i++) {
+          if (dragCenter > rects[i].top + rects[i].height / 2) nextTarget = i;
+        }
+      } else if (rawDy < 0) {
+        for (let i = startIndex - 1; i >= 0; i--) {
+          if (dragCenter < rects[i].top + rects[i].height / 2) nextTarget = i;
+        }
+      }
+
+      if (nextTarget !== dragState.targetIndex) {
+        dragState.targetIndex = nextTarget;
+        for (let i = 0; i < rows.length; i++) {
+          if (i === startIndex) continue;
+          if (startIndex < nextTarget && i > startIndex && i <= nextTarget) {
+            rows[i].style.transform = `translate3d(0, ${(-rowHeight).toFixed(1)}px, 0)`;
+          } else if (startIndex > nextTarget && i >= nextTarget && i < startIndex) {
+            rows[i].style.transform = `translate3d(0, ${rowHeight.toFixed(1)}px, 0)`;
+          } else {
+            rows[i].style.transform = '';
+          }
+        }
+      }
+    });
+
+    const finishDrag = (e, commit) => {
+      if (!dragState || e.pointerId !== dragState.pointerId) return;
+      const { startIndex, targetIndex } = dragState;
+      dragState = null;
+      try {
+        if (handle.hasPointerCapture(e.pointerId)) handle.releasePointerCapture(e.pointerId);
+      } catch {}
+
+      row.classList.remove('is-dragging');
+      card.classList.remove('is-reordering');
+      for (const r of rows) {
+        r.style.transition = 'none';
+        r.style.transform = '';
+      }
+      void card.offsetHeight;
+      for (const r of rows) r.style.transition = '';
+
+      if (commit && targetIndex !== startIndex) {
+        const next = [...keys];
+        const [moved] = next.splice(startIndex, 1);
+        next.splice(targetIndex, 0, moved);
+        saveSetting({ navOrder: next });
+      }
+    };
+
+    handle.addEventListener('pointerup', (e) => finishDrag(e, true));
+    handle.addEventListener('pointercancel', (e) => finishDrag(e, false));
+  }
+
+  function renderNavItemRow(item, registerIn, options) {
+    const displayLabel = (item.label && !/^custom_/i.test(item.label)) ? item.label : formatNavLabel(item.key);
     const row = document.createElement('div');
-    row.className = 'row';
+    row.className = options?.draggable ? 'row nav-item-row' : 'row';
+    row.dataset.key = item.key;
+
+    let dragHandle = null;
+    if (options?.draggable) {
+      dragHandle = document.createElement('button');
+      dragHandle.type = 'button';
+      dragHandle.className = 'quick-drag-handle';
+      replaceSvgContent(dragHandle, GRIP_ICON_SVG);
+      dragHandle.setAttribute('aria-label', `Reorder ${displayLabel}`);
+    }
+
     const mainLeft = document.createElement('div');
     mainLeft.className = 'row-main';
     const iconWrap = document.createElement('span');
@@ -1415,25 +1639,40 @@
     iconWrap.appendChild(createSvg(item.icon, item.key));
     const lbl = document.createElement('span');
     lbl.className = 'row-label';
-    lbl.textContent = item.label;
+    lbl.textContent = displayLabel;
     mainLeft.append(iconWrap, lbl);
 
     const isVisible = !Boolean(settings.hiddenNavKeys[item.key]);
     const sw = createToggle({
-      label: item.label,
+      label: displayLabel,
       checked: isVisible,
       onChange: (checked) => {
         saveSetting({ hiddenNavKeys: { ...settings.hiddenNavKeys, [item.key]: !checked } });
       }
     });
-    row.append(mainLeft, sw.element);
+    if (dragHandle) row.append(dragHandle, mainLeft, sw.element);
+    else row.append(mainLeft, sw.element);
     if (Array.isArray(registerIn)) {
       registerIn.push({ type: 'nav-item', key: item.key, ctrl: sw });
+    }
+    if (dragHandle && options?.onHandleReady) {
+      options.onHandleReady(dragHandle, row);
     }
     return row;
   }
 
   function syncNavItemsDrilldown() {
+    const resetOrderBtn = document.getElementById('resetNavOrderBtn');
+    if (resetOrderBtn) {
+      resetOrderBtn.disabled = !(Array.isArray(settings.navOrder) && settings.navOrder.length > 0);
+    }
+    const activeItems = getActiveNavItems();
+    const orderChanged = activeItems.length !== navItemBindings.length ||
+      activeItems.some((item, i) => navItemBindings[i]?.key !== item.key);
+    if (orderChanged) {
+      renderNavItemsDrilldown();
+      return;
+    }
     for (const entry of navItemBindings) {
       entry.ctrl.setChecked(!Boolean(settings.hiddenNavKeys[entry.key]));
     }
@@ -1442,12 +1681,16 @@
   function renderNavItemsDrilldown() {
     const card = document.getElementById('navItemsCard');
     const hint = document.getElementById('navSyncHint');
+    const resetOrderBtn = document.getElementById('resetNavOrderBtn');
+    if (resetOrderBtn) {
+      resetOrderBtn.disabled = !(Array.isArray(settings.navOrder) && settings.navOrder.length > 0);
+    }
     if (!card) return;
     card.textContent = '';
     navItemBindings = [];
 
     const items = getActiveNavItems();
-    if (hint) hint.textContent = items.length ? 'Synced · ON = visible' : 'Open x.com to sync';
+    if (hint) hint.textContent = items.length ? 'Synced · Drag to reorder · ON = visible' : 'Open x.com to sync';
     if (!items.length) {
       const note = document.createElement('div');
       note.className = 'empty-note';
@@ -1455,27 +1698,128 @@
       card.appendChild(note);
       return;
     }
-    for (const item of items) card.appendChild(renderNavItemRow(item, navItemBindings));
+    const navKeys = items.map((i) => i.key);
+    const navRows = [];
+    const navHandles = [];
+    for (const item of items) {
+      const row = renderNavItemRow(item, navItemBindings, {
+        draggable: true,
+        onHandleReady: (handle, r) => {
+          navHandles.push(handle);
+          navRows.push(r);
+        }
+      });
+      card.appendChild(row);
+    }
+    for (let i = 0; i < navRows.length; i++) {
+      attachNavDragReorder(navHandles[i], navRows[i], card, navRows, i, navKeys[i], navKeys);
+    }
   }
 
+  // === SECTION: Session Timer Card ===
+  /* --------------------------------------------------------------------------
+     Session Timer Card (Cockpit Tab)
+     -------------------------------------------------------------------------- */
+
+  function formatTodayBrief(totalSeconds) {
+    const secs = Math.max(0, Math.floor(Number(totalSeconds) || 0));
+    if (secs < 60) return secs === 0 ? '0m' : `${secs}s`;
+    const mins = Math.floor(secs / 60);
+    if (mins < 60) return `${mins}m`;
+    const hours = Math.floor(mins / 60);
+    const remMins = mins % 60;
+    return remMins > 0 ? `${hours}h ${remMins}m` : `${hours}h`;
+  }
+
+  function formatCountdown(remMs) {
+    const totalSec = Math.max(0, Math.ceil(remMs / 1000));
+    const m = Math.floor(totalSec / 60);
+    const s = totalSec % 60;
+    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')} left`;
+  }
+
+  function updateSessionCardUI() {
+    const idleRow = document.getElementById('sessionIdleRow');
+    const activeRow = document.getElementById('sessionActiveRow');
+    const progressTrack = document.getElementById('sessionProgressTrack');
+    const progressBar = document.getElementById('sessionProgressBar');
+    const todayReadout = document.getElementById('sessionTodayReadout');
+    const countdownReadout = document.getElementById('sessionCountdownReadout');
+    if (!idleRow || !activeRow) return;
+
+    const now = Date.now();
+    const remMs = sessionState?.sessionEndsAt ? (sessionState.sessionEndsAt - now) : 0;
+
+    if (remMs > 0) {
+      idleRow.hidden = true;
+      activeRow.hidden = false;
+      if (progressTrack) progressTrack.hidden = false;
+      if (countdownReadout) countdownReadout.textContent = formatCountdown(remMs);
+      if (progressBar) {
+        const totalMs = Math.max(60_000, (sessionState.sessionDurationMin || 10) * 60_000);
+        const pct = Math.min(100, Math.max(0, (remMs / totalMs) * 100));
+        progressBar.style.width = `${pct.toFixed(2)}%`;
+      }
+      if (!sessionTickTimer) {
+        sessionTickTimer = setInterval(updateSessionCardUI, 1000);
+      }
+    } else {
+      idleRow.hidden = false;
+      activeRow.hidden = true;
+      if (progressTrack) progressTrack.hidden = true;
+      if (progressBar) progressBar.style.width = '0%';
+      if (sessionTickTimer) {
+        clearInterval(sessionTickTimer);
+        sessionTickTimer = 0;
+      }
+      if (todayReadout) {
+        const today = S.getLocalDateString();
+        const secs = sessionState?.todayDate === today ? (sessionState.todaySeconds || 0) : 0;
+        todayReadout.textContent = formatTodayBrief(secs);
+      }
+    }
+  }
+
+  // === SECTION: Tab Rendering & Global Search ===
   /* --------------------------------------------------------------------------
      Tab Rendering & Global Search
      -------------------------------------------------------------------------- */
 
   function renderActiveTab(animateDirection = 0) {
+    const cockpitPane = document.getElementById('cockpitPane');
     const container = document.getElementById('tabContent');
     if (!container) return;
-    pillGroupApis.length = 0;
-    activeTabBindings = [];
+
+    if (activeTab === 'cockpit') {
+      clearDynamicPillGroups();
+      clearActiveTabBindings();
+      container.textContent = '';
+      container.style.display = 'none';
+      if (cockpitPane) {
+        cockpitPane.hidden = false;
+        cockpitPane.classList.remove('is-entering-right', 'is-entering-left');
+        if (animateDirection !== 0 && !prefersReducedMotion()) {
+          cockpitPane.classList.add(animateDirection > 0 ? 'is-entering-right' : 'is-entering-left');
+          void cockpitPane.offsetWidth;
+          cockpitPane.classList.remove('is-entering-right', 'is-entering-left');
+        }
+      }
+      updateSessionCardUI();
+      requestAnimationFrame(snapAllPills);
+      return;
+    }
+
+    if (cockpitPane) cockpitPane.hidden = true;
+    container.style.display = 'block';
+    clearDynamicPillGroups();
+    clearActiveTabBindings();
     container.textContent = '';
 
     for (const group of S.SETTINGS_META) {
       if (group.tab !== activeTab) continue;
       const sec = document.createElement('section');
       sec.className = 'section-group';
-      const title = document.createElement('div');
-      title.className = 'section-title';
-      title.innerHTML = `<span>${group.group}</span>`;
+      const title = createSectionTitle(group.group);
       const card = document.createElement('div');
       card.className = 'card';
 
@@ -1489,43 +1833,57 @@
 
     container.classList.remove('is-entering-right', 'is-entering-left');
     if (animateDirection !== 0 && !prefersReducedMotion()) {
-      void container.offsetWidth;
       container.classList.add(animateDirection > 0 ? 'is-entering-right' : 'is-entering-left');
+      void container.offsetWidth;
+      container.classList.remove('is-entering-right', 'is-entering-left');
     }
 
     requestAnimationFrame(snapAllPills);
   }
 
-  function renderGlobalSearch(query) {
-    const quickSec = document.getElementById('quickTogglesSection');
+  /** @param {PopupMainMode} nextMode */
+  function setMainViewMode(nextMode) {
+    const prevKind = mainViewMode.kind;
+    mainViewMode = nextMode;
+    const cockpitPane = document.getElementById('cockpitPane');
     const tabWrap = document.getElementById('tabBarWrap');
     const tabContent = document.getElementById('tabContent');
     const resultsEl = document.getElementById('searchResults');
-    const q = query.trim().toLowerCase();
 
-    if (!q) {
-      const wasSearchActive = prevSearchActive;
-      prevSearchActive = false;
+    if (nextMode.kind === 'tabs') {
       resultsEl.style.display = 'none';
       resultsEl.classList.remove('is-entering');
-      quickSec.style.display = 'block';
       tabWrap.style.display = 'block';
-      tabContent.style.display = 'block';
-      if (wasSearchActive) renderActiveTab();
-      else requestAnimationFrame(snapAllPills);
-      return;
+      if (prevKind !== 'tabs') renderActiveTab();
+      else {
+        if (cockpitPane) cockpitPane.hidden = activeTab !== 'cockpit';
+        tabContent.style.display = activeTab === 'cockpit' ? 'none' : 'block';
+        requestAnimationFrame(snapAllPills);
+      }
+      return null;
     }
 
-    const enteringSearch = !prevSearchActive;
-    prevSearchActive = true;
-
-    quickSec.style.display = 'none';
+    if (cockpitPane) cockpitPane.hidden = true;
     tabWrap.style.display = 'none';
     tabContent.style.display = 'none';
     resultsEl.style.display = 'block';
-    pillGroupApis.length = 0;
-    activeTabBindings = [];
+    clearDynamicPillGroups();
+    clearActiveTabBindings();
     resultsEl.textContent = '';
+    return { resultsEl, wasTabs: prevKind === 'tabs' };
+  }
+
+  function renderGlobalSearch(query) {
+    const q = query.trim().toLowerCase();
+
+    if (!q) {
+      setMainViewMode({ kind: 'tabs' });
+      return;
+    }
+
+    const view = setMainViewMode({ kind: 'search', query: q });
+    if (!view) return;
+    const { resultsEl, wasTabs } = view;
 
     let totalMatches = 0;
 
@@ -1533,14 +1891,13 @@
       const matched = [];
       for (const item of group.items) {
         if (item.type === 'drilldown') continue;
-        if (item.dependsOn && !settings[item.dependsOn]) continue;
         const hay = `${item.label} ${item.desc || ''} ${item.keywords || ''}`.toLowerCase();
         if (hay.includes(q)) {
-          matched.push(item);
+          matched.push({ ...item, label: item.standaloneLabel || item.label });
         } else if (item.type === 'switch-group') {
           for (const c of item.children) {
-            if (`${c.label} ${c.keywords || ''}`.toLowerCase().includes(q)) {
-              matched.push({ type: 'switch', key: c.key, label: c.label, icon: item.icon });
+            if (`${c.label} ${c.desc || ''} ${c.keywords || ''}`.toLowerCase().includes(q)) {
+              matched.push({ type: 'switch', key: c.key, label: c.standaloneLabel || c.label, desc: c.desc, icon: item.icon });
             }
           }
         }
@@ -1549,11 +1906,11 @@
       totalMatches += matched.length;
       const sec = document.createElement('section');
       sec.className = 'section-group';
-      sec.innerHTML = `<div class="section-title"><span>${group.tab} · ${group.group}</span></div>`;
+      sec.appendChild(createSectionTitle(`${TAB_LABELS[group.tab] || group.tab} · ${group.group}`));
       const card = document.createElement('div');
       card.className = 'card';
       for (const item of matched) {
-        const node = renderItemRow(item, { skipHiddenDependency: true });
+        const node = renderItemRow(item);
         if (node) card.appendChild(node);
       }
       sec.appendChild(card);
@@ -1567,10 +1924,64 @@
       totalMatches += matchedNav.length;
       const sec = document.createElement('section');
       sec.className = 'section-group';
-      sec.innerHTML = `<div class="section-title"><span>Navigation · Sidebar Items</span><span class="tweak-badge">ON = visible</span></div>`;
+      sec.appendChild(createSectionTitle('Sidebar · Left Sidebar Items', 'ON = visible'));
       const card = document.createElement('div');
       card.className = 'card';
       for (const item of matchedNav) card.appendChild(renderNavItemRow(item, activeTabBindings));
+      sec.appendChild(card);
+      resultsEl.appendChild(sec);
+    }
+
+    const matchedSidebar = getActiveSidebarCards().filter((c) =>
+      `${c.label} ${c.key} sidebar right box`.toLowerCase().includes(q)
+    );
+    if (matchedSidebar.length) {
+      totalMatches += matchedSidebar.length;
+      const parentHidden = !Boolean(settings.showRightSidebar);
+      const sec = document.createElement('section');
+      sec.className = 'section-group';
+      sec.appendChild(createSectionTitle('Sidebar · Right Sidebar Boxes', parentHidden ? 'All hidden' : 'ON = visible'));
+      const card = document.createElement('div');
+      card.className = 'card';
+      for (const c of matchedSidebar) {
+        card.appendChild(renderSidebarItemRow(c.key, c.label, parentHidden));
+      }
+      sec.appendChild(card);
+      resultsEl.appendChild(sec);
+    }
+
+    const SETTINGS_SEARCH_DESTS = [
+      { label: 'During a session', keywords: 'session timer mode bare paper quiet balanced reader zero noise', subview: 'backup' },
+      { label: 'Popup Theme', keywords: 'theme dark light auto appearance', subview: 'backup' },
+      { label: 'Keyboard Shortcuts', keywords: 'shortcut hotkey pause resume keybinding', subview: 'shortcuts' },
+      { label: 'Backup & Restore', keywords: 'backup export copy import settings json', subview: 'backupData' },
+      { label: 'Reset to Defaults', keywords: 'reset defaults restore factory', subview: 'backup' },
+      { label: 'Layout Diagnostics', keywords: 'diagnostics layout debug inspect', subview: 'diagnostics' }
+    ];
+    const matchedSettings = SETTINGS_SEARCH_DESTS.filter((d) =>
+      `${d.label} ${d.keywords}`.toLowerCase().includes(q)
+    );
+    if (matchedSettings.length) {
+      totalMatches += matchedSettings.length;
+      const sec = document.createElement('section');
+      sec.className = 'section-group';
+      sec.appendChild(createSectionTitle('Settings'));
+      const card = document.createElement('div');
+      card.className = 'card';
+      for (const d of matchedSettings) {
+        const { row } = createDrillRow({
+          label: d.label,
+          metaText: 'Settings',
+          icon: 'settings',
+          onClick: () => {
+            closeSearchDrawer();
+            clearSubviews();
+            pushSubview('backup');
+            if (d.subview && d.subview !== 'backup') pushSubview(d.subview);
+          }
+        });
+        card.appendChild(row);
+      }
       sec.appendChild(card);
       resultsEl.appendChild(sec);
     }
@@ -1582,83 +1993,123 @@
       resultsEl.appendChild(note);
     }
 
-    if (enteringSearch && !prefersReducedMotion()) {
-      resultsEl.classList.remove('is-entering');
-      void resultsEl.offsetWidth;
+    if (wasTabs && !prefersReducedMotion()) {
       resultsEl.classList.add('is-entering');
+      void resultsEl.offsetWidth;
+      resultsEl.classList.remove('is-entering');
     }
 
     requestAnimationFrame(snapAllPills);
   }
 
-  function syncActiveTabControls() {
-    for (const b of activeTabBindings) {
-      if (b.type === 'switch') {
-        b.ctrl.setChecked(Boolean(settings[b.key]));
-      } else if (b.type === 'slider' || b.type === 'segmented') {
-        b.ctrl.setValue(settings[b.key]);
-      } else if (b.type === 'collapsible') {
-        const isOpen = Boolean(settings[b.dependsOn]);
-        b.wrapper.classList.toggle('open', isOpen);
-        b.wrapper.inert = !isOpen;
-      } else if (b.type === 'drilldown') {
-        const hiddenCount = getHiddenNavCount();
-        b.metaLabel.textContent = hiddenCount === 0 ? 'All shown' : `${hiddenCount} hidden`;
-      } else if (b.type === 'sidebar-group') {
-        const parentOn = Boolean(settings[b.key]);
-        b.parentToggle.setChecked(parentOn);
-        if (b.descEl) {
-          b.descEl.textContent = parentOn ? 'All sidebar boxes hidden' : b.descText;
+  function syncControlBindings(bindings) {
+    for (const b of bindings) {
+      switch (b.type) {
+        case 'switch':
+          b.ctrl.setChecked(Boolean(settings[b.key]));
+          break;
+        case 'slider':
+        case 'segmented':
+        case 'dropdown':
+          b.ctrl.setValue(settings[b.key]);
+          break;
+        case 'drilldown': {
+          const hiddenCount = getHiddenNavCount();
+          b.metaLabel.textContent = hiddenCount === 0 ? 'All shown' : `${hiddenCount} hidden`;
+          break;
         }
-        for (const c of b.children) {
-          c.row.classList.toggle('is-disabled', parentOn);
-          c.ctrl.setDisabled(parentOn);
-          c.ctrl.setChecked(parentOn ? true : Boolean(settings.hiddenSidebarKeys[c.key]));
+        case 'sidebar-item': {
+          const parentHidden = !Boolean(settings.showRightSidebar);
+          b.row.classList.toggle('is-disabled', parentHidden);
+          b.ctrl.setDisabled(parentHidden);
+          b.ctrl.setChecked(parentHidden ? false : !Boolean(settings.hiddenSidebarKeys[b.key]));
+          break;
         }
-      } else if (b.type === 'switch-group') {
-        const parentOn = Boolean(settings[b.key]);
-        b.parentToggle.setChecked(parentOn);
-        for (const c of b.children) {
-          c.row.classList.toggle('is-disabled', parentOn);
-          c.ctrl.setDisabled(parentOn);
-          c.ctrl.setChecked(parentOn ? true : Boolean(settings[c.key]));
+        case 'sidebar-group': {
+          const parentOn = Boolean(settings[b.key]);
+          const parentHidden = !parentOn;
+          b.parentToggle.setChecked(parentOn);
+          if (b.descEl) {
+            b.descEl.textContent = parentHidden ? 'All sidebar boxes hidden' : b.descText;
+          }
+          for (const c of b.children) {
+            c.row.classList.toggle('is-disabled', parentHidden);
+            c.ctrl.setDisabled(parentHidden);
+            c.ctrl.setChecked(parentHidden ? false : !Boolean(settings.hiddenSidebarKeys[c.key]));
+          }
+          break;
         }
-      } else if (b.type === 'nav-item') {
-        b.ctrl.setChecked(!Boolean(settings.hiddenNavKeys[b.key]));
+        case 'switch-group': {
+          const parentOn = Boolean(settings[b.key]);
+          const isShowParent = b.key === 'showSearchBar' || b.key === 'showAccountSwitcher';
+          const disableChildren = isShowParent ? !parentOn : parentOn;
+          b.parentToggle.setChecked(parentOn);
+          for (const c of b.children) {
+            c.row.classList.toggle('is-disabled', disableChildren);
+            c.ctrl.setDisabled(disableChildren);
+            c.ctrl.setChecked(isShowParent ? Boolean(settings[c.key]) : (parentOn ? true : Boolean(settings[c.key])));
+          }
+          break;
+        }
+        case 'nav-item':
+          b.ctrl.setChecked(!Boolean(settings.hiddenNavKeys[b.key]));
+          break;
+        case 'inline-suggest':
+          b.update();
+          break;
+        case 'shortcut-drill':
+          b.metaLabel.textContent = S.formatShortcut(settings.shortcut);
+          break;
       }
     }
   }
 
+  function syncActiveTabControls() {
+    syncControlBindings(activeTabBindings);
+  }
+
+  function syncCustomizedView() {
+    syncControlBindings(customizedBindings);
+  }
+
   function syncHeaderAndChrome() {
     document.body.setAttribute('data-paused', String(!settings.enabled));
-    const pausedBanner = document.getElementById('pausedBanner');
-    if (pausedBanner) pausedBanner.inert = Boolean(settings.enabled);
     if (masterToggleApi) masterToggleApi.setChecked(Boolean(settings.enabled));
     if (mainTabPillApi) mainTabPillApi.setValue(activeTab);
+    if (sessionModeCtrl) sessionModeCtrl.setValue(getEffectiveSessionMode());
     applyTheme(settings.theme);
 
+    const formattedShortcut = S.formatShortcut(settings.shortcut);
     const shortcutBtn = document.getElementById('shortcutRecorder');
     if (shortcutBtn && !recordingShortcut) {
-      shortcutBtn.textContent = S.formatShortcut(settings.shortcut);
+      shortcutBtn.textContent = formattedShortcut;
+    }
+    const shortcutMeta = document.getElementById('shortcutDrillMeta');
+    if (shortcutMeta) {
+      shortcutMeta.textContent = formattedShortcut;
     }
 
     updateTweakBadge();
+    updatePresetUI();
   }
 
   function syncUI() {
     syncHeaderAndChrome();
     renderQuickToggles();
-    syncQuickEditView();
+    if (quickEditRendered) syncQuickEditView();
     syncActiveTabControls();
+    syncCustomizedView();
     syncNavItemsDrilldown();
+    if (typeof renderSpotlightCard === 'function') renderSpotlightCard();
   }
 
   function renderUI() {
     syncHeaderAndChrome();
     renderQuickToggles();
-    renderQuickEditView();
+    if (quickEditRendered) renderQuickEditView();
     renderActiveTab();
     renderNavItemsDrilldown();
+    if (typeof renderSpotlightCard === 'function') renderSpotlightCard(true);
 
     const searchInput = document.getElementById('searchInput');
     if (searchInput && searchInput.value.trim()) {
@@ -1666,57 +2117,801 @@
     }
   }
 
-  function updateTweakBadge() {
-    const tweakBadge = document.getElementById('tweakCountBadge');
-    if (tweakBadge) {
-      const n = S.countCustomized(settings);
-      tweakBadge.textContent = n === 0 ? 'Default' : `${n} customized`;
+  function renderCustomizedView() {
+    const listEl = document.getElementById('customizedList');
+    if (!listEl) return;
+    clearCustomizedBindings();
+    listEl.textContent = '';
+
+    const activeNav = getActiveNavItems();
+    const activeNavKeys = new Set(activeNav.map((i) => i.key));
+    const n = S.countCustomized(settings, activeNavKeys);
+    if (!n) {
+      const note = document.createElement('div');
+      note.className = 'empty-note';
+      note.textContent = 'All settings are at their defaults.';
+      listEl.appendChild(note);
+      return;
+    }
+
+    for (const group of S.SETTINGS_META) {
+      const matched = [];
+      for (const item of group.items) {
+        if (item.type === 'drilldown') continue;
+        if (item.key in S.DEFAULT_SETTINGS && JSON.stringify(settings[item.key]) !== JSON.stringify(S.DEFAULT_SETTINGS[item.key])) {
+          matched.push(item);
+        } else if (item.type === 'switch-group') {
+          for (const c of item.children) {
+            if (c.key in S.DEFAULT_SETTINGS && settings[c.key] !== S.DEFAULT_SETTINGS[c.key]) {
+              matched.push({ type: 'switch', key: c.key, label: c.label, desc: c.desc, icon: item.icon });
+            }
+          }
+        }
+      }
+      if (!matched.length) continue;
+      const sec = document.createElement('section');
+      sec.className = 'section-group';
+      sec.appendChild(createSectionTitle(`${TAB_LABELS[group.tab] || group.tab} · ${group.group}`));
+      const card = document.createElement('div');
+      card.className = 'card';
+      for (const item of matched) {
+        const node = renderItemRow(item, customizedBindings);
+        if (node) card.appendChild(node);
+      }
+      sec.appendChild(card);
+      listEl.appendChild(sec);
+    }
+
+    const customNavKeys = [...new Set([...Object.keys(S.DEFAULT_HIDDEN_NAV), ...Object.keys(settings.hiddenNavKeys || {})])]
+      .filter((k) => (k in S.DEFAULT_HIDDEN_NAV || activeNavKeys.has(k)) && Boolean(settings.hiddenNavKeys?.[k]) !== Boolean(S.DEFAULT_HIDDEN_NAV[k]));
+    if (customNavKeys.length) {
+      const sec = document.createElement('section');
+      sec.className = 'section-group';
+      sec.appendChild(createSectionTitle('Sidebar · Left Sidebar Items', 'ON = visible'));
+      const card = document.createElement('div');
+      card.className = 'card';
+      for (const k of customNavKeys) {
+        const found = activeNav.find((i) => i.key === k);
+        const item = found
+          ? { ...found, label: formatNavLabel(k, activeNav) }
+          : { key: k, label: formatNavLabel(k, activeNav), icon: null };
+        card.appendChild(renderNavItemRow(item, customizedBindings));
+      }
+      sec.appendChild(card);
+      listEl.appendChild(sec);
+    }
+
+    const customSbKeys = Object.keys(settings.hiddenSidebarKeys || {}).filter((k) => Boolean(settings.hiddenSidebarKeys[k]));
+    if (customSbKeys.length) {
+      const parentHidden = !Boolean(settings.showRightSidebar);
+      const sec = document.createElement('section');
+      sec.className = 'section-group';
+      sec.appendChild(createSectionTitle('Sidebar · Right Sidebar Boxes', parentHidden ? 'All hidden' : 'ON = visible'));
+      const card = document.createElement('div');
+      card.className = 'card';
+      for (const k of customSbKeys) {
+        const found = detectedSidebar?.items?.find((c) => c.key === k);
+        const label = found?.label || k.replace(/^sb_/, '').replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+        card.appendChild(renderSidebarItemRow(k, label, parentHidden, customizedBindings));
+      }
+      sec.appendChild(card);
+      listEl.appendChild(sec);
+    }
+
+    const sc = settings.shortcut || S.DEFAULT_SHORTCUT;
+    const scCustomized = Object.keys(S.DEFAULT_SHORTCUT).some((k) => sc[k] !== S.DEFAULT_SHORTCUT[k]);
+    const qt = settings.quickToggles || S.DEFAULT_QUICK_TOGGLES;
+    const qtCustomized = qt.length !== S.DEFAULT_QUICK_TOGGLES.length || qt.some((k, i) => k !== S.DEFAULT_QUICK_TOGGLES[i]);
+    if (scCustomized || qtCustomized) {
+      const sec = document.createElement('section');
+      sec.className = 'section-group';
+      sec.appendChild(createSectionTitle('Preferences'));
+      const card = document.createElement('div');
+      card.className = 'card';
+      if (scCustomized) {
+        const { row, metaLabel } = createDrillRow({
+          label: 'Pause / Resume Shortcut',
+          metaText: S.formatShortcut(sc),
+          icon: 'settings',
+          onClick: () => pushSubview('shortcuts')
+        });
+        customizedBindings.push({ type: 'shortcut-drill', metaLabel });
+        card.appendChild(row);
+      }
+      if (qtCustomized) {
+        card.appendChild(createDrillRow({
+          label: 'Quick Toggles',
+          metaText: 'Customized',
+          icon: 'toggle',
+          onClick: () => pushSubview('quickEdit')
+        }).row);
+      }
+      sec.appendChild(card);
+      listEl.appendChild(sec);
+    }
+
+    requestAnimationFrame(snapAllPills);
+  }
+
+  // === SECTION: Presets & Settings Persistence ===
+
+  const PRESET_SNAPSHOT_KEY = 'bf_pre_preset_snapshot_v1';
+  const CUSTOM_MODE_SNAPSHOT_KEY = 'bf_custom_mode_snapshot_v1';
+
+  function extractPresetSlice(src) {
+    const snap = {};
+    if (S.PRESET_BASE && src) {
+      for (const k of Object.keys(S.PRESET_BASE)) snap[k] = src[k];
+    }
+    return snap;
+  }
+
+  function readCustomModeSnapshot() {
+    try {
+      const raw = localStorage.getItem(CUSTOM_MODE_SNAPSHOT_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : null;
+    } catch {
+      return null;
     }
   }
 
-  function saveSetting(partial, rerender = true) {
-    settings = S.sanitizeSettings({ ...settings, ...partial });
-    updateTweakBadge();
-    if (rerender) syncUI();
-    S.setSettings(settings);
+  function writeCustomModeSnapshot(snap) {
+    try { localStorage.setItem(CUSTOM_MODE_SNAPSHOT_KEY, JSON.stringify(snap)); } catch {}
   }
 
-  function openSubview(name) {
+  function readPresetSnapshot() {
+    try {
+      const raw = localStorage.getItem(PRESET_SNAPSHOT_KEY);
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function writePresetSnapshot(snap) {
+    try { localStorage.setItem(PRESET_SNAPSHOT_KEY, JSON.stringify(snap)); } catch {}
+  }
+
+  function clearPresetSnapshot() {
+    try { localStorage.removeItem(PRESET_SNAPSHOT_KEY); } catch {}
+  }
+
+  function buildPresetSummary(key) {
+    if (key === 'bare') return 'Full X, zero clutter';
+    if (key === 'paper') return 'Distraction-free reading';
+    if (key === 'quiet') return 'Ideas without the scoreboard';
+    if (key === 'custom') {
+      const snap = readCustomModeSnapshot();
+      if (!snap) return 'Tweak any setting to save your personal setup';
+      return 'Your saved settings · updates automatically as you tweak';
+    }
+    return 'Your saved settings · updates automatically as you tweak';
+  }
+
+  function detectActivePreset() {
+    const mode = settings?.activeMode;
+    if (mode && ['custom', 'bare', 'paper', 'quiet'].includes(mode)) return mode;
+    const baseKeys = S.PRESET_BASE ? Object.keys(S.PRESET_BASE) : [];
+    if (!baseKeys.length || !S.PRESETS) return 'bare';
+    for (const key of ['bare', 'paper', 'quiet']) {
+      const preset = S.PRESETS[key];
+      if (preset && baseKeys.every((k) => settings[k] === preset[k])) return key;
+    }
+    return 'custom';
+  }
+
+  function hasTempPresetTweak() {
+    const mode = detectActivePreset();
+    if (mode !== 'paper' && mode !== 'quiet') return false;
+    const preset = S.PRESETS?.[mode];
+    const baseKeys = S.PRESET_BASE ? Object.keys(S.PRESET_BASE) : [];
+    if (!preset || !baseKeys.length) return false;
+    return baseKeys.some((k) => settings[k] !== preset[k]);
+  }
+
+  function updatePresetUI() {
+    const undoBtn = document.getElementById('undoPresetBtn');
+    if (undoBtn) undoBtn.hidden = !readPresetSnapshot();
+
+    const activePreset = detectActivePreset();
+    if (presetPillApi) presetPillApi.setValue(activePreset);
+    const descEl = document.getElementById('presetDesc');
+    if (descEl) {
+      descEl.textContent = buildPresetSummary(activePreset);
+    }
+    const nudgeEl = document.getElementById('presetTempNudge');
+    if (nudgeEl) {
+      nudgeEl.hidden = !hasTempPresetTweak();
+    }
+  }
+
+  function updateTweakBadge() {
+    const n = S.countCustomized(settings, getActiveNavKeySet());
+    const tweakBadge = document.getElementById('tweakCountBadge');
+    const customBtn = document.getElementById('customizedDrillBtn');
+    const customArrow = document.getElementById('customizedDrillArrow');
+    if (tweakBadge) {
+      tweakBadge.textContent = n === 0 ? 'Default' : String(n);
+    }
+    if (customBtn) {
+      customBtn.disabled = n === 0;
+    }
+    if (customArrow) {
+      customArrow.hidden = n === 0;
+    }
+  }
+
+  let pendingSaves = 0;
+  let lastLocalSaveAt = 0;
+
+  function persistPopupSettings(nextSettings, alreadySanitized = false) {
+    pendingSaves += 1;
+    lastLocalSaveAt = Date.now();
+    Promise.resolve(S.setSettings(nextSettings, alreadySanitized)).finally(() => {
+      pendingSaves = Math.max(0, pendingSaves - 1);
+      lastLocalSaveAt = Date.now();
+    });
+  }
+
+  const META_ONLY_KEYS = new Set(['theme', 'sessionMode', 'shortcut', 'quickToggles', 'activeMode', 'enabled']);
+
+  function saveSetting(partial, rerender = true, options = {}) {
+    const prevMode = detectActivePreset();
+    const touchesFeature = Object.keys(partial).some((k) => !META_ONLY_KEYS.has(k));
+    const next = { ...settings, ...partial };
+    if (!options.fromPreset && touchesFeature && prevMode === 'bare') {
+      next.activeMode = 'custom';
+    }
+    settings = S.sanitizeSettings(next);
+    const nextMode = detectActivePreset();
+    if (!options.fromPreset && touchesFeature && (nextMode === 'custom' || prevMode === 'bare')) {
+      writeCustomModeSnapshot(extractPresetSlice(settings));
+    }
+    updateTweakBadge();
+    updatePresetUI();
+    if (rerender) syncUI();
+    else {
+      for (const b of activeTabBindings) {
+        if (b.type === 'inline-suggest') {
+          b.update();
+        }
+      }
+      if (typeof renderSpotlightCard === 'function') renderSpotlightCard();
+    }
+    persistPopupSettings(settings, true);
+  }
+
+  // === SECTION: Subview Navigation & About Footer ===
+
+  const SUBVIEW_TITLES = {
+    quickEdit: 'Quick Toggles',
+    navItems: 'Navigation Items',
+    backup: 'Settings',
+    shortcuts: 'Keyboard Shortcuts',
+    customized: 'Customized Settings',
+    backupData: 'Backup & Restore',
+    diagnostics: 'Layout Diagnostics'
+  };
+
+  function updateScrolledHeaderTitle() {
+    if (
+      mainViewMode.kind !== 'tabs' ||
+      document.body.hasAttribute('data-subview') ||
+      document.body.hasAttribute('data-search')
+    ) return;
+    const scrolledTitle = document.getElementById('headerScrolledTitle');
+    const headerEl = document.querySelector('.header');
+    const tabBarWrap = document.getElementById('tabBarWrap');
+    if (!scrolledTitle || !headerEl || !tabBarWrap) return;
+    if (tabBarWrap.getBoundingClientRect().height === 0) return;
+    const isPastTabs = tabBarWrap.getBoundingClientRect().bottom <= headerEl.getBoundingClientRect().bottom;
+    const tabLabel = TAB_LABELS[activeTab] || activeTab;
+    if (scrolledTitle.textContent !== tabLabel) {
+      scrolledTitle.textContent = tabLabel;
+    }
+
+    if (isPastTabs) document.body.setAttribute('data-scrolled-tab', 'true');
+    else document.body.removeAttribute('data-scrolled-tab');
+  }
+
+  const SUBVIEW_IDS = {
+    navItems: 'viewNavItems',
+    backup: 'viewBackup',
+    quickEdit: 'viewQuickEdit',
+    shortcuts: 'viewShortcuts',
+    customized: 'viewCustomized',
+    backupData: 'viewBackupData',
+    diagnostics: 'viewDiagnostics'
+  };
+
+  /** @type {string[]} */
+  let subviewStack = [];
+  let onOpenDiagnostics = null;
+
+  function initAboutFooter() {
+    if (aboutFooterInitialized) return;
+    aboutFooterInitialized = true;
+
+    const aboutWrap = document.getElementById('settingsAboutFooter');
+    const aboutWake = document.getElementById('aboutWakeCanvas');
+    const aboutEyes = document.getElementById('aboutEyes');
+    if (aboutWrap && aboutWake && aboutEyes) {
+      const ctx = aboutWake.getContext('2d');
+      const STEP = 9;
+      let W = 400;
+      let H = 240;
+      let dpr = Math.min(2, window.devicePixelRatio || 1);
+      let CX = W / 2;
+      let CY = 66;
+      const cells = [];
+
+      function rebuildCells() {
+        cells.length = 0;
+        for (let y = STEP / 2; y < H; y += STEP) {
+          for (let x = STEP / 2; x < W; x += STEP) {
+            cells.push({ x, y, heat: 0, vx: 0, vy: 0 });
+          }
+        }
+      }
+
+      function syncWakeCanvasSize(force = false) {
+        const wrapRect = aboutWrap.getBoundingClientRect();
+        const nextW = Math.max(1, Math.round(wrapRect.width || aboutWrap.clientWidth || 400));
+        const nextH = Math.max(1, Math.round(wrapRect.height || aboutWrap.clientHeight || 240));
+        const nextDpr = Math.min(2, window.devicePixelRatio || 1);
+        const eyesRect = aboutEyes.getBoundingClientRect();
+        const nextCX = eyesRect.width && wrapRect.width
+          ? (eyesRect.left - wrapRect.left) + eyesRect.width / 2
+          : nextW / 2;
+        const nextCY = eyesRect.height && wrapRect.height
+          ? (eyesRect.top - wrapRect.top) + eyesRect.height / 2
+          : nextH * 0.3;
+
+        const sizeChanged = force || nextW !== W || nextH !== H || nextDpr !== dpr;
+        W = nextW;
+        H = nextH;
+        dpr = nextDpr;
+        CX = nextCX;
+        CY = nextCY;
+        if (sizeChanged) {
+          aboutWake.width = W * dpr;
+          aboutWake.height = H * dpr;
+          rebuildCells();
+        }
+        return sizeChanged;
+      }
+
+      syncWakeCanvasSize(true);
+
+      const RAMP = ['·', ':', '-', '=', '+', '*', '#', '@'];
+      let ptrX = -999;
+      let ptrY = -999;
+      let hoverActive = false;
+      const ripples = [];
+      let raf = 0;
+      let cachedInkColor = getComputedStyle(document.documentElement).getPropertyValue('--bw-ink').trim() || '#ffffff';
+
+      function renderSolidIconWake() {
+        raf = 0;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, W, H);
+        ctx.fillStyle = cachedInkColor;
+        ctx.font = '600 9px ui-monospace, "SF Mono", Consolas, Menlo, monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+
+        let stillActive = false;
+        const maxRippleRadius = Math.hypot(W, H);
+
+        for (let r = ripples.length - 1; r >= 0; r--) {
+          ripples[r].radius += 3.6;
+          ripples[r].strength *= 0.94;
+          if (ripples[r].strength < 0.04 || ripples[r].radius > maxRippleRadius) {
+            ripples.splice(r, 1);
+          } else {
+            stillActive = true;
+          }
+        }
+
+        for (let i = 0; i < cells.length; i++) {
+          const c = cells[i];
+          if (hoverActive && !prefersReducedMotion()) {
+            const dx = c.x - ptrX;
+            const dy = c.y - ptrY;
+            const dist = Math.hypot(dx, dy);
+            if (dist < 56) {
+              const boost = 1 - dist / 56;
+              if (boost > c.heat) c.heat = boost;
+              if (dist > 0.5) {
+                c.vx = (dx / dist) * boost;
+                c.vy = (dy / dist) * boost;
+              }
+            }
+          }
+
+          let rippleEnergy = 0;
+          for (let r = 0; r < ripples.length; r++) {
+            const rp = ripples[r];
+            const dRing = Math.abs(Math.hypot(c.x - rp.x, c.y - rp.y) - rp.radius);
+            if (dRing < 13) {
+              rippleEnergy = Math.max(rippleEnergy, (1 - dRing / 13) * rp.strength);
+            }
+          }
+
+          const energy = Math.min(1, Math.max(c.heat, rippleEnergy));
+          c.heat *= 0.905;
+          c.vx *= 0.89;
+          c.vy *= 0.89;
+          if (c.heat > 0.02) stillActive = true;
+
+          const inIconCore = Math.abs(c.x - CX) <= 44 && Math.abs(c.y - CY) <= 44;
+          if (inIconCore) continue;
+          const textDist = Math.hypot((c.x - CX) / 86, (c.y - (CY + 78)) / 36);
+          const textFade = textDist < 1 ? (0.24 + 0.76 * textDist * textDist) : 1;
+
+          const rx = (c.x - CX) / (W * 0.54);
+          const ry = (c.y - H * 0.52) / (H * 0.54);
+          const radialDist = Math.hypot(rx, ry);
+          if (radialDist >= 1) continue;
+          const topFade = Math.min(1, Math.max(0, (c.y - 4) / 22));
+          const bottomFade = Math.min(1, Math.max(0, (H - 4 - c.y) / 22));
+          const semiFade = Math.min(1, Math.max(0, (1 - radialDist) / 0.28));
+          const edgeFade = semiFade * topFade * bottomFade * textFade;
+
+          const restAlpha = 0.095 * edgeFade;
+          const alpha = Math.max(restAlpha, energy * 0.82 * edgeFade);
+          if (alpha < 0.015) continue;
+
+          const ch = energy > 0.08
+            ? RAMP[Math.min(RAMP.length - 1, Math.floor(energy * RAMP.length))]
+            : '·';
+
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          ctx.translate(c.x + c.vx * 2, c.y + c.vy * 2);
+          if (energy > 0.06) ctx.rotate(c.vx * 0.38 + c.vy * 0.16);
+          ctx.fillText(ch, 0, 0);
+          ctx.restore();
+        }
+
+        if (stillActive && !prefersReducedMotion()) {
+          raf = requestAnimationFrame(renderSolidIconWake);
+        }
+      }
+
+      redrawAboutAscii = () => {
+        cachedInkColor = getComputedStyle(document.documentElement).getPropertyValue('--bw-ink').trim() || '#ffffff';
+        renderSolidIconWake();
+      };
+      renderSolidIconWake();
+
+      const aboutEyesList = Array.from(aboutEyes.querySelectorAll('.paused-eye'));
+      const aboutPupils = Array.from(aboutEyes.querySelectorAll('.about-pupil'));
+
+      const viewBackupEl = document.getElementById('viewBackup');
+      const wakeHitTarget = viewBackupEl || aboutWrap;
+
+      let cachedWrapRect = null;
+      let cachedWakeRect = null;
+      let cachedEyesRect = null;
+
+      const refreshAboutRects = () => {
+        cachedWrapRect = aboutWrap.getBoundingClientRect();
+        cachedWakeRect = aboutWake.getBoundingClientRect();
+        cachedEyesRect = aboutEyes.getBoundingClientRect();
+        if (syncWakeCanvasSize(false)) renderSolidIconWake();
+      };
+
+      const invalidateAboutRects = () => {
+        cachedWrapRect = null;
+        cachedWakeRect = null;
+        cachedEyesRect = null;
+        if (syncWakeCanvasSize(false)) renderSolidIconWake();
+      };
+      resetAboutFooterRects = invalidateAboutRects;
+
+      if (typeof ResizeObserver === 'function') {
+        const ro = new ResizeObserver(() => {
+          invalidateAboutRects();
+        });
+        ro.observe(aboutWrap);
+      }
+
+      wakeHitTarget.addEventListener('pointerenter', refreshAboutRects, { passive: true });
+      if (viewBackupEl) {
+        viewBackupEl.addEventListener('scroll', invalidateAboutRects, { passive: true });
+      }
+      window.addEventListener('resize', invalidateAboutRects, { passive: true });
+
+      wakeHitTarget.addEventListener('pointermove', (e) => {
+        if (prefersReducedMotion()) return;
+        if (!cachedWrapRect || !cachedWakeRect || !cachedEyesRect) refreshAboutRects();
+        if (e.clientY < cachedWrapRect.top - 8) {
+          if (hoverActive) {
+            hoverActive = false;
+            aboutPupils.forEach((p) => { p.style.transform = 'translate3d(0px, 0px, 0)'; });
+            aboutEyes.style.transform = '';
+          }
+          return;
+        }
+        ptrX = ((e.clientX - cachedWakeRect.left) / cachedWakeRect.width) * W;
+        ptrY = ((e.clientY - cachedWakeRect.top) / cachedWakeRect.height) * H;
+        hoverActive = true;
+        if (!raf) raf = requestAnimationFrame(renderSolidIconWake);
+
+        const cx = cachedEyesRect.left + cachedEyesRect.width / 2;
+        const cy = cachedEyesRect.top + cachedEyesRect.height / 2;
+        const dx = e.clientX - cx;
+        const dy = e.clientY - cy;
+        const reach = Math.tanh(Math.hypot(dx, dy) / 70);
+        const angle = Math.atan2(dy, dx);
+        aboutPupils.forEach((p) => {
+          p.style.transform = `translate3d(${(Math.cos(angle) * 19 * reach).toFixed(2)}px, ${(Math.sin(angle) * 20 * reach).toFixed(2)}px, 0)`;
+        });
+        aboutEyes.style.transform = `translate3d(${Math.max(-4, Math.min(4, dx * 0.03)).toFixed(2)}px, ${Math.max(-4, Math.min(4, dy * 0.03)).toFixed(2)}px, 0)`;
+      }, { passive: true });
+
+      wakeHitTarget.addEventListener('pointerleave', () => {
+        hoverActive = false;
+        aboutPupils.forEach((p) => {
+          p.style.transform = 'translate3d(0px, 0px, 0)';
+        });
+        aboutEyes.style.transform = '';
+        if (!raf) raf = requestAnimationFrame(renderSolidIconWake);
+      });
+
+      aboutWrap.addEventListener('click', (e) => {
+        if (prefersReducedMotion()) return;
+        const wakeRect = cachedWakeRect || aboutWake.getBoundingClientRect();
+        const rx = ((e.clientX - wakeRect.left) / wakeRect.width) * W;
+        const ry = ((e.clientY - wakeRect.top) / wakeRect.height) * H;
+        ripples.push({ x: rx, y: ry, radius: 14, strength: 1 });
+        aboutEyesList.forEach((el) => el.style.setProperty('transform', 'scaleY(0.14)'));
+        setTimeout(() => {
+          aboutEyesList.forEach((el) => el.style.removeProperty('transform'));
+        }, 130);
+        if (!raf) raf = requestAnimationFrame(renderSolidIconWake);
+      });
+    }
+  }
+
+  function cancelShortcutRecording() {
+    if (!recordingShortcut) return;
+    recordingShortcut = false;
+    const btn = document.getElementById('shortcutRecorder');
+    if (btn) {
+      btn.classList.remove('recording');
+      btn.textContent = S.formatShortcut(settings.shortcut);
+    }
+  }
+
+  function applySubviewStack() {
     const vp = document.getElementById('viewport');
+    const viewMain = document.getElementById('viewMain');
     const backupBtn = document.getElementById('openBackupBtn');
-    if (name) {
-      vp.setAttribute('data-subview', name);
-      if (backupBtn) backupBtn.setAttribute('data-active', String(name === 'backup'));
+    const headerBackBtn = document.getElementById('headerBackBtn');
+    const headerTitle = document.getElementById('headerTitle');
+
+    const top = subviewStack[subviewStack.length - 1] || null;
+    const activeSubId = top ? SUBVIEW_IDS[top] : null;
+    const underIds = new Set(
+      subviewStack.slice(0, -1).map((n) => SUBVIEW_IDS[n]).filter(Boolean)
+    );
+
+    if (top !== 'shortcuts') {
+      cancelShortcutRecording();
+    }
+
+    if (viewMain) viewMain.inert = Boolean(top);
+    for (const id of Object.values(SUBVIEW_IDS)) {
+      const el = document.getElementById(id);
+      if (!el) continue;
+      el.inert = id !== activeSubId;
+      el.classList.toggle('is-under', underIds.has(id));
+    }
+
+    clearTimeout(aboutRectResetTimer);
+    aboutRectResetTimer = 0;
+
+    if (top) {
+      if (top === 'quickEdit' && !quickEditRendered) {
+        quickEditRendered = true;
+        renderQuickEditView();
+      } else if (top === 'backup') {
+        if (!aboutFooterInitialized) initAboutFooter();
+        resetAboutFooterRects?.();
+        aboutRectResetTimer = setTimeout(() => {
+          aboutRectResetTimer = 0;
+          resetAboutFooterRects?.();
+        }, 320);
+      } else if (top === 'customized') {
+        renderCustomizedView();
+      } else if (top === 'diagnostics') {
+        onOpenDiagnostics?.();
+      }
+
+      vp.setAttribute('data-subview', top);
+      document.body.setAttribute('data-subview', top);
+      document.body.removeAttribute('data-scrolled-tab');
+      if (backupBtn) backupBtn.setAttribute('data-active', String(subviewStack.includes('backup')));
+      if (headerBackBtn) headerBackBtn.hidden = false;
+      if (headerTitle) headerTitle.textContent = SUBVIEW_TITLES[top] || 'Barefeed';
       requestAnimationFrame(snapAllPills);
     } else {
       vp.removeAttribute('data-subview');
+      document.body.removeAttribute('data-subview');
       if (backupBtn) backupBtn.removeAttribute('data-active');
+      if (headerBackBtn) headerBackBtn.hidden = true;
+      if (headerTitle) headerTitle.textContent = 'Barefeed';
+      updateScrolledHeaderTitle();
       requestAnimationFrame(snapAllPills);
     }
   }
+
+  function pushSubview(name) {
+    if (!name || !SUBVIEW_IDS[name]) return;
+    const idx = subviewStack.indexOf(name);
+    if (idx !== -1) {
+      if (idx === subviewStack.length - 1) return;
+      subviewStack = subviewStack.slice(0, idx + 1);
+    } else {
+      subviewStack.push(name);
+    }
+    applySubviewStack();
+  }
+
+  function popSubview() {
+    if (!subviewStack.length) return false;
+    subviewStack.pop();
+    applySubviewStack();
+    return true;
+  }
+
+  function clearSubviews() {
+    if (!subviewStack.length) return;
+    subviewStack = [];
+    applySubviewStack();
+  }
+
+  // === SECTION: Static Controls & Event Listeners ===
 
   function initStaticControls() {
     const masterMount = document.getElementById('masterToggleMount');
     if (masterMount) {
-      masterToggleApi = createToggle({
-        label: 'Enable Barefeed',
-        checked: settings.enabled,
-        compact: true,
-        onChange: (checked) => saveSetting({ enabled: checked })
+      const powerBtn = document.createElement('button');
+      powerBtn.className = 'icon-btn power-btn';
+      powerBtn.type = 'button';
+      powerBtn.setAttribute('aria-label', 'Enable Barefeed');
+      powerBtn.title = 'Enable Barefeed';
+      replaceSvgContent(powerBtn, '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"></path><line x1="12" y1="2" x2="12" y2="12"></line></svg>');
+      const setPowerState = (checked) => {
+        powerBtn.setAttribute('aria-pressed', String(Boolean(checked)));
+        powerBtn.setAttribute('data-active', String(Boolean(checked)));
+      };
+      setPowerState(settings.enabled);
+      powerBtn.addEventListener('click', () => {
+        const next = !settings.enabled;
+        setPowerState(next);
+        saveSetting({ enabled: next });
       });
-      masterMount.appendChild(masterToggleApi.element);
+      masterToggleApi = { element: powerBtn, setChecked: setPowerState };
+      masterMount.appendChild(powerBtn);
+    }
+
+    const viewMain = document.getElementById('viewMain');
+    if (viewMain) {
+      viewMain.addEventListener('scroll', updateScrolledHeaderTitle, { passive: true });
+    }
+
+    const versionEl = document.getElementById('settingsVersion');
+    if (versionEl) {
+      const ver = api?.runtime?.getManifest?.()?.version;
+      if (ver) {
+        versionEl.textContent = `v${ver}`;
+      } else {
+        versionEl.textContent = '';
+        fetch('./manifest.json')
+          .then((r) => (r.ok ? r.json() : null))
+          .then((m) => {
+            if (m?.version) versionEl.textContent = `v${m.version}`;
+          })
+          .catch(() => {});
+      }
+    }
+
+    const brandMark = document.getElementById('brandMark');
+    if (brandMark) {
+      const brandEyes = Array.from(brandMark.querySelectorAll('.paused-eye'));
+      const brandPupils = Array.from(brandMark.querySelectorAll('.brand-pupil'));
+      let blinkTimer = 0;
+
+      function triggerBlink(wink = false) {
+        if (prefersReducedMotion()) return;
+        const cls = wink ? 'is-winking' : 'is-blinking';
+        brandMark.classList.add(cls);
+        setTimeout(() => brandMark.classList.remove(cls), 130);
+      }
+
+      function scheduleNaturalBlink() {
+        clearTimeout(blinkTimer);
+        blinkTimer = setTimeout(() => {
+          if (document.visibilityState === 'visible' && !prefersReducedMotion()) {
+            triggerBlink(false);
+          }
+          scheduleNaturalBlink();
+        }, 3800 + Math.random() * 4200);
+      }
+      scheduleNaturalBlink();
+
+      brandMark.addEventListener('click', () => {
+        if (prefersReducedMotion()) return;
+        triggerBlink(false);
+        setTimeout(() => triggerBlink(true), 210);
+      });
+
+      brandMark.addEventListener('pointerenter', () => {
+        if (!prefersReducedMotion()) triggerBlink(true);
+      });
+
+      let cachedEyeCenters = null;
+      window.addEventListener('resize', () => { cachedEyeCenters = null; }, { passive: true });
+
+      document.addEventListener('pointermove', (e) => {
+        if (prefersReducedMotion()) return;
+        if (
+          document.body.hasAttribute('data-subview') ||
+          document.body.hasAttribute('data-search') ||
+          document.body.hasAttribute('data-scrolled-tab')
+        ) return;
+
+        if (!cachedEyeCenters) {
+          const centers = brandEyes.map((eyeEl) => {
+            const r = eyeEl.getBoundingClientRect();
+            return r.width ? { cx: r.left + r.width / 2, cy: r.top + r.height / 2 } : null;
+          });
+          if (centers.some((c) => !c)) return;
+          cachedEyeCenters = centers;
+        }
+
+        cachedEyeCenters.forEach((c, idx) => {
+          const pupil = brandPupils[idx];
+          if (!pupil) return;
+          const dx = e.clientX - c.cx;
+          const dy = e.clientY - c.cy;
+          const rawDist = Math.hypot(dx, dy);
+          if (rawDist < 0.5) {
+            pupil.style.transform = 'translate3d(0px, 0px, 0)';
+            return;
+          }
+          const angle = Math.atan2(dy, dx);
+          const reach = Math.tanh(rawDist / 95);
+          const tx = (Math.cos(angle) * 6.2 * reach).toFixed(2);
+          const ty = (Math.sin(angle) * 6.8 * reach).toFixed(2);
+          pupil.style.transform = `translate3d(${tx}px, ${ty}px, 0)`;
+        });
+      }, { passive: true });
+
+      document.documentElement.addEventListener('pointerleave', () => {
+        brandPupils.forEach((p) => {
+          p.style.transform = 'translate3d(0px, 0px, 0)';
+        });
+      });
     }
 
     const tabMount = document.getElementById('tabBarWrap');
     if (tabMount) {
-      mainTabPillApi = createPillGroup({
+      mainTabPillApi = createBeuiTabs({
         label: 'Settings sections',
         options: [
-          { value: 'timeline', label: 'Timeline', icon: 'timeline' },
-          { value: 'focus', label: 'Focus', icon: 'hoverActions' },
-          { value: 'navigation', label: 'Navigation', icon: 'navigation' }
+          { value: 'cockpit', label: 'Dashboard', icon: 'cockpit', iconOnly: true },
+          { value: 'feed', label: 'Feed' },
+          { value: 'clutter', label: 'Clutter' },
+          { value: 'sidebar', label: 'Sidebar' }
         ],
         value: activeTab,
+        variant: 'pill',
         fullWidth: true,
         registerDynamic: false,
         onChange: (nextTab) => {
@@ -1725,15 +2920,137 @@
           const dir = nextIdx === prevIdx ? 0 : (nextIdx > prevIdx ? 1 : -1);
           activeTab = nextTab;
           try { localStorage.setItem(S.ACTIVE_TAB_KEY, activeTab); } catch {}
+          updateScrolledHeaderTitle();
           renderActiveTab(dir);
         }
       });
       tabMount.appendChild(mainTabPillApi.element);
     }
 
+    const presetMount = document.getElementById('presetPillMount');
+    if (presetMount) {
+      const presetLabels = {
+        custom: 'My Setup active',
+        bare: 'Bare active',
+        paper: 'Paper active',
+        quiet: 'Quiet active'
+      };
+      presetPillApi = createBeuiTabs({
+        label: 'Modes',
+        options: [
+          { value: 'custom', label: 'My Setup' },
+          { value: 'bare', label: 'Bare', dividerBefore: true },
+          { value: 'paper', label: 'Paper' },
+          { value: 'quiet', label: 'Quiet' }
+        ],
+        value: detectActivePreset(),
+        variant: 'segment',
+        fullWidth: true,
+        allowUnselected: false,
+        registerDynamic: false,
+        onChange: (key) => {
+          clearModePreview();
+          if (!key) return;
+          if (key === 'custom') {
+            const customSnap = readCustomModeSnapshot();
+            if (!customSnap) {
+              saveSetting({ activeMode: 'custom' }, false, { fromPreset: true });
+              renderQuickToggles();
+              return;
+            }
+            const prevSnap = { ...extractPresetSlice(settings), activeMode: detectActivePreset() };
+            writePresetSnapshot(prevSnap);
+            saveSetting({ ...customSnap, activeMode: 'custom' }, false, { fromPreset: true });
+            renderQuickToggles();
+            showFeedback(presetLabels.custom, {
+              actionLabel: 'Undo',
+              onAction: () => {
+                clearPresetSnapshot();
+                saveSetting(prevSnap, false, { fromPreset: true });
+                renderQuickToggles();
+                showFeedback('Restored previous setup');
+              }
+            });
+            return;
+          }
+          if (!S.PRESETS?.[key]) return;
+          const prevSnap = { ...extractPresetSlice(settings), activeMode: detectActivePreset() };
+          writePresetSnapshot(prevSnap);
+          saveSetting({ ...S.PRESETS[key], activeMode: key }, false, { fromPreset: true });
+          renderQuickToggles();
+          showFeedback(presetLabels[key] || 'Mode active', {
+            actionLabel: 'Undo',
+            onAction: () => {
+              clearPresetSnapshot();
+              saveSetting(prevSnap, false, { fromPreset: true });
+              renderQuickToggles();
+              showFeedback('Restored previous setup');
+            }
+          });
+        }
+      });
+
+      presetPillApi.element.querySelectorAll('.beui-tab').forEach((btn) => {
+        btn.addEventListener('mouseenter', () => {
+          const mode = btn.dataset.val;
+          if (!mode) return;
+          clearTimeout(previewHoverTimer);
+          previewHoverTimer = setTimeout(() => {
+            sendPreviewMessage({
+              type: 'BF_PREVIEW_MODE',
+              mode,
+              customSnapshot: mode === 'custom' ? readCustomModeSnapshot() : undefined
+            });
+          }, 120);
+        });
+      });
+      presetPillApi.element.addEventListener('mouseleave', clearModePreview);
+      presetMount.appendChild(presetPillApi.element);
+    }
+
+    const sessionModeMount = document.getElementById('sessionModeMount');
+    if (sessionModeMount) {
+      sessionModeCtrl = createDropdownControl({
+        options: [
+          { value: 'none', label: 'Keep current' },
+          { value: 'bare', label: 'Bare' },
+          { value: 'paper', label: 'Paper' },
+          { value: 'quiet', label: 'Quiet' }
+        ],
+        value: getEffectiveSessionMode(),
+        onChange: (val) => {
+          try { localStorage.removeItem(SESSION_MODE_OVERRIDE_KEY); } catch {}
+          saveSetting({ sessionMode: val }, false);
+        }
+      });
+      sessionModeMount.appendChild(sessionModeCtrl.element);
+    }
+
+    const cheatsheetMount = document.getElementById('shortcutCheatsheet');
+    if (cheatsheetMount) {
+      const isMac = typeof navigator !== 'undefined' && /mac|iphone|ipad/i.test(navigator.platform || navigator.userAgent || '');
+      const builtIns = [
+        { kbd: '/', desc: 'Focus X search' },
+        { kbd: isMac ? '⌥ P' : 'Alt + P', desc: 'Toggle Paper Mode' },
+        { kbd: isMac ? '⌥ ⇧ Z' : 'Alt + Shift + Z', desc: 'Toggle Zen Mode' },
+        { kbd: 'Esc', desc: 'Reset photo zoom' }
+      ];
+      for (const item of builtIns) {
+        const row = document.createElement('div');
+        row.className = 'shortcut-cheat-row';
+        const kbd = document.createElement('kbd');
+        kbd.className = 'shortcut-cheat-kbd';
+        kbd.textContent = item.kbd;
+        const desc = document.createElement('span');
+        desc.textContent = item.desc;
+        row.append(kbd, desc);
+        cheatsheetMount.appendChild(row);
+      }
+    }
+
     const themeMount = document.getElementById('themePillMount');
     if (themeMount) {
-      themePillApi = createPillGroup({
+      themePillApi = createBeuiTabs({
         label: 'Popup Theme',
         options: [
           { value: 'auto', label: 'Auto' },
@@ -1741,6 +3058,7 @@
           { value: 'dark', label: 'Dark' }
         ],
         value: settings.theme,
+        variant: 'segment',
         registerDynamic: false,
         onChange: (nextTheme) => saveSetting({ theme: nextTheme })
       });
@@ -1749,9 +3067,119 @@
   }
 
   function setupListeners() {
-    document.getElementById('resumeBtn').addEventListener('click', () => {
-      saveSetting({ enabled: true });
+    document.addEventListener('click', (e) => {
+      if (e.target instanceof Element && e.target.closest('.bf-dropdown-wrap')) return;
+      document.querySelectorAll('.bf-dropdown-wrap.is-open').forEach((wrap) => {
+        wrap.classList.remove('is-open');
+        const trig = wrap.querySelector('.bf-dropdown-pill');
+        if (trig) trig.setAttribute('aria-expanded', 'false');
+      });
     });
+
+    document.getElementById('presetResetBtn')?.addEventListener('click', () => {
+      const mode = detectActivePreset();
+      if ((mode !== 'paper' && mode !== 'quiet') || !S.PRESETS?.[mode]) return;
+      saveSetting({ ...S.PRESETS[mode], activeMode: mode }, true, { fromPreset: true });
+      const label = mode === 'paper' ? 'Paper' : 'Quiet';
+      showFeedback(`Reset to ${label}`);
+    });
+
+    document.querySelectorAll('[data-session-min]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const minutes = Number(btn.getAttribute('data-session-min'));
+        if (!Number.isFinite(minutes) || minutes <= 0) return;
+        try {
+          const effMode = getEffectiveSessionMode();
+          if (effMode !== 'none' && S.PRESETS?.[effMode]) {
+            let preSessionSnapshot = sessionState?.preSessionSnapshot || null;
+            if (!preSessionSnapshot && S.PRESET_BASE) {
+              preSessionSnapshot = {};
+              for (const k of Object.keys(S.PRESET_BASE)) {
+                preSessionSnapshot[k] = settings[k];
+              }
+              preSessionSnapshot.activeMode = detectActivePreset();
+            }
+            saveSetting({ ...S.PRESETS[effMode], activeMode: effMode }, true, { fromPreset: true });
+            if (preSessionSnapshot && S.setSessionState) {
+              const nextSess = await S.setSessionState({ ...sessionState, preSessionSnapshot });
+              if (nextSess) sessionState = nextSess;
+            }
+          }
+          api?.runtime?.sendMessage?.({ type: 'BF_START_SESSION', minutes })?.catch?.(() => {});
+        } catch {}
+      });
+    });
+
+    const sessionExtendBtn = document.getElementById('sessionExtendBtn');
+    if (sessionExtendBtn) {
+      sessionExtendBtn.addEventListener('click', () => {
+        try {
+          api?.runtime?.sendMessage?.({ type: 'BF_EXTEND_SESSION', minutes: 5 })?.catch?.(() => {});
+        } catch {}
+      });
+    }
+
+    const sessionEndBtn = document.getElementById('sessionEndBtn');
+    if (sessionEndBtn) {
+      sessionEndBtn.addEventListener('click', () => {
+        try {
+          api?.runtime?.sendMessage?.({ type: 'BF_END_SESSION' })?.catch?.(() => {});
+        } catch {}
+      });
+    }
+
+    document.getElementById('shortcutsDrillBtn')?.addEventListener('click', () => {
+      pushSubview('shortcuts');
+    });
+
+    document.getElementById('customizedDrillBtn')?.addEventListener('click', () => {
+      if (S.countCustomized(settings, getActiveNavKeySet()) > 0) {
+        pushSubview('customized');
+      }
+    });
+
+    document.getElementById('backupDataDrillBtn')?.addEventListener('click', () => {
+      pushSubview('backupData');
+    });
+
+    document.getElementById('diagnosticsDrillBtn')?.addEventListener('click', () => pushSubview('diagnostics'));
+    document.getElementById('diagnosticsDrillArrowBtn')?.addEventListener('click', () => pushSubview('diagnostics'));
+
+    document.getElementById('communityGithubBtn')?.addEventListener('click', () => {
+      openExternalLink(LINKS.github, 'GitHub');
+    });
+    document.getElementById('communityFeedbackXBtn')?.addEventListener('click', () => {
+      openExternalLink(LINKS.xProfile, 'Feedback on X');
+    });
+    document.getElementById('communityShareXBtn')?.addEventListener('click', () => {
+      openShareOnX();
+    });
+    document.getElementById('communityRateBtn')?.addEventListener('click', () => {
+      openExternalLink(LINKS.chromeWebStore, 'Chrome Web Store');
+    });
+    document.getElementById('communityCoffeeBtn')?.addEventListener('click', () => {
+      openExternalLink(LINKS.buyMeACoffee, 'Buy Me a Coffee');
+    });
+
+    document.getElementById('aboutAuthorLink')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      openExternalLink(LINKS.xProfile, '@pranavlalpuria');
+    });
+    document.getElementById('aboutChangelogLink')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      openExternalLink(LINKS.changelog, 'Changelog');
+    });
+    document.getElementById('aboutPrivacyLink')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      openExternalLink(LINKS.privacy, 'Privacy');
+    });
+
+    const pausedPill = document.getElementById('pausedPill');
+    if (pausedPill) {
+      pausedPill.addEventListener('click', () => {
+        saveSetting({ enabled: true });
+      });
+    }
 
     document.getElementById('openXLink').addEventListener('click', () => {
       if (api?.tabs?.create) api.tabs.create({ url: 'https://x.com/home' });
@@ -1759,30 +3187,52 @@
     });
 
     document.getElementById('editQuickBtn').addEventListener('click', () => {
-      openSubview('quickEdit');
+      pushSubview('quickEdit');
     });
 
     document.getElementById('resetQuickBtn').addEventListener('click', () => {
+      const prevQuick = [...(settings.quickToggles || [])];
       saveSetting({ quickToggles: [...S.DEFAULT_QUICK_TOGGLES] });
-      showFeedback('Quick toggles restored');
+      showFeedback('Quick toggles reset', {
+        actionLabel: 'Undo',
+        onAction: () => {
+          saveSetting({ quickToggles: prevQuick });
+          showFeedback('Previous quick toggles restored');
+        }
+      });
     });
 
     document.getElementById('openBackupBtn').addEventListener('click', () => {
-      const vp = document.getElementById('viewport');
-      openSubview(vp.getAttribute('data-subview') === 'backup' ? null : 'backup');
+      if (subviewStack.length && subviewStack[0] === 'backup') {
+        clearSubviews();
+      } else {
+        clearSubviews();
+        pushSubview('backup');
+      }
     });
 
     document.querySelectorAll('[data-back]').forEach((btn) => {
-      btn.addEventListener('click', () => openSubview(null));
+      btn.addEventListener('click', () => {
+        if (document.body.hasAttribute('data-search')) return;
+        popSubview();
+      });
     });
 
     const searchToggle = document.getElementById('searchToggleBtn');
+    if (searchToggle) {
+      searchToggle.title = isMac ? 'Search (⌘F or /)' : 'Search (Ctrl+F or /)';
+    }
     const searchDrawer = document.getElementById('searchDrawer');
     const searchInput = document.getElementById('searchInput');
     const searchClear = document.getElementById('searchClear');
+    let searchDebounceTimer = 0;
 
     function openSearch() {
-      openSubview(null);
+      clearSubviews();
+      document.body.removeAttribute('data-scrolled-tab');
+      document.body.setAttribute('data-search', 'open');
+      const headerBackBtn = document.getElementById('headerBackBtn');
+      if (headerBackBtn) headerBackBtn.hidden = false;
       searchDrawer.inert = false;
       searchDrawer.classList.add('open');
       searchToggle.setAttribute('aria-expanded', 'true');
@@ -1791,12 +3241,26 @@
     }
 
     function closeSearch() {
+      clearTimeout(searchDebounceTimer);
+      searchDebounceTimer = 0;
+      document.body.removeAttribute('data-search');
+      const headerBackBtn = document.getElementById('headerBackBtn');
+      if (headerBackBtn) headerBackBtn.hidden = !document.body.hasAttribute('data-subview');
       searchDrawer.classList.remove('open');
       searchDrawer.inert = true;
       searchToggle.setAttribute('aria-expanded', 'false');
       searchInput.value = '';
       searchClear.classList.remove('visible');
       renderGlobalSearch('');
+      updateScrolledHeaderTitle();
+    }
+    closeSearchDrawer = closeSearch;
+
+    const headerBackBtn = document.getElementById('headerBackBtn');
+    if (headerBackBtn) {
+      headerBackBtn.addEventListener('click', () => {
+        if (document.body.hasAttribute('data-search')) closeSearch();
+      });
     }
 
     searchToggle.addEventListener('click', () => {
@@ -1806,10 +3270,22 @@
 
     searchInput.addEventListener('input', () => {
       searchClear.classList.toggle('visible', searchInput.value.length > 0);
-      renderGlobalSearch(searchInput.value);
+      clearTimeout(searchDebounceTimer);
+      if (searchInput.value.trim() === '') {
+        searchDebounceTimer = 0;
+        renderGlobalSearch('');
+      } else {
+        const val = searchInput.value;
+        searchDebounceTimer = setTimeout(() => {
+          searchDebounceTimer = 0;
+          renderGlobalSearch(val);
+        }, 90);
+      }
     });
 
     searchClear.addEventListener('click', () => {
+      clearTimeout(searchDebounceTimer);
+      searchDebounceTimer = 0;
       searchInput.value = '';
       searchClear.classList.remove('visible');
       renderGlobalSearch('');
@@ -1828,7 +3304,7 @@
           return;
         }
         if (!e.altKey && !e.metaKey && !e.ctrlKey) {
-          showFeedback('Include ⌥, ⌘, or ⌃ in shortcut');
+          showFeedback(isMac ? 'Include ⌥, ⌘, or ⌃ in shortcut' : 'Include Alt or Ctrl in shortcut');
           return;
         }
         recordingShortcut = false;
@@ -1863,13 +3339,26 @@
         return;
       }
       if (e.key === 'Escape') {
-        const vp = document.getElementById('viewport');
-        if (vp.hasAttribute('data-subview')) {
+        const openDropdown = document.querySelector('.bf-dropdown-wrap.is-open');
+        if (openDropdown) {
           e.preventDefault();
-          openSubview(null);
+          openDropdown.classList.remove('is-open');
+          const pill = openDropdown.querySelector('.bf-dropdown-pill');
+          if (pill) {
+            pill.setAttribute('aria-expanded', 'false');
+            pill.focus();
+          }
+          return;
+        }
+        if (subviewStack.length > 0) {
+          e.preventDefault();
+          popSubview();
         } else if (searchDrawer.classList.contains('open')) {
           e.preventDefault();
           closeSearch();
+        } else if (mainViewMode.kind !== 'tabs') {
+          e.preventDefault();
+          setMainViewMode({ kind: 'tabs' });
         }
       }
     });
@@ -1896,16 +3385,36 @@
     });
 
     document.getElementById('showAllNavBtn').addEventListener('click', () => {
-      const nextMap = { ...settings.hiddenNavKeys };
-      for (const k of Object.keys(nextMap)) nextMap[k] = false;
+      const nextMap = {};
+      for (const k of Object.keys(S.DEFAULT_HIDDEN_NAV)) nextMap[k] = false;
       for (const item of getActiveNavItems()) nextMap[item.key] = false;
       saveSetting({ hiddenNavKeys: nextMap });
       showFeedback('All sidebar items visible');
     });
 
     document.getElementById('resetNavBtn').addEventListener('click', () => {
+      const prevNav = { ...(settings.hiddenNavKeys || {}) };
       saveSetting({ hiddenNavKeys: { ...S.DEFAULT_HIDDEN_NAV } });
-      showFeedback('Sidebar defaults restored');
+      showFeedback('Sidebar defaults restored', {
+        actionLabel: 'Undo',
+        onAction: () => {
+          saveSetting({ hiddenNavKeys: prevNav });
+          showFeedback('Sidebar items restored');
+        }
+      });
+    });
+
+    document.getElementById('resetNavOrderBtn').addEventListener('click', () => {
+      const prevOrder = Array.isArray(settings.navOrder) ? [...settings.navOrder] : [];
+      if (!prevOrder.length) return;
+      saveSetting({ navOrder: [] });
+      showFeedback('Navigation order reset', {
+        actionLabel: 'Undo',
+        onAction: () => {
+          saveSetting({ navOrder: prevOrder });
+          showFeedback('Navigation order restored');
+        }
+      });
     });
 
     document.getElementById('exportJsonBtn').addEventListener('click', () => {
@@ -1924,49 +3433,127 @@
     document.getElementById('copyJsonBtn').addEventListener('click', async () => {
       try {
         await navigator.clipboard.writeText(JSON.stringify(settings, null, 2));
-        showFeedback('Settings JSON copied');
+        showFeedback('Settings copied');
       } catch {
-        showFeedback('Clipboard unavailable — use Export');
+        showFeedback('Clipboard unavailable — use Export Settings');
       }
     });
 
-    const jsonDrawer = document.getElementById('jsonDrawer');
     const jsonInput = document.getElementById('jsonInput');
     const importStatus = document.getElementById('importStatus');
+    const RECOGNIZED_IMPORT_KEYS = new Set(Object.keys(S.DEFAULT_SETTINGS));
 
-    document.getElementById('toggleImportBtn').addEventListener('click', () => {
-      const nextOpen = !jsonDrawer.classList.contains('open');
-      jsonDrawer.classList.toggle('open', nextOpen);
-      jsonDrawer.inert = !nextOpen;
-      importStatus.classList.remove('visible');
-      if (nextOpen) {
-        void jsonDrawer.offsetHeight;
-        jsonInput.focus();
+    function isJsonFile(file) {
+      if (!file) return false;
+      const name = (file.name || '').toLowerCase();
+      const type = (file.type || '').toLowerCase();
+      return name.endsWith('.json') || type === 'application/json' || type === 'text/json';
+    }
+
+    function showImportError(statusText, toastText) {
+      if (importStatus) {
+        importStatus.textContent = statusText;
+        importStatus.classList.add('visible');
       }
-    });
+      if (toastText) showFeedback(toastText);
+    }
 
     function importJsonString(text) {
+      const trimmed = String(text || '').trim();
+      if (!trimmed) {
+        showImportError('Paste settings JSON or choose a .json file first.', 'Nothing to import');
+        return;
+      }
+      let parsed;
       try {
-        const parsed = JSON.parse(text);
-        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-          throw new Error('JSON must be an object');
-        }
-        const keyCount = Object.keys(parsed).length;
-        settings = S.sanitizeSettings(parsed);
-        S.setSettings(settings);
-        syncUI();
-        jsonInput.value = '';
-        importStatus.textContent = `Applied ${keyCount} settings successfully.`;
-        importStatus.classList.add('visible');
-        showFeedback('Settings imported');
-      } catch (err) {
-        importStatus.textContent = `Invalid JSON: ${err.message || 'Could not parse file'}`;
+        parsed = JSON.parse(trimmed);
+      } catch {
+        showImportError('Invalid JSON — check formatting and try again.', 'Invalid JSON');
+        return;
+      }
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        showImportError('Expected a JSON settings object, not a list or value.', 'Invalid settings format');
+        return;
+      }
+      const matchedKeys = Object.keys(parsed).filter((k) => RECOGNIZED_IMPORT_KEYS.has(k));
+      if (matchedKeys.length === 0) {
+        showImportError('No recognized Barefeed settings found in this JSON.', 'No Barefeed settings found');
+        return;
+      }
+
+      const prevSettings = typeof structuredClone === 'function'
+        ? structuredClone(settings)
+        : JSON.parse(JSON.stringify(settings));
+      settings = S.sanitizeSettings(parsed);
+      clearPresetSnapshot();
+      persistPopupSettings(settings, true);
+      syncUI();
+      updatePresetUI();
+      if (jsonInput) jsonInput.value = '';
+      if (importStatus) {
+        importStatus.textContent = `Imported ${matchedKeys.length} setting${matchedKeys.length === 1 ? '' : 's'}.`;
         importStatus.classList.add('visible');
       }
+      showFeedback('Settings imported', {
+        actionLabel: 'Undo',
+        onAction: () => {
+          settings = S.sanitizeSettings(prevSettings);
+          persistPopupSettings(settings, true);
+          syncUI();
+          updatePresetUI();
+          if (importStatus) {
+            importStatus.textContent = 'Reverted imported settings.';
+            importStatus.classList.add('visible');
+          }
+          showFeedback('Previous settings restored');
+        }
+      });
+    }
+
+    function importJsonFile(file) {
+      if (!isJsonFile(file)) {
+        showImportError('Please choose a valid .json file.', 'Please choose a .json file');
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => {
+        const content = String(reader.result || '');
+        if (jsonInput) jsonInput.value = content;
+        importJsonString(content);
+      };
+      reader.readAsText(file);
+    }
+
+    if (jsonInput) {
+      jsonInput.addEventListener('dragenter', (e) => {
+        e.preventDefault();
+        jsonInput.classList.add('is-dragover');
+      });
+      jsonInput.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        jsonInput.classList.add('is-dragover');
+      });
+      jsonInput.addEventListener('dragleave', () => {
+        jsonInput.classList.remove('is-dragover');
+      });
+      jsonInput.addEventListener('drop', (e) => {
+        e.preventDefault();
+        jsonInput.classList.remove('is-dragover');
+        const file = e.dataTransfer?.files?.[0];
+        if (file) {
+          importJsonFile(file);
+          return;
+        }
+        const droppedText = e.dataTransfer?.getData('text/plain');
+        if (droppedText) {
+          jsonInput.value = droppedText;
+          importJsonString(droppedText);
+        }
+      });
     }
 
     document.getElementById('applyJsonBtn').addEventListener('click', () => {
-      importJsonString(jsonInput.value.trim());
+      importJsonString(jsonInput?.value || '');
     });
 
     const fileInput = document.getElementById('fileInput');
@@ -1974,9 +3561,7 @@
     fileInput.addEventListener('change', (e) => {
       const file = e.target.files?.[0];
       if (!file) return;
-      const reader = new FileReader();
-      reader.onload = () => importJsonString(String(reader.result || ''));
-      reader.readAsText(file);
+      importJsonFile(file);
       fileInput.value = '';
     });
 
@@ -1988,55 +3573,387 @@
         clearTimeout(resetConfirmTimer);
         resetConfirmTimer = setTimeout(() => {
           resetBtn.classList.remove('confirming');
-          resetBtn.textContent = 'Reset Defaults';
+          resetBtn.textContent = 'Reset to Defaults';
         }, 3000);
         return;
       }
       clearTimeout(resetConfirmTimer);
       resetBtn.classList.remove('confirming');
-      resetBtn.textContent = 'Reset Defaults';
+      resetBtn.textContent = 'Reset to Defaults';
+      const prevSettings = typeof structuredClone === 'function'
+        ? structuredClone(settings)
+        : JSON.parse(JSON.stringify(settings));
+      let prevSessionOverride = null;
+      try {
+        prevSessionOverride = localStorage.getItem(SESSION_MODE_OVERRIDE_KEY);
+        localStorage.removeItem(SESSION_MODE_OVERRIDE_KEY);
+      } catch {}
+      clearPresetSnapshot();
+      clearAllTipDismissals();
       settings = S.sanitizeSettings(null);
-      S.setSettings(settings);
+      persistPopupSettings(settings, true);
       syncUI();
-      showFeedback('Restored defaults');
+      updatePresetUI();
+      showFeedback('Restored defaults', {
+        actionLabel: 'Undo',
+        onAction: () => {
+          try {
+            if (prevSessionOverride === 'balanced' || prevSessionOverride === 'bare') {
+              localStorage.setItem(SESSION_MODE_OVERRIDE_KEY, prevSessionOverride);
+            } else {
+              localStorage.removeItem(SESSION_MODE_OVERRIDE_KEY);
+            }
+          } catch {}
+          settings = S.sanitizeSettings(prevSettings);
+          persistPopupSettings(settings, true);
+          syncUI();
+          updatePresetUI();
+          showFeedback('Previous settings restored');
+        }
+      });
     });
 
-    document.getElementById('copyDiagBtn').addEventListener('click', async () => {
-      try {
-        const tabs = await api.tabs.query({ active: true, currentWindow: true });
-        const tabId = tabs?.[0]?.id;
-        if (!tabId) throw new Error('No active tab');
-        const res = await api.tabs.sendMessage(tabId, { type: 'BF_GET_DIAGNOSTICS' });
-        if (!res?.ok || !res.diagnostics) throw new Error('Open x.com first');
-        await navigator.clipboard.writeText(res.diagnostics);
-        showFeedback('Diagnostics copied');
-      } catch {
-        showFeedback('Open an x.com tab to copy diagnostics');
+    function buildOfflineDiagnostics(reason) {
+      const ver = api?.runtime?.getManifest?.()?.version || 'unknown';
+      const customized = [];
+      for (const [k, defVal] of Object.entries(S.DEFAULT_SETTINGS)) {
+        if (JSON.stringify(settings[k]) !== JSON.stringify(defVal)) {
+          customized.push(`${k}=${JSON.stringify(settings[k])}`);
+        }
       }
+      const navKeys = (detectedNav?.items || []).map((i) => i.key);
+      const sbKeys = (detectedSidebar?.items || []).map((c) => c.key);
+      return [
+        `Barefeed Popup Diagnostics v${ver} | ${new Date().toISOString()}`,
+        `Note=${reason}`,
+        `CustomizedCount=${S.countCustomized(settings, getActiveNavKeySet())}`,
+        `CustomizedSettings=${customized.join(' | ') || 'Default'}`,
+        `DetectedNav (${navKeys.length})=${navKeys.join(', ') || 'none'}`,
+        `DetectedSidebar (${sbKeys.length})=${sbKeys.join(', ') || 'none'}`
+      ].join('\n');
+    }
+
+    async function collectDiagnosticsReport() {
+      const diagDesc = document.getElementById('diagSourceDesc');
+      try {
+        if (api?.tabs?.query && api?.tabs?.sendMessage) {
+          const activeTabs = await api.tabs.query({ active: true, currentWindow: true });
+          const candidates = [...(activeTabs || [])];
+          const xTabs = await api.tabs.query({ url: ['https://x.com/*', 'https://twitter.com/*'] });
+          for (const t of xTabs || []) {
+            if (!candidates.some((c) => c.id === t.id)) candidates.push(t);
+          }
+          for (const tab of candidates) {
+            if (!tab?.id) continue;
+            try {
+              const res = await api.tabs.sendMessage(tab.id, { type: 'BF_GET_DIAGNOSTICS' });
+              if (res?.ok && res.diagnostics) {
+                if (diagDesc) diagDesc.textContent = 'Live x.com tab';
+                return { text: res.diagnostics, live: true };
+              }
+            } catch {}
+          }
+        }
+      } catch {}
+      if (diagDesc) diagDesc.textContent = 'Popup snapshot · open X for live';
+      return { text: buildOfflineDiagnostics('No active x.com content script reachable'), live: false };
+    }
+
+    const diagPreview = document.getElementById('diagPreview');
+    const refreshDiagBtn = document.getElementById('refreshDiagBtn');
+    const downloadDiagBtn = document.getElementById('downloadDiagBtn');
+    const copyDiagDetailsBtn = document.getElementById('copyDiagDetailsBtn');
+
+    async function populateDiagPreview() {
+      if (!diagPreview) return '';
+      diagPreview.value = 'Collecting diagnostics...';
+      const { text } = await collectDiagnosticsReport();
+      diagPreview.value = text;
+      return text;
+    }
+    onOpenDiagnostics = () => {
+      populateDiagPreview();
+    };
+
+    if (refreshDiagBtn) {
+      refreshDiagBtn.addEventListener('click', async () => {
+        await populateDiagPreview();
+        showFeedback('Diagnostics refreshed');
+      });
+    }
+
+    if (downloadDiagBtn) {
+      downloadDiagBtn.addEventListener('click', async () => {
+        const text = diagPreview?.value?.trim() ? diagPreview.value : (await populateDiagPreview());
+        const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'barefeed-diagnostics.txt';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        showFeedback('Saved barefeed-diagnostics.txt');
+      });
+    }
+
+    async function copyDiagnosticsToClipboard() {
+      try {
+        const { text, live } = await collectDiagnosticsReport();
+        if (diagPreview) diagPreview.value = text;
+        await navigator.clipboard.writeText(text);
+        showFeedback(live ? 'Live x.com diagnostics copied' : 'Popup diagnostics copied');
+      } catch {
+        showFeedback('Clipboard unavailable — save .txt instead');
+      }
+    }
+
+    document.getElementById('copyDiagBtn')?.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      await copyDiagnosticsToClipboard();
+    });
+
+    if (copyDiagDetailsBtn) {
+      copyDiagDetailsBtn.addEventListener('click', async () => {
+        await copyDiagnosticsToClipboard();
+      });
+    }
+  }
+
+  let spotlightAck = {};
+  let spotlightIdx = 0;
+  let spotlightForcedOpen = false;
+  let spotlightOrder = null;
+
+  const isMacPlatform = typeof navigator !== 'undefined' && /mac|iphone|ipad/i.test(navigator.platform || navigator.userAgent || '');
+  const PAPER_SHORTCUT_LABEL = isMacPlatform ? 'Option+P' : 'Alt+P';
+
+  // === SECTION: Feature Spotlight Card ===
+
+  const SPOTLIGHT_TIPS = [
+    {
+      id: 'paperShortcut',
+      title: 'Paper Mode Shortcut',
+      alwaysOn: true,
+      routes: ['status', 'bookmarks', 'home'],
+      offDesc: '',
+      activeCue: `Press ${PAPER_SHORTCUT_LABEL} on any thread for distraction-free Paper mode.`
+    },
+    {
+      id: 'imageZoom',
+      title: 'HD Image Zoom',
+      isEnabled: () => Boolean(settings.imageZoom),
+      enablePatch: { imageZoom: true },
+      routes: ['home', 'status'],
+      offDesc: 'Pinch or scroll directly over timeline photos in HD.',
+      activeCue: 'Pinch or scroll over any image to zoom in HD — press Esc to reset.'
+    },
+    {
+      id: 'feedMode',
+      title: 'Following-Only Feed',
+      isEnabled: () => settings.feedMode === 'following-only',
+      enablePatch: { feedMode: 'following-only' },
+      routes: ['home'],
+      offDesc: 'Lock Home to Following and hide the algorithmic For You tab.',
+      activeCue: 'Home stays locked to Following — switch back anytime in Feed.'
+    },
+    {
+      id: 'hideEngagements',
+      title: 'Hide Vanity Metrics',
+      isEnabled: () => Boolean(settings.hideEngagements),
+      enablePatch: { hideEngagements: true },
+      routes: ['home', 'status', 'explore'],
+      offDesc: 'Strip likes, reposts, replies, and views so ideas stand alone.',
+      activeCue: 'Engagement counts are hidden — or switch to Quiet mode.'
+    },
+    {
+      id: 'autoExpandPosts',
+      title: 'Auto-Expand Long Posts',
+      isEnabled: () => Boolean(settings.autoExpandPosts),
+      enablePatch: { autoExpandPosts: true },
+      routes: ['status', 'bookmarks', 'home'],
+      offDesc: 'Automatically expand truncated "Show more" posts as you scroll.',
+      activeCue: 'Long posts expand inline automatically as they enter your feed.'
+    }
+  ];
+
+  function getSpotlightRouteBucket(url) {
+    if (!url || !/^https?:\/\/((www|mobile)\.)?(x|twitter)\.com\//i.test(url)) return 'other';
+    try {
+      const path = new URL(url).pathname;
+      if (/^\/([^/]+\/status\/\d+|i\/articles\/)/i.test(path)) return 'status';
+      if (/^\/i\/bookmarks/i.test(path)) return 'bookmarks';
+      if (/^\/(home)?$/i.test(path)) return 'home';
+      if (/^\/explore/i.test(path)) return 'explore';
+    } catch {}
+    return 'other';
+  }
+
+  function computeOrderedSpotlights() {
+    const bucket = getSpotlightRouteBucket(activeTabUrl);
+    return SPOTLIGHT_TIPS.toSorted((a, b) => {
+      const aAck = Boolean(spotlightAck[a.id]) ? 1 : 0;
+      const bAck = Boolean(spotlightAck[b.id]) ? 1 : 0;
+      if (aAck !== bAck) return aAck - bAck;
+      const aIdx = a.routes.indexOf(bucket);
+      const bIdx = b.routes.indexOf(bucket);
+      const aScore = aIdx === -1 ? 99 : aIdx;
+      const bScore = bIdx === -1 ? 99 : bIdx;
+      return aScore - bScore;
     });
   }
+
+  function renderSpotlightCard(recomputeOrder = false) {
+    const card = document.getElementById('spotlightCard');
+    if (!card) return;
+    if (recomputeOrder || !spotlightOrder) {
+      spotlightOrder = computeOrderedSpotlights();
+      const firstUnack = spotlightOrder.findIndex((t) => !spotlightAck[t.id]);
+      spotlightIdx = firstUnack >= 0 ? firstUnack : 0;
+    }
+
+    const total = spotlightOrder.length;
+    const ackCount = spotlightOrder.filter((t) => Boolean(spotlightAck[t.id])).length;
+    const allDone = ackCount >= total;
+    card.setAttribute('data-collapsed', allDone && !spotlightForcedOpen ? 'true' : 'false');
+
+    const summaryEl = document.getElementById('spotlightSummaryText');
+    if (summaryEl) summaryEl.textContent = `${ackCount}/${total} tips explored`;
+
+    const tip = spotlightOrder[((spotlightIdx % total) + total) % total];
+    if (!tip) return;
+
+    const isOn = tip.alwaysOn || (tip.isEnabled ? tip.isEnabled() : false);
+    const titleEl = document.getElementById('spotlightTitle');
+    const activePill = document.getElementById('spotlightActivePill');
+    const counterEl = document.getElementById('spotlightCounter');
+    const descEl = document.getElementById('spotlightDesc');
+    const actionBtn = document.getElementById('spotlightActionBtn');
+
+    if (titleEl) titleEl.textContent = tip.title;
+    if (activePill) activePill.hidden = !isOn;
+    if (counterEl) counterEl.textContent = `${((spotlightIdx % total) + total) % total + 1} / ${total}`;
+    if (descEl) descEl.textContent = isOn ? tip.activeCue : tip.offDesc;
+    if (actionBtn) {
+      actionBtn.textContent = isOn ? 'Got it' : 'Enable';
+      actionBtn.setAttribute('data-kind', isOn ? 'got-it' : 'enable');
+      actionBtn.onclick = () => {
+        if (!isOn && tip.enablePatch) {
+          saveSetting(tip.enablePatch, true);
+          renderSpotlightCard(false);
+          return;
+        }
+        spotlightAck = { ...spotlightAck, [tip.id]: true };
+        S.setSpotlightAck?.(spotlightAck);
+        spotlightForcedOpen = false;
+        const nextUnack = spotlightOrder.findIndex((t) => !spotlightAck[t.id]);
+        if (nextUnack >= 0) spotlightIdx = nextUnack;
+        renderSpotlightCard(false);
+      };
+    }
+  }
+
+  document.getElementById('spotlightPrevBtn')?.addEventListener('click', () => {
+    if (!spotlightOrder) spotlightOrder = computeOrderedSpotlights();
+    spotlightIdx = (spotlightIdx - 1 + spotlightOrder.length) % spotlightOrder.length;
+    renderSpotlightCard(false);
+  });
+
+  document.getElementById('spotlightNextBtn')?.addEventListener('click', () => {
+    if (!spotlightOrder) spotlightOrder = computeOrderedSpotlights();
+    spotlightIdx = (spotlightIdx + 1) % spotlightOrder.length;
+    renderSpotlightCard(false);
+  });
+
+  document.getElementById('spotlightViewBtn')?.addEventListener('click', () => {
+    spotlightForcedOpen = true;
+    spotlightIdx = 0;
+    renderSpotlightCard(false);
+  });
 
   document.addEventListener('DOMContentLoaded', async () => {
     try {
       const savedTab = localStorage.getItem(S.ACTIVE_TAB_KEY);
-      if (['timeline', 'focus', 'navigation'].includes(savedTab)) activeTab = savedTab;
+      if (S.VALID_TABS.includes(savedTab)) activeTab = savedTab;
+      else activeTab = S.DEFAULT_TAB;
     } catch {}
 
     initStaticControls();
     setupListeners();
+    applySubviewStack();
     detectCurrentTab();
 
-    const [loadedSettings, loadedNav, loadedSidebar] = await Promise.all([
+    const [loadedSettings, loadedSession, loadedNav, loadedSidebar, loadedNotice, loadedSpotlightAck] = await Promise.all([
       S.getSettings(),
+      S.getSessionState(),
       S.getDetectedNav(),
-      S.getDetectedSidebar()
+      S.getDetectedSidebar(),
+      S.getNewNavNotice(),
+      S.getSpotlightAck ? S.getSpotlightAck() : Promise.resolve({})
     ]);
     settings = loadedSettings;
+    sessionState = loadedSession;
     detectedNav = loadedNav;
     detectedSidebar = loadedSidebar;
+    spotlightAck = loadedSpotlightAck || {};
     renderUI();
+    updateSessionCardUI();
+
+    const noticeEl = document.getElementById('newNavNotice');
+    const noticeIconEl = document.getElementById('newNavNoticeIcon');
+    const noticeTitleEl = document.getElementById('newNavNoticeTitle');
+    const hideNoticeBtn = document.getElementById('hideNewNavBtn');
+    const dismissNoticeBtn = document.getElementById('dismissNewNavBtn');
+    if (noticeEl && loadedNotice?.items?.length) {
+      const seenCount = Number(loadedNotice.seenCount || 0);
+      if (seenCount >= 3) {
+        S.setNewNavNotice(null);
+      } else {
+        S.setNewNavNotice({ ...loadedNotice, seenCount: seenCount + 1 });
+        const first = loadedNotice.items[0];
+        if (noticeIconEl) noticeIconEl.replaceChildren(createSvg(first.icon, first.key));
+        noticeTitleEl.textContent = loadedNotice.items.length === 1
+          ? `New in X sidebar: "${first.label}"`
+          : `New in X sidebar: ${loadedNotice.items.length} items`;
+        noticeEl.hidden = false;
+        hideNoticeBtn.onclick = () => {
+          const nextHidden = { ...settings.hiddenNavKeys };
+          for (const item of loadedNotice.items) nextHidden[item.key] = true;
+          saveSetting({ hiddenNavKeys: nextHidden });
+          S.setNewNavNotice(null);
+          noticeEl.hidden = true;
+          showFeedback('Hidden from sidebar');
+        };
+        dismissNoticeBtn.onclick = () => {
+          S.setNewNavNotice(null);
+          noticeEl.hidden = true;
+        };
+      }
+    }
+
+    if (new URLSearchParams(location.search).get('previewNotifications') === '1') {
+      if (noticeEl && noticeTitleEl) {
+        if (noticeIconEl) noticeIconEl.replaceChildren(createSvg(null, 'communities'));
+        noticeTitleEl.textContent = 'New in X sidebar: "Communities"';
+        noticeEl.hidden = false;
+        if (hideNoticeBtn) hideNoticeBtn.onclick = () => { noticeEl.hidden = true; showFeedback('Hidden from sidebar'); };
+        if (dismissNoticeBtn) dismissNoticeBtn.onclick = () => { noticeEl.hidden = true; };
+      }
+      showFeedback('Reader active', {
+        actionLabel: 'Undo',
+        duration: 600000,
+        onAction: () => showFeedback('Restored previous setup')
+      });
+    }
+
+    S.onSessionStateChanged((nextState) => {
+      sessionState = nextState;
+      updateSessionCardUI();
+    });
 
     S.onSettingsChanged((next) => {
+      if (pendingSaves > 0 || (Date.now() - lastLocalSaveAt) < 250) return;
       if (JSON.stringify(next) === JSON.stringify(settings)) return;
       settings = next;
       if (!isSweepingSlider) syncUI();

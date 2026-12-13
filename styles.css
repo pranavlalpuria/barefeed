@@ -11,14 +11,16 @@
   --bf-sidebar-gap: 28px;
   --bf-font-family: inherit;
   --bf-font-size: 15px;
+  --bf-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+/* === SECTION: Layout Shell & Right Sidebar === */
 /* ============================================================================
    1. LAYOUT SHELL: SYMMETRIC CENTERING, RIGHT SIDEBAR & TOP-RIGHT SEARCH BAR
    ============================================================================ */
 
-/* Symmetric 3-track centering when Hide Right Sidebar is ON or Zen Mode is ON */
-html[data-bf-enabled="true"]:not([data-bf-route="exempt"]):is([data-bf-hide-right-sidebar="true"], [data-bf-zen-thread="true"])
+/* Symmetric 3-track centering when Right Sidebar is hidden or Zen Mode is ON */
+html[data-bf-enabled="true"]:not([data-bf-route="exempt"]):is([data-bf-show-right-sidebar="false"], [data-bf-zen-thread="true"])
   div:has(> header[role="banner"] + main[role="main"])::after {
   content: "" !important;
   display: block !important;
@@ -27,60 +29,85 @@ html[data-bf-enabled="true"]:not([data-bf-route="exempt"]):is([data-bf-hide-righ
   pointer-events: none !important;
 }
 
-html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-hide-right-sidebar="true"]:not([data-bf-zen-thread="true"])
+html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-show-right-sidebar="false"]:not([data-bf-zen-thread="true"])
   header[role="banner"] {
   flex: 1 1 0% !important;
   min-width: 88px !important;
 }
 
-/* Hide Right Sidebar OFF (outside Zen Mode): guarantee main[role="main"] gets full
+/* Right Sidebar shown (outside Zen Mode): guarantee main[role="main"] gets full
    timelineWidth + 350px sidebar + 28px gap without pulling left rail against posts */
-html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-hide-right-sidebar="false"]:not([data-bf-zen-thread="true"])
-  header[role="banner"] {
-  min-width: 88px !important;
+@media (min-width: 1020px) {
+  html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-show-right-sidebar="true"]:not([data-bf-zen-thread="true"])
+    header[role="banner"] {
+    flex: 1 1 88px !important;
+    min-width: 88px !important;
+  }
+
+  html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-show-right-sidebar="true"]:not([data-bf-zen-thread="true"])
+    header[role="banner"] > div {
+    max-width: 100% !important;
+  }
+
+  html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-show-right-sidebar="true"]:not([data-bf-zen-thread="true"])
+    main[role="main"] {
+    flex: 1 1 min(calc(var(--bf-timeline-width, 700px) + 350px + var(--bf-sidebar-gap, 28px)), calc(100vw - 88px)) !important;
+    min-width: min(calc(var(--bf-timeline-width, 700px) + 290px + var(--bf-sidebar-gap, 28px)), calc(100vw - 88px)) !important;
+  }
+
+  html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-show-right-sidebar="true"]:not([data-bf-zen-thread="true"])
+    main[role="main"] > div,
+  html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-show-right-sidebar="true"]:not([data-bf-zen-thread="true"])
+    main[role="main"] > div > div {
+    width: min(calc(var(--bf-timeline-width, 700px) + 350px + var(--bf-sidebar-gap, 28px)), 100%) !important;
+    max-width: 100% !important;
+  }
+
+  html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-show-right-sidebar="true"]:not([data-bf-zen-thread="true"])
+    main[role="main"] div:has(> [data-testid="primaryColumn"]) {
+    width: 100% !important;
+    max-width: 100% !important;
+    gap: var(--bf-sidebar-gap, 28px) !important;
+    justify-content: flex-start !important;
+  }
+
+  html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-show-right-sidebar="true"]:not([data-bf-zen-thread="true"])
+    [data-testid="sidebarColumn"] {
+    margin-inline: 0 !important;
+    flex: 0 10 350px !important;
+    min-width: 290px !important;
+  }
+
+  html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-show-right-sidebar="true"]:not([data-bf-zen-thread="true"])
+    [data-testid="sidebarColumn"] > div,
+  html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-show-right-sidebar="true"]:not([data-bf-zen-thread="true"])
+    [data-testid="sidebarColumn"] > div > div {
+    max-width: 100% !important;
+  }
 }
 
-html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-hide-right-sidebar="false"]:not([data-bf-zen-thread="true"])
-  header[role="banner"] > div {
-  max-width: 100% !important;
+@media (min-width: 1265px) {
+  html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-show-right-sidebar="true"]:not([data-bf-zen-thread="true"]):not([data-bf-nav-labels="never"]):not([data-bf-nav-labels="on-hover"])
+    header[role="banner"] {
+    flex: 1 1 275px !important;
+    min-width: 275px !important;
+  }
+
+  html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-show-right-sidebar="true"]:not([data-bf-zen-thread="true"]):not([data-bf-nav-labels="never"]):not([data-bf-nav-labels="on-hover"])
+    main[role="main"] {
+    flex: 1 1 min(calc(var(--bf-timeline-width, 700px) + 350px + var(--bf-sidebar-gap, 28px)), calc(100vw - 275px)) !important;
+    min-width: min(calc(var(--bf-timeline-width, 700px) + 290px + var(--bf-sidebar-gap, 28px)), calc(100vw - 275px)) !important;
+  }
 }
 
-html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-hide-right-sidebar="false"]:not([data-bf-zen-thread="true"])
-  main[role="main"] {
-  flex: 1 1 min(calc(var(--bf-timeline-width, 700px) + 350px + var(--bf-sidebar-gap, 28px)), calc(100vw - 88px)) !important;
-  min-width: min(calc(var(--bf-timeline-width, 700px) + 350px + var(--bf-sidebar-gap, 28px)), calc(100vw - 88px)) !important;
-}
-
-html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-hide-right-sidebar="false"]:not([data-bf-zen-thread="true"])
-  main[role="main"] > div,
-html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-hide-right-sidebar="false"]:not([data-bf-zen-thread="true"])
-  main[role="main"] > div > div {
-  width: min(calc(var(--bf-timeline-width, 700px) + 350px + var(--bf-sidebar-gap, 28px)), 100%) !important;
-  max-width: 100% !important;
-}
-
-html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-hide-right-sidebar="false"]:not([data-bf-zen-thread="true"])
-  main[role="main"] div:has(> [data-testid="primaryColumn"]) {
-  width: 100% !important;
-  max-width: 100% !important;
-  gap: var(--bf-sidebar-gap, 28px) !important;
-  justify-content: flex-start !important;
-}
-
-html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-hide-right-sidebar="false"]:not([data-bf-zen-thread="true"])
-  [data-testid="sidebarColumn"] {
-  margin-left: 0 !important;
-  flex: 0 0 350px !important;
-}
-
-/* Individual right-sidebar cards hidden via dynamic dropdown when Hide Right Sidebar is OFF */
-html[data-bf-enabled="true"][data-bf-hide-right-sidebar="false"]
+/* Individual right-sidebar cards hidden via dynamic dropdown when Right Sidebar is shown */
+html[data-bf-enabled="true"][data-bf-show-right-sidebar="true"]
   [data-testid="sidebarColumn"] [data-bf-sb-hidden="true"] {
   display: none !important;
 }
 
-/* Single-column centered shell (Hide Right Sidebar ON, or Zen Mode ON on any page) */
-html[data-bf-enabled="true"]:not([data-bf-route="exempt"]):is([data-bf-hide-right-sidebar="true"], [data-bf-zen-thread="true"])
+/* Single-column centered shell (Right Sidebar hidden, or Zen Mode ON on any page) */
+html[data-bf-enabled="true"]:not([data-bf-route="exempt"]):is([data-bf-show-right-sidebar="false"], [data-bf-zen-thread="true"])
   main[role="main"] {
   flex: 0 1 min(var(--bf-timeline-width, 700px), 100vw) !important;
   width: min(var(--bf-timeline-width, 700px), 100vw) !important;
@@ -89,16 +116,15 @@ html[data-bf-enabled="true"]:not([data-bf-route="exempt"]):is([data-bf-hide-righ
   align-items: center !important;
 }
 
-html[data-bf-enabled="true"]:not([data-bf-route="exempt"]):is([data-bf-hide-right-sidebar="true"], [data-bf-zen-thread="true"])
+html[data-bf-enabled="true"]:not([data-bf-route="exempt"]):is([data-bf-show-right-sidebar="false"], [data-bf-zen-thread="true"])
   main[role="main"] > div,
-html[data-bf-enabled="true"]:not([data-bf-route="exempt"]):is([data-bf-hide-right-sidebar="true"], [data-bf-zen-thread="true"])
+html[data-bf-enabled="true"]:not([data-bf-route="exempt"]):is([data-bf-show-right-sidebar="false"], [data-bf-zen-thread="true"])
   main[role="main"] > div > div,
-html[data-bf-enabled="true"]:not([data-bf-route="exempt"]):is([data-bf-hide-right-sidebar="true"], [data-bf-zen-thread="true"])
+html[data-bf-enabled="true"]:not([data-bf-route="exempt"]):is([data-bf-show-right-sidebar="false"], [data-bf-zen-thread="true"])
   main[role="main"] div:has(> [data-testid="primaryColumn"]) {
   width: 100% !important;
   max-width: min(var(--bf-timeline-width, 700px), 100vw) !important;
-  margin-left: auto !important;
-  margin-right: auto !important;
+  margin-inline: auto !important;
   gap: 0 !important;
   display: flex !important;
   justify-content: center !important;
@@ -122,19 +148,19 @@ html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-zen-thread="t
 }
 
 /* Hide sidebarColumn completely when Search Bar is OFF or absent */
-html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-hide-right-sidebar="true"][data-bf-show-search-bar="false"]
+html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-show-right-sidebar="false"][data-bf-show-search-bar="false"]
   [data-testid="sidebarColumn"],
-html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-hide-right-sidebar="true"]
+html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-show-right-sidebar="false"]
   [data-testid="sidebarColumn"][data-bf-has-search="false"] {
   display: none !important;
 }
 
-/* Anchor Search Bar in top-right (348px slot) when Hide Right Sidebar is ON (outside Zen Mode) */
-html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-hide-right-sidebar="true"][data-bf-show-search-bar="true"]:not([data-bf-zen-thread="true"])
+/* Anchor Search Bar in top-right (348px slot) when Right Sidebar is hidden (outside Zen Mode) */
+html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-show-right-sidebar="false"][data-bf-show-search-bar="true"]:not([data-bf-zen-thread="true"])
   [data-testid="sidebarColumn"][data-bf-has-search="true"] {
   position: fixed !important;
   top: 6px !important;
-  right: 20px !important;
+  inset-inline-end: 20px !important;
   width: 348px !important;
   max-width: calc(100vw - 40px) !important;
   min-width: 0 !important;
@@ -148,22 +174,22 @@ html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-hide-right-si
   display: block !important;
 }
 
-html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-hide-right-sidebar="true"]
+html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-show-right-sidebar="false"]
   [data-testid="sidebarColumn"] [data-bf-sidebar-drop="true"]:not([data-bf-search-keep="true"]),
-html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-hide-right-sidebar="true"]
+html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-show-right-sidebar="false"]
   [data-testid="sidebarColumn"] aside:not([data-bf-search-keep="true"]),
-html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-hide-right-sidebar="true"]
+html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-show-right-sidebar="false"]
   [data-testid="sidebarColumn"] section:not([data-bf-search-keep="true"]),
-html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-hide-right-sidebar="true"]
-  [data-testid="sidebarColumn"] nav[aria-label="Footer"] {
+html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-show-right-sidebar="false"]
+  [data-testid="sidebarColumn"] :is(nav[data-bf-sidebar-footer="true"], nav:has(a[href*="tos"], a[href*="privacy"], a[href*="rules"])) {
   display: none !important;
 }
 
-html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-hide-right-sidebar="true"][data-bf-show-search-bar="true"]
+html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-show-right-sidebar="false"][data-bf-show-search-bar="true"]
   [data-testid="sidebarColumn"] [data-bf-search-keep="true"]:not(form[role="search"]),
-html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-hide-right-sidebar="true"][data-bf-show-search-bar="true"]
+html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-show-right-sidebar="false"][data-bf-show-search-bar="true"]
   [data-testid="sidebarColumn"] > div,
-html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-hide-right-sidebar="true"][data-bf-show-search-bar="true"]
+html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-show-right-sidebar="false"][data-bf-show-search-bar="true"]
   [data-testid="sidebarColumn"] > div > div {
   position: static !important;
   top: auto !important;
@@ -175,37 +201,44 @@ html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-hide-right-si
   background-color: transparent !important;
 }
 
-/* Compact 118px Search tucked top-right at rest; expands leftward to 100% on focus */
-html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-hide-right-sidebar="true"][data-bf-show-search-bar="true"]
+/* Compact 118px Search tucked top-right at rest; expands leftward to full width on focus */
+html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-show-right-sidebar="false"][data-bf-show-search-bar="true"]
   [data-testid="sidebarColumn"] form[role="search"] {
   pointer-events: auto !important;
   flex: 0 0 auto !important;
-  margin-left: auto !important;
+  margin-inline-start: auto !important;
+  max-width: 100% !important;
   transition: width 240ms cubic-bezier(0.22, 1, 0.36, 1) !important;
 }
 
-html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-hide-right-sidebar="true"][data-bf-show-search-bar="true"]
+html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-show-right-sidebar="false"][data-bf-show-search-bar="true"]
   [data-testid="sidebarColumn"] form[role="search"]:not(:focus-within) {
   width: 118px !important;
 }
 
-html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-hide-right-sidebar="true"][data-bf-show-search-bar="true"]
+html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-show-right-sidebar="false"][data-bf-show-search-bar="true"]
   [data-testid="sidebarColumn"] form[role="search"]:focus-within {
-  width: 100% !important;
+  width: 350px !important;
 }
 
-html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-hide-right-sidebar="true"][data-bf-show-search-bar="true"]
+html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-show-right-sidebar="false"][data-bf-show-search-bar="true"]
   [data-testid="sidebarColumn"] [role="listbox"] {
   pointer-events: auto !important;
 }
 
 @media (max-width: 900px) {
-  html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-hide-right-sidebar="true"]
+  html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-show-right-sidebar="false"]
     [data-testid="sidebarColumn"] {
     display: none !important;
   }
 }
 
+html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-show-right-sidebar="false"][data-bf-search-fits="false"]
+  [data-testid="sidebarColumn"] {
+  display: none !important;
+}
+
+/* === SECTION: Timeline Width, Tabs & Borders === */
 /* ============================================================================
    2. TIMELINE WIDTH, HEADER TABS & BORDERS
    ============================================================================ */
@@ -218,10 +251,9 @@ html[data-bf-enabled="true"]:not([data-bf-route="exempt"])
   flex: 0 1 min(var(--bf-timeline-width, 700px), 100%) !important;
 }
 
-html[data-bf-enabled="true"]:not([data-bf-route="exempt"]):is([data-bf-hide-right-sidebar="true"], [data-bf-zen-thread="true"])
+html[data-bf-enabled="true"]:not([data-bf-route="exempt"]):is([data-bf-show-right-sidebar="false"], [data-bf-zen-thread="true"])
   [data-testid="primaryColumn"] {
-  margin-left: auto !important;
-  margin-right: auto !important;
+  margin-inline: auto !important;
 }
 
 /* Lift X's inner 600px max-width locks across Home, Profile & Post Detail pages */
@@ -263,7 +295,22 @@ html[data-bf-enabled="true"]:is([data-bf-header-tabs="unpinned"], [data-bf-heade
 }
 
 html[data-bf-enabled="true"][data-bf-route="home"][data-bf-header-tabs="hidden"]
-  [data-testid="primaryColumn"] [role="tablist"] {
+  [data-testid="primaryColumn"] > div > div:first-child:has([role="tablist"]) {
+  display: none !important;
+}
+
+html[data-bf-enabled="true"][data-bf-route="home"][data-bf-feed-mode="following-only"]
+  [data-testid="primaryColumn"] [role="tablist"] > div:has(> [data-bf-for-you-tab="true"]),
+html[data-bf-enabled="true"][data-bf-route="home"][data-bf-feed-mode="following-only"]
+  [data-testid="primaryColumn"] > div > div:first-child [role="tablist"]:has(> div:nth-child(2) > [role="tab"]) > div:first-child {
+  flex-grow: 0 !important;
+  flex-shrink: 1 !important;
+}
+
+html[data-bf-enabled="true"][data-bf-route="home"][data-bf-feed-mode="following-only"]
+  [data-testid="primaryColumn"] [role="tablist"] [data-bf-for-you-tab="true"],
+html[data-bf-enabled="true"][data-bf-route="home"][data-bf-feed-mode="following-only"]
+  [data-testid="primaryColumn"] > div > div:first-child [role="tablist"]:has(> div:nth-child(2) > [role="tab"]) > div:first-child > [role="tab"] {
   display: none !important;
 }
 
@@ -272,40 +319,40 @@ html[data-bf-enabled="true"][data-bf-hide-timeline-borders="true"]
   [data-testid="primaryColumn"],
 html[data-bf-enabled="true"][data-bf-hide-timeline-borders="true"]
   [data-testid="primaryColumn"] > div {
-  border-left: 0 solid transparent !important;
-  border-right: 0 solid transparent !important;
+  border-inline: 0 solid transparent !important;
 }
 
-html[data-bf-enabled="true"][data-bf-hide-tweet-borders="true"]
+html[data-bf-enabled="true"][data-bf-hide-post-borders="true"]
   [data-testid="primaryColumn"] [data-testid="cellInnerDiv"],
-html[data-bf-enabled="true"][data-bf-hide-tweet-borders="true"]
+html[data-bf-enabled="true"][data-bf-hide-post-borders="true"]
   [data-testid="primaryColumn"] [data-testid="cellInnerDiv"] > div,
-html[data-bf-enabled="true"][data-bf-hide-tweet-borders="true"]
+html[data-bf-enabled="true"][data-bf-hide-post-borders="true"]
   [data-testid="primaryColumn"] [data-testid="cellInnerDiv"] > div > div,
-html[data-bf-enabled="true"][data-bf-hide-tweet-borders="true"]
+html[data-bf-enabled="true"][data-bf-hide-post-borders="true"]
   [data-testid="primaryColumn"] [data-testid="cellInnerDiv"] > div > div > div,
-html[data-bf-enabled="true"][data-bf-hide-tweet-borders="true"]
+html[data-bf-enabled="true"][data-bf-hide-post-borders="true"]
   [data-testid="primaryColumn"] article[data-testid="tweet"] {
   border-top: 0 solid transparent !important;
   border-bottom: 0 solid transparent !important;
 }
 
-html[data-bf-enabled="true"][data-bf-hide-tweet-borders="true"]
+html[data-bf-enabled="true"][data-bf-hide-post-borders="true"]
   [data-testid="primaryColumn"] [data-testid="cellInnerDiv"] [role="separator"],
-html[data-bf-enabled="true"][data-bf-hide-tweet-borders="true"]
+html[data-bf-enabled="true"][data-bf-hide-post-borders="true"]
   [data-testid="primaryColumn"] [data-testid="cellInnerDiv"] > div > div:empty,
-html[data-bf-enabled="true"][data-bf-hide-tweet-borders="true"]
+html[data-bf-enabled="true"][data-bf-hide-post-borders="true"]
   [data-testid="primaryColumn"] [data-testid="cellInnerDiv"] > div > div > div:empty {
   background-color: transparent !important;
   border-color: transparent !important;
 }
 
-html[data-bf-enabled="true"][data-bf-hide-tweet-borders="true"]
+html[data-bf-enabled="true"][data-bf-hide-post-borders="true"]
   [data-testid="primaryColumn"] article[data-testid="tweet"] {
   padding-top: 6px !important;
   padding-bottom: 6px !important;
 }
 
+/* === SECTION: Typography & Font Size === */
 /* ============================================================================
    3. TYPOGRAPHY & FONT SIZE (Cross-Platform: System | Serif | Mono)
    ============================================================================ */
@@ -329,11 +376,12 @@ html[data-bf-enabled="true"][data-bf-custom-font-size="true"]
   line-height: 1.5 !important;
 }
 
+/* === SECTION: Focus & Clutter Hiding === */
 /* ============================================================================
    4. FOCUS: METRICS, CLUTTER, REPOSTS, SPACES, UPGRADES & HOVER ACTIONS
    ============================================================================ */
 
-/* Engagement counts */
+/* Engagement counts (visibility: hidden prevents horizontal layout shift when counts load/toggle) */
 html[data-bf-enabled="true"][data-bf-hide-engagements="true"]
   article[data-testid="tweet"] [role="group"] :is(
     [data-testid="reply"], [data-testid="retweet"], [data-testid="unretweet"],
@@ -350,15 +398,15 @@ html[data-bf-enabled="true"][data-bf-hide-engagements="false"][data-bf-hide-repl
   article[data-testid="tweet"] [role="group"] [data-testid="reply"] [data-testid="app-text-transition-container"],
 html[data-bf-enabled="true"][data-bf-hide-engagements="false"][data-bf-hide-reply-count="true"]
   article[data-testid="tweet"] [role="group"] [data-testid="reply"] > div > div:nth-child(2),
-html[data-bf-enabled="true"][data-bf-hide-engagements="false"][data-bf-hide-retweet-count="true"]
+html[data-bf-enabled="true"][data-bf-hide-engagements="false"][data-bf-hide-repost-count="true"]
   article[data-testid="tweet"] [role="group"] :is([data-testid="retweet"], [data-testid="unretweet"]) [data-testid="app-text-transition-container"],
-html[data-bf-enabled="true"][data-bf-hide-engagements="false"][data-bf-hide-retweet-count="true"]
+html[data-bf-enabled="true"][data-bf-hide-engagements="false"][data-bf-hide-repost-count="true"]
   article[data-testid="tweet"] [role="group"] :is([data-testid="retweet"], [data-testid="unretweet"]) > div > div:nth-child(2),
 html[data-bf-enabled="true"][data-bf-hide-engagements="false"][data-bf-hide-like-count="true"]
   article[data-testid="tweet"] [role="group"] :is([data-testid="like"], [data-testid="unlike"]) [data-testid="app-text-transition-container"],
 html[data-bf-enabled="true"][data-bf-hide-engagements="false"][data-bf-hide-like-count="true"]
   article[data-testid="tweet"] [role="group"] :is([data-testid="like"], [data-testid="unlike"]) > div > div:nth-child(2) {
-  display: none !important;
+  visibility: hidden !important;
 }
 
 /* Reveal Post Actions on Hover (and keyboard :focus-within) */
@@ -373,124 +421,220 @@ html[data-bf-enabled="true"][data-bf-hover-post-actions="true"]
   opacity: 1 !important;
 }
 
-/* Views (also hidden when parent Engagement Counts / Hide Metrics is ON) */
+/* Views (timeline, media modal, and focused tweet permalink bar) */
 html[data-bf-enabled="true"]:is([data-bf-hide-engagements="true"], [data-bf-hide-view-counts="true"])
-  article[data-testid="tweet"] a[href*="/analytics"],
+  article[data-testid="tweet"] [role="group"] a[href*="/analytics"],
 html[data-bf-enabled="true"]:is([data-bf-hide-engagements="true"], [data-bf-hide-view-counts="true"])
-  article[data-testid="tweet"] div:has(> a[href*="/analytics"]) {
+  article[data-testid="tweet"] [role="group"] > div:has(> a[href*="/analytics"]),
+html[data-bf-enabled="true"]:is([data-bf-hide-engagements="true"], [data-bf-hide-view-counts="true"])
+  [aria-modal="true"] [role="group"] a[href*="/analytics"],
+html[data-bf-enabled="true"]:is([data-bf-hide-engagements="true"], [data-bf-hide-view-counts="true"])
+  [aria-modal="true"] [role="group"] > div:has(> a[href*="/analytics"]),
+html[data-bf-enabled="true"]:is([data-bf-hide-engagements="true"], [data-bf-hide-view-counts="true"])
+  article[data-testid="tweet"][tabindex="-1"] div:has(> div:first-child > a > time):not([data-testid="User-Name"]):not([data-testid="User-Name"] *) > div:nth-child(2),
+html[data-bf-enabled="true"]:is([data-bf-hide-engagements="true"], [data-bf-hide-view-counts="true"])
+  article[data-testid="tweet"][tabindex="-1"] div:has(> div:first-child > a > time):not([data-testid="User-Name"]):not([data-testid="User-Name"] *) > div:nth-child(3) {
   display: none !important;
 }
 
-/* Ads (Explicit Ad/Promoted cells + Premium/Grok upsells; NEVER hides clicked videos) */
+/* Ads (Explicit Ad/Promoted cells, promoted trends & Premium/Grok sidebar upsells; NEVER hides clicked videos) */
 html[data-bf-enabled="true"][data-bf-hide-promoted="true"]
   [data-testid="cellInnerDiv"][data-bf-hidden="promoted"],
 html[data-bf-enabled="true"][data-bf-hide-promoted="true"]
-  [data-testid="sidebarColumn"] aside[aria-label*="Premium" i],
+  [data-testid="conversation"][data-bf-hidden="promoted"],
 html[data-bf-enabled="true"][data-bf-hide-promoted="true"]
-  [data-testid="sidebarColumn"] aside[aria-label*="Grok" i],
+  [data-testid="sidebarColumn"] [data-testid="trend"]:has(path[d^="M19.498 3h-15"]),
 html[data-bf-enabled="true"][data-bf-hide-promoted="true"]
-  [data-testid="sidebarColumn"] aside:has([data-testid="grokBotMark"]),
+  main + aside [data-testid="trend"]:has(path[d^="M19.498 3h-15"]),
 html[data-bf-enabled="true"][data-bf-hide-promoted="true"]
-  [data-testid="sidebarColumn"] aside:has(a[href*="/i/premium_sign_up"]) {
+  main + aside [data-navigation-stop][data-href][data-bf-hidden="promoted"],
+html[data-bf-enabled="true"][data-bf-hide-promoted="true"]
+  [data-testid="sidebarColumn"] section div[aria-label] > div > div:not(:has(h2, [data-testid="trend"])):has(+ div [data-testid="trend"]),
+html[data-bf-enabled="true"][data-bf-hide-promoted="true"]
+  [data-testid="sidebarColumn"] :is(
+    [data-bf-sb-card="sb_subscribe_to_premium"]:not([data-bf-sb-hidden="false"]),
+    [data-bf-sb-card="sb_grok"]:not([data-bf-sb-hidden="false"]),
+    [data-bf-sb-card]:not([data-bf-sb-hidden="false"]):has(aside a[href*="/i/premium"], aside a[href*="/i/verified"]),
+    [data-bf-sb-card]:not([data-bf-sb-hidden="false"]):has(aside a[href^="/i/grok"], aside svg[data-icon*="grok" i], aside use[href*="grok" i]),
+    [data-bf-sb-card]:not([data-bf-sb-hidden="false"]):has([data-testid="grokBotMark"]),
+    [data-bf-sb-card]:not([data-bf-sb-hidden="false"]):has(a[href*="/i/premium_sign_up"]),
+    [data-bf-sb-card]:not([data-bf-sb-hidden="false"]):has([data-testid="super-upsell-UpsellCardRenderProperties"]),
+    aside:not([data-bf-sb-hidden="false"] *):has(a[href*="/i/premium"], a[href*="/i/verified"]),
+    aside:not([data-bf-sb-hidden="false"] *):has([data-testid="grokBotMark"], a[href^="/i/grok"], svg[data-icon*="grok" i], use[href*="grok" i])
+  ) {
   display: none !important;
 }
 
-/* "Get Verified" & Upgrade Nags + Creator Subscription Upsells */
-html[data-bf-enabled="true"][data-bf-hide-upgrade-nags="true"]
-  [data-testid="primaryColumn"] :is(
+/* "Get Verified" & Upgrade Nags + Own-Post Analytics Upsells + Creator Subscription Upsells */
+html[data-bf-enabled="true"]:is([data-bf-hide-upgrade-nags="true"], [data-bf-hide-verified-nags="true"])
+  :is([data-testid="primaryColumn"], main, [role="dialog"], [aria-modal="true"]) :is(
     [data-bf-hidden="upgrade"],
-    aside[aria-label*="Get Verified" i],
-    aside[aria-label*="Subscribe to Premium" i],
-    a[href*="/i/verified-choose"],
-    a[href*="/i/premium_sign_up?referring_page=profile"]
+    [data-testid="verified_profile_upsell"],
+    [data-testid="verified_profile_visitor_upsell"],
+    aside:has(a[href*="/i/premium"], a[href*="/i/verified"]),
+    a[href*="/i/verified-choose"]:not([data-testid="tweetText"] *),
+    a[href*="/i/premium_sign_up?referring_page=profile"]:not([data-testid="tweetText"] *),
+    [data-testid="emptyState"]:has(a[href*="/i/premium"], a[href*="/i/verified"]),
+    [data-slot="xds-callout"]:has(a[href*="/i/premium"], a[href*="/i/verified"]):not(:has(article, [data-testid="tweetText"])),
+    div:has(> [data-slot="xds-callout"] a[href*="/i/premium"], > [data-slot="xds-callout"] a[href*="/i/verified"]):not(:has(article, [data-testid="tweetText"]))
   ),
-html[data-bf-enabled="true"][data-bf-hide-creator-subs="true"]
+html[data-bf-enabled="true"]:is([data-bf-hide-upgrade-nags="true"], [data-bf-hide-verified-nags="true"])
   [data-testid="primaryColumn"] :is(
+    nav + div:has(a[href*="/i/premium"]):not(:has(article, section)),
+    > div > div > div:has(a[href*="/i/premium"]):not(:has(article, [role="tablist"], section, [data-testid="UserName"]))
+  ),
+html[data-bf-enabled="true"]:is([data-bf-hide-upgrade-nags="true"], [data-bf-hide-verified-nags="true"])
+  [aria-live="polite"][role="status"]:has(a[href*="/i/premium"]),
+html[data-bf-enabled="true"]:is([data-bf-hide-upgrade-nags="true"], [data-bf-hide-verified-nags="true"])
+  :is([data-testid="HoverCard"], [data-base-ui-portal]) :is(
+    [data-slot="xds-callout"]:has(a[href*="/i/premium"], a[href*="/i/verified"]),
+    a[href*="/i/premium"],
+    a[href*="/i/verified"]
+  ),
+html[data-bf-enabled="true"]:is([data-bf-hide-upgrade-nags="true"], [data-bf-hide-verified-nags="true"])
+  [data-testid="sidebarColumn"] :is(
+    [data-bf-sb-card="sb_subscribe_to_premium"]:not([data-bf-sb-hidden="false"]),
+    div:has(> div > div[data-testid="super-upsell-UpsellCardRenderProperties"])
+  ),
+html[data-bf-enabled="true"]:is([data-bf-hide-upgrade-nags="true"], [data-bf-hide-verified-nags="true"])
+  #layers [role="menuitem"]:is([data-testid="highlightUpsell"], [data-testid="editWithPremium"]),
+html[data-bf-enabled="true"]:is([data-bf-hide-upgrade-nags="true"], [data-bf-hide-verified-nags="true"])
+  :is(#layers [role="menuitem"], [data-base-ui-portal] [role="menuitem"], [data-slot="xds-menu-content"] [data-slot="xds-menu-item"]):has(a[href*="/i/premium"]),
+html[data-bf-enabled="true"]:is([data-bf-hide-upgrade-nags="true"], [data-bf-hide-analytics-upsells="true"])
+  :is([data-testid="primaryColumn"], main, [role="dialog"], [aria-modal="true"]) :is(
+    [data-bf-hidden="analytics-upsell"],
+    [data-testid="analytics-preview"],
+    [data-testid="profileAnalyticsUpsell"],
+    a[href*="/quick_promote"]:not([data-testid="tweetText"] *),
+    article :is([data-testid="promoteButton"], a[href*="/i/account_analytics"]:not([data-testid="tweetText"] *), a[href*="/quick_promote"]:not([data-testid="tweetText"] *), button:has(svg[data-icon*="rocket" i], use[href*="rocket" i]))
+  ),
+html[data-bf-enabled="true"]:is([data-bf-hide-upgrade-nags="true"], [data-bf-hide-analytics-upsells="true"])
+  :is(
+    #layers [role="menuitem"] a[href*="/i/account_analytics"],
+    #layers [role="menuitem"]:has(a[href*="/quick_promote"]),
+    [data-slot="xds-menu-content"] button:has(svg[data-icon*="rocket" i], use[href*="rocket" i]),
+    :is([data-slot="xds-menu-content"] [data-slot="xds-menu-item"], [data-base-ui-portal] [role="menuitem"]):has(a[href*="/i/account_analytics"], a[href*="/quick_promote"])
+  ),
+html[data-bf-enabled="true"]:is([data-bf-hide-upgrade-nags="true"], [data-bf-hide-creator-subs="true"])
+  :is([data-testid="primaryColumn"], main, [role="dialog"], [aria-modal="true"]) :is(
     [data-bf-hidden="creator-sub"],
     [data-testid="superFollowsUpsell"],
-    button[aria-label^="Subscribe to " i]
-  ) {
+    button:has(svg[data-icon="icon-superfollow"], use[href="#icon-superfollow"]),
+    [data-testid$="-subscribe"],
+    [role="button"][style*="border-color: rgb(201, 54, 204)"],
+    a[href*="/creator-subscriptions"]:not([data-testid="tweetText"] *)
+  ),
+html[data-bf-enabled="true"]:is([data-bf-hide-upgrade-nags="true"], [data-bf-hide-creator-subs="true"])
+  :is([data-testid="primaryColumn"], main) [role="tablist"] > div:has(> a[href$="/superfollows"], > a[href$="/subscriptions"]) > a,
+html[data-bf-enabled="true"]:is([data-bf-hide-upgrade-nags="true"], [data-bf-hide-creator-subs="true"])
+  :is([data-testid="HoverCard"], [data-base-ui-portal]) :is(
+    button:has(svg[data-icon="icon-superfollow"], use[href="#icon-superfollow"]),
+    [data-testid$="-subscribe"],
+    [data-testid="superFollowsUpsell"],
+    [role="menuitem"]:has(a[href*="/creator-subscriptions"], [data-testid="subscribe"])
+  ),
+html[data-bf-enabled="true"]:is([data-bf-hide-upgrade-nags="true"], [data-bf-hide-creator-subs="true"])
+  #layers [data-testid="Dropdown"] > [data-testid="subscribe"],
+html[data-bf-enabled="true"]:is([data-bf-hide-upgrade-nags="true"], [data-bf-hide-creator-subs="true"])
+  #layers [data-testid="sheetDialog"] > [data-testid="subscribe"] {
   display: none !important;
+}
+
+html[data-bf-enabled="true"]:is([data-bf-hide-upgrade-nags="true"], [data-bf-hide-creator-subs="true"])
+  :is([data-testid="primaryColumn"], main) [role="tablist"] > div:has(> a[href$="/superfollows"], > a[href$="/subscriptions"]) {
+  flex: 0 !important;
 }
 
 /* Topics to Follow, Discover More, Reposts on Home, Live/Spaces Rings & Banners */
 html[data-bf-enabled="true"][data-bf-hide-suggestions="true"]
   [data-testid="cellInnerDiv"][data-bf-hidden="suggestion"],
 html[data-bf-enabled="true"][data-bf-hide-suggestions="true"]
-  [data-testid="primaryColumn"] [aria-label="Timeline: Topics to follow"],
+  [data-testid="primaryColumn"] section:has([data-testid="TopicCard"]),
+html[data-bf-enabled="true"][data-bf-route="profile"][data-bf-hide-suggestions="true"]
+  [data-testid="primaryColumn"] aside[role="complementary"]:not(:has(a[href*="/i/premium"], a[href*="/i/verified"])),
 html[data-bf-enabled="true"][data-bf-hide-discover-more="true"]
   [data-testid="cellInnerDiv"][data-bf-hidden="discover"],
 html[data-bf-enabled="true"][data-bf-route="home"][data-bf-hide-home-reposts="true"]
   [data-testid="cellInnerDiv"][data-bf-hidden="repost"],
+html[data-bf-enabled="true"][data-bf-route="home"][data-bf-hide-home-reposts="true"]
+  [data-testid="cellInnerDiv"][data-bf-hidden="repost"] + [role="separator"],
 html[data-bf-enabled="true"][data-bf-hide-live-spaces="true"]
   [data-testid="AudioSpacebarScreen"],
 html[data-bf-enabled="true"][data-bf-hide-live-spaces="true"]
-  [data-testid="primaryColumn"] [aria-label*="Spaces" i] {
+  :is([data-testid="primaryColumn"], [data-testid="sidebarColumn"], main, main + aside, [role="dialog"], [aria-modal="true"])
+  :is([data-testid*="AudioSpace" i], [data-testid="liveEventCard"], a[href^="/i/spaces/"], button:has(svg[data-icon*="space" i], use[href*="space" i])):not([data-testid="tweetText"]):not([data-testid="tweetText"] *) {
   display: none !important;
 }
 
 html[data-bf-enabled="true"][data-bf-hide-live-spaces="true"]
-  [data-testid*="UserAvatar-Container"] [style*="rgb(120, 86, 255)"],
-html[data-bf-enabled="true"][data-bf-hide-live-spaces="true"]
-  [data-testid*="UserAvatar-Container"] [style*="rgb(249, 24, 128)"] {
+  :is([data-testid*="UserAvatar-Container"], [data-slot*="avatar" i]) :is([style*="rgb(120, 86, 255)"], [style*="rgb(249, 24, 128)"]) {
   background: transparent !important;
   border-color: transparent !important;
 }
 
-/* Inline Post Composer */
+/* Inline Post Composer, Grok post actions, New Posts pill, Follower/Verified, Unread Nav Badges */
 html[data-bf-enabled="true"][data-bf-route="home"][data-bf-hide-inline-composer="true"]
   [data-testid="primaryColumn"] > div > div:has([data-testid="tweetTextarea_0"]):not(:has(article[data-testid="tweet"])),
 html[data-bf-enabled="true"][data-bf-route="home"][data-bf-hide-inline-composer="true"]
-  [data-testid="primaryColumn"] [data-testid="cellInnerDiv"]:has([data-testid="tweetTextarea_0"]) {
-  display: none !important;
-}
-
-/* Grok Actions inside posts */
+  [data-testid="primaryColumn"] [data-testid="cellInnerDiv"][data-bf-hidden="inline-composer"],
 html[data-bf-enabled="true"][data-bf-hide-post-grok="true"]
-  article[data-testid="tweet"] button[aria-label*="Grok" i],
+  article[data-testid="tweet"] button:has(svg[data-icon*="grok" i], use[href*="grok" i]),
 html[data-bf-enabled="true"][data-bf-hide-post-grok="true"]
   article[data-testid="tweet"] [data-testid*="grok" i],
 html[data-bf-enabled="true"][data-bf-hide-post-grok="true"]
-  [data-testid="cellInnerDiv"] [data-bf-post-grok="true"] {
-  display: none !important;
-}
-
-/* "See New Posts" floating pill */
+  article[data-testid="tweet"] [data-testid^="followups_"],
+html[data-bf-enabled="true"][data-bf-hide-post-grok="true"]
+  article[data-testid="tweet"] [data-testid^="followups_"] + nav,
+html[data-bf-enabled="true"][data-bf-hide-post-grok="true"]
+  article[data-testid="tweet"] a[href="/i/grok"],
+html[data-bf-enabled="true"][data-bf-hide-post-grok="true"]
+  article[data-testid="tweet"] div[aria-labelledby] a:is([href^="/i/imagine"], [href^="https://grok.com/imagine"], [href^="/i/grok-redirect"]),
+html[data-bf-enabled="true"][data-bf-hide-post-grok="true"]
+  article[data-testid="tweet"] [data-testid="tweetText"] a:is([href^="/i/imagine"], [href^="https://grok.com/imagine"], [href^="/i/grok-redirect"]),
+html[data-bf-enabled="true"][data-bf-hide-post-grok="true"]
+  #layers [role="menuitem"]:is([href^="/i/imagine"], [href^="https://grok.com/imagine"], [href^="/i/grok-redirect"]),
+html[data-bf-enabled="true"][data-bf-hide-post-grok="true"]
+  [aria-modal="true"] a:is([href^="/i/imagine"], [href^="https://grok.com/imagine"], [href^="/i/grok-redirect"]),
+html[data-bf-enabled="true"][data-bf-hide-post-grok="true"]
+  [data-testid="cellInnerDiv"] [data-bf-post-grok="true"],
 html[data-bf-enabled="true"][data-bf-hide-new-posts-pill="true"]
-  button[aria-label*="New posts are available" i],
+  button:has([data-testid="pillLabel"]),
 html[data-bf-enabled="true"][data-bf-hide-new-posts-pill="true"]
-  div[role="status"]:has([data-testid="pillLabel"]) {
-  display: none !important;
-}
-
-/* Follower Counts & Verified Badges */
+  div[role="status"]:has([data-testid="pillLabel"]),
 html[data-bf-enabled="true"][data-bf-hide-follower-counts="true"]
-  a[href$="/following"],
-html[data-bf-enabled="true"][data-bf-hide-follower-counts="true"]
-  a[href$="/followers"],
-html[data-bf-enabled="true"][data-bf-hide-follower-counts="true"]
-  a[href$="/verified_followers"],
+  :is([data-testid="primaryColumn"], #layers) a:is([href$="/following"], [href$="/followers"], [href$="/verified_followers"]) > span:first-child:not(:only-child),
 html[data-bf-enabled="true"][data-bf-hide-verified-badges="true"]
   [data-testid="icon-verified"],
 html[data-bf-enabled="true"][data-bf-hide-verified-badges="true"]
-  svg[aria-label="Verified account"],
-html[data-bf-enabled="true"][data-bf-hide-verified-badges="true"]
-  [data-testid="User-Name"] img[src*="profile_images"],
-html[data-bf-enabled="true"][data-bf-hide-verified-badges="true"]
-  [data-testid="UserName"] [data-testid="icon-verified"] {
-  display: none !important;
-}
-
-/* Unread Nav Badges (Scoped strictly to inner badge indicators—NEVER hides Home link) */
+  svg[data-testid="verificationBadge"],
+html[data-bf-enabled="true"][data-bf-hide-company-badges="true"]
+  :is([data-testid="User-Name"], [data-testid="UserName"], [data-testid="UserCell"]) span:has([data-testid="icon-verified"]) img[src*="profile_images"],
+html[data-bf-enabled="true"][data-bf-hide-company-badges="true"]
+  :is([data-testid="User-Name"], [data-testid="UserName"], [data-testid="UserCell"]) :is(span, a):has(> [data-testid="icon-verified"]) + * img[src*="profile_images"],
 html[data-bf-enabled="true"][data-bf-hide-unread-badges="true"]
-  header[role="banner"] nav[role="navigation"] a [aria-label*="unread" i],
+  header[role="banner"] nav[role="navigation"] a > div > div:first-child > div[aria-label],
 html[data-bf-enabled="true"][data-bf-hide-unread-badges="true"]
   header[role="banner"] nav[role="navigation"] a [aria-live="polite"],
 html[data-bf-enabled="true"][data-bf-hide-unread-badges="true"]
-  header[role="banner"] nav[role="navigation"] a > div > div:first-child > div:not(:empty) {
+  header[role="banner"] nav[role="navigation"] a > div > div:first-child > div:not(:empty),
+html[data-bf-enabled="true"][data-bf-hide-unread-badges="true"]
+  button[data-testid="SideNav_AccountSwitcher_Button"] > div > div[aria-label],
+html[data-bf-enabled="true"][data-bf-hide-unread-badges="true"]
+  [data-testid="HoverCard"] button[data-testid="UserCell"] div[aria-live] {
   display: none !important;
 }
 
+html[data-bf-enabled="true"][data-bf-hide-follower-counts="true"]
+  :is([data-testid="primaryColumn"], #layers) a:is([href$="/following"], [href$="/followers"], [href$="/verified_followers"]) {
+  white-space: pre-line !important;
+}
+
+html[data-bf-enabled="true"][data-bf-auto-show-sensitive="true"]
+  article[data-testid="tweet"] :is([data-testid="tweetPhoto"], [data-testid="videoComponent"], [data-testid="videoPlayer"]) [style*="blur("] {
+  filter: none !important;
+}
+
+/* === SECTION: Navigation, Search & Drawers === */
 /* ============================================================================
    5. NAVIGATION, SEARCH BAR & BOTTOM-RIGHT DRAWERS (ON = VISIBLE)
    ============================================================================ */
@@ -514,7 +658,12 @@ html[data-bf-enabled="true"][data-bf-transparent-search="true"]
   [data-testid="sidebarColumn"] form[role="search"]:not(:focus-within) [data-testid="SearchBox_Search_Input_label"] {
   background-color: transparent !important;
   border-color: transparent !important;
-  border-width: 0 !important;
+  box-shadow: none !important;
+}
+
+html[data-bf-enabled="true"][data-bf-transparent-search="true"]
+  [data-testid="sidebarColumn"] form[role="search"]:focus-within [data-testid="SearchBox_Search_Input_label"] {
+  border-color: transparent !important;
   box-shadow: none !important;
 }
 
@@ -524,6 +673,49 @@ html[data-bf-enabled="true"][data-bf-show-x-logo="false"]
 html[data-bf-enabled="true"][data-bf-show-account-switcher="false"]
   header[role="banner"] [data-testid="SideNav_AccountSwitcher_Button"] {
   display: none !important;
+}
+
+/* Align 40px avatar center & name text flush with the 26px nav icons and labels above */
+html[data-bf-enabled="true"][data-bf-show-account-switcher="true"]
+  header[role="banner"] [data-testid="SideNav_AccountSwitcher_Button"] {
+  padding-inline-start: 6px !important;
+}
+
+/* Split-click Account Switcher: ··· target hover feedback + accessible in navLabels="never" */
+html[data-bf-enabled="true"][data-bf-show-account-switcher="true"][data-bf-avatar-opens-profile="true"]
+  header[role="banner"] [data-testid="SideNav_AccountSwitcher_Button"] > div:nth-child(3) {
+  cursor: pointer !important;
+  border-radius: 9999px !important;
+  transition: background-color 150ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 150ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+
+html[data-bf-enabled="true"][data-bf-show-account-switcher="true"][data-bf-avatar-opens-profile="true"]
+  header[role="banner"] [data-testid="SideNav_AccountSwitcher_Button"] > div:nth-child(3):hover {
+  background-color: rgba(128, 128, 128, 0.16) !important;
+  box-shadow: 0 0 0 6px rgba(128, 128, 128, 0.16) !important;
+}
+
+html[data-bf-enabled="true"][data-bf-show-account-switcher="true"][data-bf-avatar-opens-profile="true"][data-bf-nav-labels="never"]
+  header[role="banner"] [data-testid="SideNav_AccountSwitcher_Button"] > div:nth-child(3) {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  opacity: 0 !important;
+  max-width: 0 !important;
+  margin-inline-start: 0 !important;
+  overflow: hidden !important;
+  pointer-events: none !important;
+  transition: opacity 200ms cubic-bezier(0.22, 1, 0.36, 1), max-width 240ms cubic-bezier(0.22, 1, 0.36, 1), margin 240ms cubic-bezier(0.22, 1, 0.36, 1), background-color 150ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 150ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+
+html[data-bf-enabled="true"][data-bf-show-account-switcher="true"][data-bf-avatar-opens-profile="true"][data-bf-nav-labels="never"]
+  header[role="banner"]:hover [data-testid="SideNav_AccountSwitcher_Button"] > div:nth-child(3),
+html[data-bf-enabled="true"][data-bf-show-account-switcher="true"][data-bf-avatar-opens-profile="true"][data-bf-nav-labels="never"]
+  header[role="banner"] [data-testid="SideNav_AccountSwitcher_Button"]:hover > div:nth-child(3) {
+  opacity: 1 !important;
+  max-width: 40px !important;
+  margin-inline-start: 8px !important;
+  pointer-events: auto !important;
 }
 
 html[data-bf-enabled="true"][data-bf-center-nav="true"]
@@ -572,13 +764,13 @@ html[data-bf-enabled="true"][data-bf-show-chat-drawer="false"] [data-testid="cha
 html[data-bf-enabled="true"][data-bf-show-chat-drawer="false"] [data-testid="DMDrawer"],
 html[data-bf-enabled="true"][data-bf-show-chat-drawer="false"] [data-testid="DMDrawerHeader"],
 html[data-bf-enabled="true"][data-bf-show-chat-drawer="false"] [data-testid="chatDrawer"],
-html[data-bf-enabled="true"][data-bf-show-chat-drawer="false"] #layers button[aria-label="Chat" i],
+html[data-bf-enabled="true"][data-bf-show-chat-drawer="false"] #layers [data-bf-dock="chat"],
 html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-zen-thread="true"] [data-testid="chat-drawer-root"],
 html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-zen-thread="true"] [data-testid="chat-drawer-main"],
 html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-zen-thread="true"] [data-testid="DMDrawer"],
 html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-zen-thread="true"] [data-testid="DMDrawerHeader"],
 html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-zen-thread="true"] [data-testid="chatDrawer"],
-html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-zen-thread="true"] #layers button[aria-label="Chat" i] {
+html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-zen-thread="true"] #layers [data-bf-dock="chat"] {
   display: none !important;
 }
 
@@ -650,8 +842,7 @@ html[data-bf-enabled="true"][data-bf-nav-labels="on-hover"]
   header[role="banner"] [data-testid="SideNav_AccountSwitcher_Button"] > div:nth-child(3) {
   opacity: 0 !important;
   max-width: 0 !important;
-  margin-left: 0 !important;
-  margin-right: 0 !important;
+  margin-inline: 0 !important;
   overflow: hidden !important;
   white-space: nowrap !important;
   transition: opacity 200ms cubic-bezier(0.22, 1, 0.36, 1), max-width 240ms cubic-bezier(0.22, 1, 0.36, 1), margin 240ms cubic-bezier(0.22, 1, 0.36, 1) !important;
@@ -663,32 +854,32 @@ html[data-bf-enabled="true"][data-bf-nav-labels="on-hover"]
   header[role="banner"]:hover nav[role="navigation"] button > div > div:nth-child(2) {
   opacity: 1 !important;
   max-width: 180px !important;
-  margin-left: 16px !important;
-  margin-right: 12px !important;
+  margin-inline: 16px 12px !important;
 }
 
 html[data-bf-enabled="true"][data-bf-nav-labels="on-hover"]
   header[role="banner"]:hover [data-testid="SideNav_AccountSwitcher_Button"] > div:nth-child(2) {
   opacity: 1 !important;
   max-width: 170px !important;
-  margin-left: 12px !important;
-  margin-right: 8px !important;
+  margin-inline: 12px 8px !important;
 }
 
 html[data-bf-enabled="true"][data-bf-nav-labels="on-hover"]
   header[role="banner"]:hover [data-testid="SideNav_AccountSwitcher_Button"] > div:nth-child(3) {
   opacity: 1 !important;
   max-width: 40px !important;
-  margin-left: auto !important;
+  margin-inline-start: auto !important;
 }
 
 html[data-bf-enabled="true"][data-bf-show-post-button="true"][data-bf-nav-labels="on-hover"]:not([data-bf-route="exempt"])
   header[role="banner"]:hover [data-testid="SideNav_NewTweet_Button"] {
   width: 100% !important;
-  max-width: 100% !important;
+  min-width: max-content !important;
+  max-width: 230px !important;
   height: auto !important;
   min-height: 48px !important;
-  padding: 0 24px !important;
+  padding-block: 0 !important;
+  padding-inline: 18px !important;
   border-radius: 9999px !important;
   overflow: hidden !important;
   transition: width 240ms cubic-bezier(0.22, 1, 0.36, 1), padding 240ms cubic-bezier(0.22, 1, 0.36, 1) !important;
@@ -700,6 +891,11 @@ html[data-bf-enabled="true"][data-bf-show-post-button="true"][data-bf-nav-labels
   align-items: center !important;
   justify-content: center !important;
   gap: 8px !important;
+}
+
+html[data-bf-enabled="true"][data-bf-show-post-button="true"][data-bf-nav-labels="on-hover"]:not([data-bf-route="exempt"])
+  header[role="banner"]:hover [data-testid="SideNav_NewTweet_Button"] > div:is(:not([data-bf-post-label]), [data-bf-post-label=""]) {
+  gap: 0 !important;
 }
 
 html[data-bf-enabled="true"][data-bf-show-post-button="true"][data-bf-nav-labels="on-hover"]:not([data-bf-route="exempt"])
@@ -715,47 +911,48 @@ html[data-bf-enabled="true"][data-bf-show-post-button="true"][data-bf-nav-labels
 }
 
 html[data-bf-enabled="true"][data-bf-show-post-button="true"][data-bf-nav-labels="on-hover"]:not([data-bf-route="exempt"])
-  header[role="banner"]:hover [data-testid="SideNav_NewTweet_Button"] > div::after {
-  content: "Post" !important;
+  header[role="banner"]:hover [data-testid="SideNav_NewTweet_Button"] > div[data-bf-post-label]:not([data-bf-post-label=""])::after {
+  content: attr(data-bf-post-label) !important;
   display: inline-block !important;
   font-family: inherit !important;
   font-size: 17px !important;
   font-weight: 700 !important;
   line-height: 20px !important;
   color: currentColor !important;
+  white-space: nowrap !important;
 }
 
 /* Top-priority Post Button Hide rule (works across Never, On-Hover & Always) */
-html[data-bf-enabled="true"][data-bf-show-post-button="false"]
-  header[role="banner"] [data-testid="SideNav_NewTweet_Button"],
 html[data-bf-enabled="true"][data-bf-show-post-button="false"]
   [data-testid="SideNav_NewTweet_Button"] {
   display: none !important;
 }
 
+/* === SECTION: Left Nav Item Hiding === */
 /* ============================================================================
    6. INDIVIDUAL LEFT NAV ITEM HIDING (Zero-Flash + Dynamic)
    ============================================================================ */
 
 html[data-bf-enabled="true"] header[role="banner"] nav[role="navigation"] [data-bf-nav-hidden="true"],
-html[data-bf-enabled="true"][data-bf-hide-nav-home="true"] header[role="banner"] nav[role="navigation"] :is([data-bf-nav-item="home"], a[data-testid="AppTabBar_Home_Link"], a[href="/home"], [aria-label="Home" i]),
-html[data-bf-enabled="true"][data-bf-hide-nav-explore="true"] header[role="banner"] nav[role="navigation"] :is([data-bf-nav-item="explore"], a[data-testid="AppTabBar_Explore_Link"], a[href="/explore"], [aria-label="Explore" i], [aria-label="Search and explore" i]),
-html[data-bf-enabled="true"][data-bf-hide-nav-notifications="true"] header[role="banner"] nav[role="navigation"] :is([data-bf-nav-item="notifications"], a[data-testid="AppTabBar_Notifications_Link"], a[href="/notifications"], [aria-label^="Notifications" i]),
-html[data-bf-enabled="true"][data-bf-hide-nav-messages="true"] header[role="banner"] nav[role="navigation"] :is([data-bf-nav-item="messages"], a[data-testid="AppTabBar_DirectMessage_Link"], a[href="/messages"], a[href="/i/chat"], [aria-label^="Direct Messages" i], [aria-label^="Messages" i], [aria-label^="Chat" i]),
-html[data-bf-enabled="true"][data-bf-hide-nav-calls="true"] header[role="banner"] nav[role="navigation"] :is([data-bf-nav-item="calls"], a[href*="calls" i], [aria-label="Calls" i]),
-html[data-bf-enabled="true"][data-bf-hide-nav-follow="true"] header[role="banner"] nav[role="navigation"] :is([data-bf-nav-item="follow"], a[href*="connect_people" i], a[href="/follow"], [aria-label="Follow" i]),
-html[data-bf-enabled="true"][data-bf-hide-nav-grok="true"] header[role="banner"] nav[role="navigation"] :is([data-bf-nav-item="grok"], a[href^="/i/grok"], [aria-label="Grok" i]),
-html[data-bf-enabled="true"][data-bf-hide-nav-lists="true"] header[role="banner"] nav[role="navigation"] :is([data-bf-nav-item="lists"], a[href$="/lists"], a[href^="/i/lists"], [aria-label="Lists" i]),
-html[data-bf-enabled="true"][data-bf-hide-nav-history="true"] header[role="banner"] nav[role="navigation"] :is([data-bf-nav-item="history"], a[href*="history" i], [aria-label="History" i], a[href*="bookmarks" i], [aria-label="Bookmarks" i]),
-html[data-bf-enabled="true"][data-bf-hide-nav-communities="true"] header[role="banner"] nav[role="navigation"] :is([data-bf-nav-item="communities"], a[href$="/communities"], a[href^="/i/communities"], [aria-label="Communities" i]),
-html[data-bf-enabled="true"][data-bf-hide-nav-premium="true"] header[role="banner"] nav[role="navigation"] :is([data-bf-nav-item="premium"], a[data-testid="premium-signup-tab"], a[href*="/i/premium"], [aria-label="Premium" i]),
-html[data-bf-enabled="true"][data-bf-hide-nav-verified-orgs="true"] header[role="banner"] nav[role="navigation"] :is([data-bf-nav-item="verifiedOrgs"], a[href*="verified-orgs"], [aria-label="Verified Orgs" i], [aria-label="Verified Organizations" i], [aria-label="Business" i]),
-html[data-bf-enabled="true"][data-bf-hide-nav-jobs="true"] header[role="banner"] nav[role="navigation"] :is([data-bf-nav-item="jobs"], a[href^="/jobs"], [aria-label="Jobs" i]),
-html[data-bf-enabled="true"][data-bf-hide-nav-creator-studio="true"] header[role="banner"] nav[role="navigation"] :is([data-bf-nav-item="creatorStudio"], a[href*="creator"], [aria-label="Creator Studio" i]),
-html[data-bf-enabled="true"][data-bf-hide-nav-profile="true"] header[role="banner"] nav[role="navigation"] :is([data-bf-nav-item="profile"], a[data-testid="AppTabBar_Profile_Link"], [aria-label="Profile" i]) {
+html[data-bf-enabled="true"][data-bf-hide-nav-home="true"] header[role="banner"] nav[role="navigation"] :is([data-bf-nav-item="home"], a[data-testid="AppTabBar_Home_Link"], a[href="/home"]),
+html[data-bf-enabled="true"][data-bf-hide-nav-explore="true"] header[role="banner"] nav[role="navigation"] :is([data-bf-nav-item="explore"], a[data-testid="AppTabBar_Explore_Link"], a[href="/explore"]),
+html[data-bf-enabled="true"][data-bf-hide-nav-notifications="true"] header[role="banner"] nav[role="navigation"] :is([data-bf-nav-item="notifications"], a[data-testid="AppTabBar_Notifications_Link"], a[href="/notifications"]),
+html[data-bf-enabled="true"][data-bf-hide-nav-messages="true"] header[role="banner"] nav[role="navigation"] :is([data-bf-nav-item="messages"], a[data-testid="AppTabBar_DirectMessage_Link"], a[href="/messages"], a[href="/i/chat"]),
+html[data-bf-enabled="true"][data-bf-hide-nav-calls="true"] header[role="banner"] nav[role="navigation"] :is([data-bf-nav-item="calls"], a[href*="calls" i]),
+html[data-bf-enabled="true"][data-bf-hide-nav-follow="true"] header[role="banner"] nav[role="navigation"] :is([data-bf-nav-item="follow"], a[href*="connect_people" i], a[href*="follow_people" i], a[href="/follow"]),
+html[data-bf-enabled="true"][data-bf-hide-nav-grok="true"] header[role="banner"] nav[role="navigation"] :is([data-bf-nav-item="grok"], a[href^="/i/grok"]),
+html[data-bf-enabled="true"][data-bf-hide-nav-lists="true"] header[role="banner"] nav[role="navigation"] :is([data-bf-nav-item="lists"], a[href$="/lists"], a[href^="/i/lists"]),
+html[data-bf-enabled="true"][data-bf-hide-nav-history="true"] header[role="banner"] nav[role="navigation"] :is([data-bf-nav-item="history"], a[href*="history" i], a[href*="bookmarks" i]),
+html[data-bf-enabled="true"][data-bf-hide-nav-communities="true"] header[role="banner"] nav[role="navigation"] :is([data-bf-nav-item="communities"], a[href$="/communities"], a[href^="/i/communities"]),
+html[data-bf-enabled="true"][data-bf-hide-nav-premium="true"] header[role="banner"] nav[role="navigation"] :is([data-bf-nav-item="premium"], a[data-testid="premium-signup-tab"], a[href*="/i/premium"]),
+html[data-bf-enabled="true"][data-bf-hide-nav-verified-orgs="true"] header[role="banner"] nav[role="navigation"] :is([data-bf-nav-item="verifiedOrgs"], a[href*="verified-orgs"], a[href^="/i/premium-business"]),
+html[data-bf-enabled="true"][data-bf-hide-nav-jobs="true"] header[role="banner"] nav[role="navigation"] :is([data-bf-nav-item="jobs"], a[href^="/jobs"]),
+html[data-bf-enabled="true"][data-bf-hide-nav-creator-studio="true"] header[role="banner"] nav[role="navigation"] :is([data-bf-nav-item="creatorStudio"], a[href*="creator"]),
+html[data-bf-enabled="true"][data-bf-hide-nav-profile="true"] header[role="banner"] nav[role="navigation"] :is([data-bf-nav-item="profile"], a[data-testid="AppTabBar_Profile_Link"]) {
   display: none !important;
 }
 
+/* === SECTION: More Menu Collapsed Items === */
 /* ============================================================================
    7. COLLAPSED ITEMS INJECTED INTO X.COM'S "MORE" MENU
    ============================================================================ */
@@ -773,14 +970,19 @@ html[data-bf-enabled="true"][data-bf-hide-nav-profile="true"] header[role="banne
   font-weight: 700;
   line-height: 24px;
   cursor: pointer;
-  transition: background-color 140ms ease;
+  transition: background-color 140ms var(--bf-ease-out);
   box-sizing: border-box;
 }
 
 .bf-more-item span { font-family: inherit; }
-.bf-more-item:is(:hover, :focus-visible) {
+.bf-more-item:hover {
   background-color: rgba(128, 128, 128, 0.14);
-  outline: none;
+}
+
+.bf-more-item:focus-visible {
+  background-color: rgba(128, 128, 128, 0.14);
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
 }
 
 .bf-more-icon {
@@ -804,6 +1006,31 @@ html[data-bf-enabled="true"][data-bf-hide-nav-profile="true"] header[role="banne
   background-color: rgba(128, 128, 128, 0.22);
 }
 
+html[data-bf-ui="xweb"] .bf-more-item {
+  gap: 12px;
+  padding: 10px 12px;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 20px;
+  border-radius: 8px;
+}
+
+html[data-bf-ui="xweb"] .bf-more-icon {
+  width: 20px;
+  height: 20px;
+}
+
+html[data-bf-ui="xweb"] .bf-more-icon svg {
+  width: 20px;
+  height: 20px;
+}
+
+html[data-bf-ui="xweb"] .bf-more-divider {
+  margin: 4px 12px;
+  background-color: var(--x-border-divider, rgba(128, 128, 128, 0.22));
+}
+
+/* === SECTION: In-Page Toast === */
 /* ============================================================================
    8. APPLE-STYLED IN-PAGE TOAST (Flat, Monochrome Tile #1d1d1f, Zero Shadow)
    ============================================================================ */
@@ -816,7 +1043,7 @@ html[data-bf-enabled="true"][data-bf-hide-nav-profile="true"] header[role="banne
   z-index: 2147483647;
   padding: 10px 20px;
   border-radius: 9999px;
-  font-family: "SF Pro Text", system-ui, -apple-system, sans-serif;
+  font-family: var(--bf-font-family, TwitterChirp, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
   font-size: 14px;
   font-weight: 400;
   letter-spacing: -0.224px;
@@ -834,9 +1061,1083 @@ html[data-bf-enabled="true"][data-bf-hide-nav-profile="true"] header[role="banne
   transform: translateX(-50%) translateY(0) scale(1);
 }
 
+/* === SECTION: Dim Theme === */
+/* ============================================================================
+   9. RESTORE X "DIM" THEME
+   Legacy fallback: atomic .r-* classes are quarantined strictly inside this
+   section to support older classic React Native Web X.com builds that lack
+   semantic data-testid or inline-style hooks. Do not use .r-* elsewhere.
+   ============================================================================ */
+
+html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"] {
+  scrollbar-color: #38444D #1E2732 !important;
+}
+
+html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"],
+html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"] body,
+html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"] #react-root,
+html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"] main[role="main"],
+html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"] [data-testid="primaryColumn"],
+html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"] [data-testid="primaryColumn"] > div,
+html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"] [data-testid="primaryColumn"] section[role="region"],
+html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"] [data-testid="cellInnerDiv"],
+html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"] [data-testid="sidebarColumn"],
+html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"] header[role="banner"],
+html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"] .r-kemksi,
+html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"] .r-16331v6,
+html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"] .bg-background,
+html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"] .jf-element .j-vdda9x11,
+html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"] [role="dialog"][id^="radix"].bg-gray-0,
+html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"] [style*="background-color: rgb(0, 0, 0)"],
+html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"] [style*="background-color: rgb(5, 5, 5)"] {
+  background-color: #15202B !important;
+}
+
+html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"] [data-testid="primaryColumn"] > div > div:first-child,
+html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"] [data-testid="TopNavBar"],
+html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"] .r-5zmot {
+  background-color: rgba(21, 32, 43, 0.85) !important;
+}
+
+html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"] [data-testid="card.wrapper"],
+html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"] #layers [data-testid="Dropdown"],
+html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"] #layers [role="menu"],
+html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"] .r-g2wdr4,
+html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"] .r-cuuowz,
+html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"] [data-testid="dm-conversation-header"] button.bg-gray-0,
+html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"] .jf-element .j-cw4uj611,
+html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"] [style*="background-color: rgb(22, 24, 28)"],
+html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"] [style*="background-color: #16181c" i] {
+  background-color: #1E2732 !important;
+}
+
+html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"] [data-testid="SearchBox_Search_Input_label"],
+html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"] .r-z32n2g,
+html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"] .r-cl2sl0,
+html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"] [data-testid="dm-search-bar"].bg-gray-0,
+html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"] [style*="background-color: rgb(32, 35, 39)"] {
+  background-color: #273340 !important;
+}
+
+html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"] .r-14tof1o,
+html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"] [data-testid="dm-conversation-item-"].bg-gray-0,
+html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"] [data-testid^="dm-conversation-item-"] .bg-gray-0 {
+  background-color: #1B242F !important;
+}
+
+html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"] .r-1hdo0pc,
+html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"] [data-testid="dm-empty-conversation-state"] .bg-gray-0 {
+  background-color: rgba(247, 249, 249, 0.1) !important;
+}
+
+html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"] .r-gu4em3,
+html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"] .r-1bnu78o,
+html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"] .r-1wh73dq {
+  background-color: #38444D !important;
+}
+
+html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"] [data-testid="dm-conversation-header"] > div:first-child.absolute > div {
+  mask-image: linear-gradient(360deg, transparent 0%, #15202B 100%) !important;
+}
+
+html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"] .r-qo02w8,
+html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"] .r-1uusn97 {
+  box-shadow: rgba(136, 153, 166, 0.2) 0px 0px 15px, rgba(136, 153, 166, 0.15) 0px 0px 3px 1px !important;
+}
+
+html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"] .scrollbar-thin-custom {
+  scrollbar-color: #38444D #1E2732 !important;
+}
+html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"] .scrollbar-thin-custom::-webkit-scrollbar-thumb {
+  background-color: #38444D !important;
+}
+html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"] .scrollbar-thin-custom::-webkit-scrollbar-track {
+  background: #1E2732 !important;
+}
+
+html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"] [style*="border-color: rgb(47, 51, 54)"],
+html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"] [style*="border-top-color: rgb(47, 51, 54)"],
+html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"] [style*="border-right-color: rgb(47, 51, 54)"],
+html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"] [style*="border-bottom-color: rgb(47, 51, 54)"],
+html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"] [style*="border-left-color: rgb(47, 51, 54)"],
+html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"] [data-testid="primaryColumn"],
+html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"] [data-testid="primaryColumn"] > div,
+html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"] [data-testid="primaryColumn"] > div > div:first-child,
+html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"] [data-testid="cellInnerDiv"],
+html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"] [data-testid="cellInnerDiv"] > div,
+html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"] [role="tablist"],
+html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"] .r-1kqtdi0,
+html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"] .r-1igl3o0,
+html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"] .r-2sztyj,
+html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"] .r-vpktly,
+html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"] .r-1roi411,
+html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"] .r-dgm4ly {
+  border-color: #38444D !important;
+}
+
+html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"] .jf-element .j-4t3tug11,
+html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"] [style*="color: rgb(231, 233, 234)"] {
+  color: #F7F9F9 !important;
+}
+
+html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"] .r-1bwzh9t,
+html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"] .jf-element .j-tibd4011,
+html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"] .public-DraftEditorPlaceholder-root,
+html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"] .public-DraftEditorPlaceholder-hasFocus,
+html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"] [data-testid="dm-container"] .text-gray-700,
+html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"] [data-testid="dm-message-list"] .text-subtext2,
+html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"] [role="dialog"][id^="radix"] .text-gray-700,
+html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"] [style*="color: rgb(113, 118, 123)"] {
+  color: #8B98A5 !important;
+}
+
+/* === SECTION: Exit Zen Pill === */
+/* ============================================================================
+   10. FLOATING EXIT ZEN PILL
+   ============================================================================ */
+
+#bf-exit-zen {
+  position: fixed;
+  bottom: 20px;
+  inset-inline-start: 20px;
+  z-index: 2147483646;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 14px;
+  border-radius: 9999px;
+  background: #1d1d1f;
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  font-family: var(--bf-font-family, TwitterChirp, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: -0.15px;
+  cursor: pointer;
+  opacity: 0.35;
+  transition: opacity 200ms cubic-bezier(0.22, 1, 0.36, 1), transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-zen-thread="true"] #bf-exit-zen {
+  display: inline-flex;
+}
+
+@starting-style {
+  html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-zen-thread="true"] #bf-exit-zen {
+    opacity: 0;
+    transform: translateY(8px) scale(0.96);
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  #bf-exit-zen:hover {
+    opacity: 1;
+  }
+}
+
+#bf-exit-zen:focus-visible {
+  opacity: 1;
+}
+
+#bf-exit-zen:active {
+  transform: scale(0.96);
+}
+
+/* === SECTION: Image Zoom & Badge === */
+/* ============================================================================
+   11. PAGE-SAFE IMAGE ZOOM
+   ============================================================================ */
+
+html[data-bf-enabled="true"][data-bf-image-zoom="true"] [data-testid="tweetPhoto"],
+html[data-bf-enabled="true"][data-bf-image-zoom="true"] [data-bf-zoom-viewport="true"] {
+  overflow: hidden !important;
+  touch-action: pan-y;
+}
+
+html[data-bf-enabled="true"][data-bf-image-zoom="true"] [data-bf-zoom-viewport="true"][data-bf-zoomed="true"] {
+  touch-action: none !important;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+html[data-bf-enabled="true"][data-bf-image-zoom="true"] [data-bf-zoom-viewport="true"][data-bf-dragging="true"] {
+  cursor: grabbing !important;
+}
+
+html[data-bf-enabled="true"][data-bf-image-zoom="true"] [data-bf-zoom-media="true"] {
+  transform-origin: 0 0 !important;
+  transition: none !important;
+}
+
+html[data-bf-enabled="true"][data-bf-image-zoom="true"] [data-bf-zoom-viewport="true"][data-bf-zoomed="true"] img[data-bf-zoom-media="true"] {
+  object-fit: contain !important;
+}
+
+html[data-bf-enabled="true"][data-bf-image-zoom="true"] [data-bf-zoom-viewport="true"][data-bf-zoomed="true"] div[data-bf-zoom-media="true"][style*="background-image"] {
+  background-size: contain !important;
+  background-repeat: no-repeat !important;
+  background-position: center !important;
+}
+
+html[data-bf-enabled="true"][data-bf-image-zoom="true"] [data-bf-zoom-viewport="true"][data-bf-zooming="true"] [data-bf-zoom-media="true"],
+html[data-bf-enabled="true"][data-bf-image-zoom="true"] [data-bf-zoom-viewport="true"][data-bf-dragging="true"] [data-bf-zoom-media="true"] {
+  will-change: transform;
+}
+
+.bf-zoom-badge {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%) scale(0.94);
+  z-index: 4;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  border: 1px solid transparent;
+  background: rgba(0, 0, 0, 0.75);
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+  color: #ffffff;
+  font-family: TwitterChirp, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  cursor: pointer;
+  pointer-events: auto;
+  opacity: 0;
+  transition:
+    opacity 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.bf-zoom-badge:hover {
+  background: rgba(26, 26, 26, 0.75);
+}
+
+.bf-zoom-badge.is-visible {
+  opacity: 1;
+  transform: translateX(-50%) scale(1);
+}
+
+:is([role="dialog"], [aria-modal="true"]) .bf-zoom-badge {
+  top: 56px;
+  inset-inline-start: 12px;
+  bottom: auto;
+  transform: scale(0.94);
+}
+
+:is([role="dialog"], [aria-modal="true"]) .bf-zoom-badge.is-visible {
+  transform: scale(1);
+}
+
+/* === SECTION: Session Gentle Curtain === */
+/* ============================================================================
+   12. CALM SESSION GENTLE CURTAIN
+   ============================================================================ */
+
+#bf-session-curtain {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483646;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(255, 255, 255, 0.72);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  font-family: var(--bf-font-family, TwitterChirp, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
+  opacity: 0;
+  transition: opacity 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+html[data-bf-x-dark="true"] #bf-session-curtain {
+  background: rgba(10, 10, 12, 0.72);
+}
+
+#bf-session-curtain[data-visible="true"] {
+  opacity: 1;
+}
+
+.bf-curtain-card {
+  width: 100%;
+  max-width: 340px;
+  padding: 28px 24px 20px;
+  border-radius: 20px;
+  background: #ffffff;
+  color: #1d1d1f;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  text-align: center;
+  transform: translateY(8px) scale(0.97);
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+html[data-bf-x-dark="true"] .bf-curtain-card {
+  background: #1d1d1f;
+  color: #f5f5f7;
+  border-color: rgba(255, 255, 255, 0.14);
+}
+
+#bf-session-curtain[data-visible="true"] .bf-curtain-card {
+  transform: translateY(0) scale(1);
+}
+
+.bf-curtain-title {
+  margin: 0 0 6px;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.3px;
+  line-height: 1.25;
+}
+
+.bf-curtain-sub {
+  margin: 0 0 22px;
+  font-size: 13.5px;
+  opacity: 0.65;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.35;
+}
+
+.bf-curtain-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  margin-bottom: 12px;
+}
+
+.bf-curtain-btn-primary,
+.bf-curtain-btn-secondary {
+  height: 38px;
+  border-radius: 9999px;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: -0.15px;
+  cursor: pointer;
+  transition: opacity 140ms var(--bf-ease-out), transform 120ms var(--bf-ease-out);
+}
+
+.bf-curtain-btn-primary {
+  flex: 1;
+  border: 0;
+  background: #1d1d1f;
+  color: #ffffff;
+}
+
+html[data-bf-x-dark="true"] .bf-curtain-btn-primary {
+  background: #f5f5f7;
+  color: #1d1d1f;
+}
+
+.bf-curtain-btn-secondary {
+  padding: 0 18px;
+  background: #f2f2f4;
+  color: #1d1d1f;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+}
+
+html[data-bf-x-dark="true"] .bf-curtain-btn-secondary {
+  background: #2c2c2e;
+  color: #f5f5f7;
+  border-color: rgba(255, 255, 255, 0.12);
+}
+
+.bf-curtain-btn-primary:active,
+.bf-curtain-btn-secondary:active {
+  transform: scale(0.97);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .bf-curtain-btn-primary:hover {
+    opacity: 0.88;
+  }
+  .bf-curtain-btn-secondary:hover {
+    opacity: 0.85;
+  }
+}
+
+.bf-curtain-link {
+  background: none;
+  border: 0;
+  padding: 4px 10px;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: inherit;
+  opacity: 0.55;
+  cursor: pointer;
+  transition: opacity 140ms var(--bf-ease-out), transform 120ms var(--bf-ease-out);
+}
+
+.bf-curtain-link:active {
+  transform: scale(0.96);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .bf-curtain-link:hover {
+    opacity: 0.9;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  html[data-bf-enabled="true"] *,
-  #bf-toast {
+  html[data-bf-enabled="true"] [data-testid="sidebarColumn"] form[role="search"],
+  html[data-bf-enabled="true"] article[data-testid="tweet"] [role="group"],
+  html[data-bf-enabled="true"] header[role="banner"] nav[role="navigation"] a > div > div:nth-child(2),
+  html[data-bf-enabled="true"] header[role="banner"] nav[role="navigation"] button > div > div:nth-child(2),
+  html[data-bf-enabled="true"] header[role="banner"] [data-testid="SideNav_AccountSwitcher_Button"] > div:nth-child(2),
+  html[data-bf-enabled="true"] header[role="banner"] [data-testid="SideNav_AccountSwitcher_Button"] > div:nth-child(3),
+  html[data-bf-enabled="true"] header[role="banner"] [data-testid="SideNav_NewTweet_Button"],
+  .bf-more-item,
+  #bf-toast,
+  #bf-session-curtain,
+  .bf-curtain-card {
+    transition-duration: 0.01ms !important;
+  }
+  #bf-exit-zen,
+  .bf-curtain-link {
+    transition-property: opacity !important;
+    transition-duration: 150ms !important;
+  }
+  .bf-zoom-badge {
+    transition: none !important;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  #bf-session-curtain {
+    background: #ffffff;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  html[data-bf-x-dark="true"] #bf-session-curtain {
+    background: #0a0a0c;
+  }
+}
+
+/* ============================================================================
+   Hide Edit Image, Full Link Previews, Plain Post Text
+   ============================================================================ */
+
+/* Hide Edit Image (Grok edit button on photos) */
+html[data-bf-enabled="true"][data-bf-hide-edit-image="true"] [data-testid="grokImgGen"],
+html[data-bf-enabled="true"][data-bf-hide-edit-image="true"] article :is(button, a):has(svg[data-icon*="grok" i], svg[data-icon*="imagine" i], svg[data-icon*="edit" i], use[href*="grok" i], use[href*="imagine" i]),
+html[data-bf-enabled="true"][data-bf-hide-edit-image="true"] [data-testid="tweetPhoto"] button:not(.bf-zoom-badge):has(svg),
+html[data-bf-enabled="true"][data-bf-hide-edit-image="true"] [data-testid="tweetPhoto"] ~ button,
+html[data-bf-enabled="true"][data-bf-hide-edit-image="true"] [data-testid="tweetPhoto"] ~ [role="button"] {
+  display: none !important;
+}
+
+/* Plain Post Text (strip bold and italic formatting in posts) */
+html[data-bf-enabled="true"][data-bf-plain-post-text="true"] div[data-testid="tweetText"] span {
+  font-style: normal !important;
+  font-weight: normal !important;
+}
+
+
+/* === SECTION: New X.com UI (xweb) === */
+/* ============================================================================
+   NEW X.COM UI (Tailwind + Base UI / xds-*)
+   Dual-architecture support alongside the classic React Native Web rules above.
+   ============================================================================ */
+
+/* Timeline Width (--x-main-column-width & --x-timeline-max-width) */
+html[data-bf-enabled="true"]:not([data-bf-route="exempt"]) body > div:has(main) {
+  --x-main-column-width: min(var(--bf-timeline-width, 700px), 100vw) !important;
+  --x-timeline-max-width: min(var(--bf-timeline-width, 700px), 100vw) !important;
+}
+
+/* Single-column centered shell when Right Sidebar is hidden or Zen Mode is ON */
+html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-show-right-sidebar="false"]:not([data-bf-zen-thread="true"])
+  div:has(> div > main + aside) {
+  grid-template-columns: minmax(auto, 1fr) minmax(0, min(var(--bf-timeline-width, 700px), 100vw)) 1fr !important;
+}
+
+html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-zen-thread="true"]
+  div:has(> div > main + aside) {
+  grid-template-columns: minmax(0, min(var(--bf-timeline-width, 700px), 100vw)) !important;
+  justify-content: center !important;
+}
+
+html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-zen-thread="true"]
+  div:has(> main + aside) {
+  grid-column-start: 1 !important;
+}
+
+html[data-bf-enabled="true"]:not([data-bf-route="exempt"]):is([data-bf-show-right-sidebar="false"], [data-bf-zen-thread="true"])
+  div:has(> main + aside) {
+  grid-template-columns: minmax(0, min(var(--bf-timeline-width, 700px), 100vw)) !important;
+  justify-content: center !important;
+}
+
+html[data-bf-enabled="true"]:not([data-bf-route="exempt"]):is([data-bf-show-right-sidebar="false"], [data-bf-zen-thread="true"])
+  main {
+  width: min(var(--bf-timeline-width, 700px), 100vw) !important;
+  max-width: min(var(--bf-timeline-width, 700px), 100vw) !important;
+}
+
+/* Keep left column balanced and right sidebar capped at 348px when Right Sidebar is ON */
+@media (min-width: 1024px) {
+  html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-show-right-sidebar="true"]:not([data-bf-zen-thread="true"])
+    div:has(> div > div > main + aside) {
+    --bf-nav-w: 256px;
+    --bf-left-reserve: 16px;
+    --bf-right-reserve: 0px;
+    width: min(calc(var(--bf-nav-w) + var(--bf-timeline-width, 700px) + 348px), calc(100vw - var(--bf-left-reserve) - var(--bf-right-reserve))) !important;
+    max-width: none !important;
+    margin-inline-start: auto !important;
+    margin-inline-end: max(var(--bf-right-reserve), calc((100vw - (var(--bf-nav-w) + var(--bf-timeline-width, 700px) + 348px)) / 2)) !important;
+  }
+
+  html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-show-right-sidebar="true"]:not([data-bf-zen-thread="true"]):is([data-bf-nav-labels="never"], [data-bf-nav-labels="on-hover"])
+    div:has(> div > div > main + aside) {
+    --bf-nav-w: 72px;
+  }
+
+  html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-show-right-sidebar="true"]:not([data-bf-zen-thread="true"]):is([data-bf-show-grok-drawer="true"], [data-bf-show-chat-drawer="true"])
+    div:has(> div > div > main + aside) {
+    --bf-right-reserve: 84px;
+  }
+
+  html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-show-right-sidebar="true"]:not([data-bf-zen-thread="true"])
+    div:has(> div > main + aside) {
+    grid-template-columns: minmax(auto, 1fr) minmax(0, auto) !important;
+  }
+
+  html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-show-right-sidebar="true"]:not([data-bf-zen-thread="true"])
+    div:has(> main + aside) {
+    grid-template-columns: minmax(0, min(var(--bf-timeline-width, 700px), 100vw)) minmax(0, 348px) !important;
+  }
+}
+
+/* Zen Mode: hide left nav column and right sidebar */
+html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-zen-thread="true"]
+  div:has(> div > div > nav[data-bf-primary-nav="true"]),
+html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-zen-thread="true"]
+  div:has(> div > nav[data-bf-primary-nav="true"]),
+html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-zen-thread="true"]
+  main + aside {
+  display: none !important;
+}
+
+/* Right Sidebar hidden: hide cards & footer, float compact Search Bar top-right */
+html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-show-right-sidebar="false"]
+  main + aside :is(section, nav[data-bf-sidebar-footer="true"], nav:has(a[href*="tos"], a[href*="privacy"], a[href*="rules"])) {
+  display: none !important;
+}
+
+html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-show-right-sidebar="false"][data-bf-show-search-bar="false"]
+  main + aside,
+html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-show-right-sidebar="false"]
+  main + aside[data-bf-has-search="false"] {
+  display: none !important;
+}
+
+html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-show-right-sidebar="false"][data-bf-show-search-bar="true"]:not([data-bf-zen-thread="true"])
+  main + aside[data-bf-has-search="true"] {
+  position: fixed !important;
+  top: 12px !important;
+  inset-inline-end: 20px !important;
+  width: 350px !important;
+  max-width: calc(100vw - 40px) !important;
+  min-width: 0 !important;
+  height: auto !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  background: transparent !important;
+  pointer-events: none !important;
+  z-index: 25 !important;
+}
+
+html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-show-right-sidebar="false"][data-bf-show-search-bar="true"]:not([data-bf-zen-thread="true"])
+  main + aside[data-bf-has-search="true"] > div,
+html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-show-right-sidebar="false"][data-bf-show-search-bar="true"]:not([data-bf-zen-thread="true"])
+  main + aside[data-bf-has-search="true"] > div > div {
+  padding: 0 !important;
+  margin: 0 !important;
+  width: 100% !important;
+}
+
+html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-show-right-sidebar="false"][data-bf-show-search-bar="true"]:not([data-bf-zen-thread="true"])
+  main + aside form[role="search"] {
+  pointer-events: auto !important;
+  margin-inline-start: auto !important;
+  transition: width 220ms var(--bf-ease-out) !important;
+}
+
+html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-show-right-sidebar="false"][data-bf-show-search-bar="true"]:not([data-bf-zen-thread="true"])
+  main + aside form[role="search"]:not(:focus-within) {
+  width: 118px !important;
+}
+
+html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-show-right-sidebar="false"][data-bf-show-search-bar="true"]:not([data-bf-zen-thread="true"])
+  main + aside form[role="search"]:focus-within {
+  width: 350px !important;
+}
+
+html[data-bf-enabled="true"][data-bf-show-search-bar="false"]
+  main + aside form[role="search"] {
+  display: none !important;
+}
+
+/* Individual right-sidebar cards hidden via dynamic toggles */
+html[data-bf-enabled="true"][data-bf-show-right-sidebar="true"]
+  main + aside [data-bf-sb-hidden="true"] {
+  display: none !important;
+}
+
+/* Header Tabs: Sticky | Unpinned | Hidden & Following Only */
+html[data-bf-enabled="true"]:is([data-bf-header-tabs="unpinned"], [data-bf-header-tabs="hidden"])
+  main header[data-page-header][data-top-chrome] {
+  position: relative !important;
+  top: auto !important;
+}
+
+html[data-bf-enabled="true"][data-bf-route="home"][data-bf-header-tabs="hidden"]
+  main header[data-page-header][data-top-chrome] {
+  display: none !important;
+}
+
+html[data-bf-enabled="true"][data-bf-route="home"][data-bf-feed-mode="following-only"]
+  main header [role="tablist"] button[role="tab"][data-pinned-timeline="for-you"] {
+  display: none !important;
+}
+
+/* Timeline & Post Borders */
+html[data-bf-enabled="true"][data-bf-hide-timeline-borders="true"]
+  main {
+  border-inline-width: 0 !important;
+}
+
+html[data-bf-enabled="true"][data-bf-hide-post-borders="true"]
+  main section ul > li[data-index],
+html[data-bf-enabled="true"][data-bf-hide-post-borders="true"]
+  main section ul > li[data-index] > div,
+html[data-bf-enabled="true"][data-bf-hide-post-borders="true"]
+  main section ul > li[data-index] article {
+  border-top-width: 0 !important;
+  border-bottom-width: 0 !important;
+}
+
+/* Inline Composer, Post Grok, Floating Grok Dock, Verified Badges */
+html[data-bf-enabled="true"][data-bf-route="home"][data-bf-hide-inline-composer="true"]
+  main div[data-media-upload-dropzone]:not(:has(article)) {
+  display: none !important;
+}
+
+html[data-bf-enabled="true"][data-bf-hide-post-grok="true"]
+  :is(
+    article button:has(svg[data-icon*="grok" i], use[href*="grok" i]),
+    article [data-bf-post-grok="true"],
+    main form button:has(svg[data-icon*="grok" i], svg[data-icon*="imagine" i], use[href*="grok" i], use[href*="imagine" i])
+  ) {
+  display: none !important;
+}
+
+html[data-bf-enabled="true"][data-bf-hide-new-posts-pill="true"]
+  :is(main, #layers, [data-base-ui-portal]) [role="status"]:has(button[aria-keyshortcuts="."]) {
+  display: none !important;
+}
+
+html[data-bf-enabled="true"][data-bf-hide-live-spaces="true"]
+  section:has(> [data-fleetline-rows]) {
+  display: none !important;
+}
+
+html[data-bf-enabled="true"][data-bf-show-grok-drawer="false"]
+  div:has(> button[data-slot="xds-dock-launcher"][data-bf-dock="grok"]),
+html[data-bf-enabled="true"][data-bf-show-grok-drawer="false"]
+  button[data-slot="xds-dock-launcher"]:is([data-bf-dock="grok"], :has([data-icon*="grok" i], use[href*="grok" i])),
+html[data-bf-enabled="true"][data-bf-show-chat-drawer="false"]
+  div:has(> button[data-slot="xds-dock-launcher"][data-bf-dock="chat"]),
+html[data-bf-enabled="true"][data-bf-show-chat-drawer="false"]
+  button[data-slot="xds-dock-launcher"]:is([data-bf-dock="chat"], :has([data-icon*="chat" i], [data-icon*="message" i], [data-icon*="dm" i], [data-icon*="mail" i], [data-icon*="envelope" i], use[href*="chat" i], use[href*="message" i], use[href*="dm" i], use[href*="mail" i])),
+html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-zen-thread="true"]
+  div:has(> button[data-slot="xds-dock-launcher"]),
+html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-zen-thread="true"]
+  button[data-slot="xds-dock-launcher"] {
+  display: none !important;
+}
+
+html[data-bf-enabled="true"][data-bf-hide-verified-badges="true"]
+  :is(main, main + aside, [role="dialog"]) :is(
+    [data-testid="icon-verified"],
+    svg[data-testid="verificationBadge"],
+    svg[data-icon*="verified" i],
+    svg:has(use[href*="verified" i]),
+    button:has(> svg[data-icon*="verified" i]),
+    span:has(> svg[data-icon*="verified" i]),
+    button:has(> svg > use[href*="verified" i]),
+    span:has(> svg > use[href*="verified" i])
+  ) {
+  display: none !important;
+}
+
+html[data-bf-enabled="true"][data-bf-hide-company-badges="true"]
+  :is(main, main + aside, [role="dialog"]) a.rounded-xs:has(img[src*="profile_images"]) {
+  display: none !important;
+}
+
+/* Post Typography, Font Size & Plain Post Text (new DOM) */
+html[data-bf-enabled="true"]:is([data-bf-font-family="system"], [data-bf-font-family="serif"], [data-bf-font-family="mono"])
+  article div.letterforms-chirp,
+html[data-bf-enabled="true"]:is([data-bf-font-family="system"], [data-bf-font-family="serif"], [data-bf-font-family="mono"])
+  article div.letterforms-chirp span {
+  font-family: var(--bf-font-family) !important;
+}
+
+html[data-bf-enabled="true"][data-bf-custom-font-size="true"]
+  article div.letterforms-chirp,
+html[data-bf-enabled="true"][data-bf-custom-font-size="true"]
+  article div.letterforms-chirp span {
+  font-size: var(--bf-font-size, 15px) !important;
+  line-height: 1.5 !important;
+}
+
+html[data-bf-enabled="true"][data-bf-plain-post-text="true"]
+  article div.letterforms-chirp span {
+  font-style: normal !important;
+  font-weight: normal !important;
+}
+
+/* Ads, Unread Dots & Subscribe to Premium (xweb) */
+html[data-bf-enabled="true"][data-bf-hide-promoted="true"]
+  main section ul > li[data-index][data-bf-hidden="promoted"],
+html[data-bf-enabled="true"][data-bf-hide-suggestions="true"]
+  main section ul > li[data-index][data-bf-hidden="suggestion"],
+html[data-bf-enabled="true"][data-bf-hide-discover-more="true"]
+  main section ul > li[data-index][data-bf-hidden="discover"],
+html[data-bf-enabled="true"][data-bf-route="home"][data-bf-hide-home-reposts="true"]
+  main section ul > li[data-index][data-bf-hidden="repost"],
+html[data-bf-enabled="true"]:is([data-bf-hide-upgrade-nags="true"], [data-bf-hide-verified-nags="true"])
+  main section ul > li[data-index][data-bf-hidden="upgrade"],
+html[data-bf-enabled="true"]:is([data-bf-hide-upgrade-nags="true"], [data-bf-hide-analytics-upsells="true"])
+  main section ul > li[data-index][data-bf-hidden="analytics-upsell"],
+html[data-bf-enabled="true"]:is([data-bf-hide-upgrade-nags="true"], [data-bf-hide-creator-subs="true"])
+  main section ul > li[data-index][data-bf-hidden="creator-sub"],
+html[data-bf-enabled="true"][data-bf-route="home"][data-bf-hide-inline-composer="true"]
+  main section ul > li[data-index][data-bf-hidden="inline-composer"] {
+  height: 1px !important;
+  min-height: 0 !important;
+  overflow: hidden !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+html[data-bf-enabled="true"][data-bf-hide-promoted="true"]
+  main [data-navigation-stop][data-href][data-bf-hidden="promoted"] {
+  display: none !important;
+}
+
+html[data-bf-enabled="true"][data-bf-hide-unread-badges="true"]
+  :is(
+    nav[data-bf-primary-nav="true"] span.bg-btn-brand:is([aria-label], [aria-hidden="true"], .rounded-full),
+    button[data-bf-account-menu="true"] span.bg-btn-brand,
+    [data-slot="xds-dock-launcher"] span.bg-btn-brand
+  ) {
+  display: none !important;
+}
+
+html[data-bf-enabled="true"]:is([data-bf-hide-upgrade-nags="true"], [data-bf-hide-verified-nags="true"])
+  :is(
+    main + aside section:has(a[href*="/i/premium"], a[href*="/i/verified"]),
+    header[data-page-header] a[data-slot="xds-button"][href*="/i/premium"],
+    main a[data-slot="xds-button"][href*="/i/premium"],
+    [data-slot="xds-menu-content"]:has([data-icon="icon-trashcan"]):has([data-icon="icon-pin"]) [data-slot="xds-menu-item"]:has([data-icon="icon-sparkles"], [data-icon="icon-edit-line"])
+  ) {
+  display: none !important;
+}
+
+/* Left Sidebar Items (ON = visible) */
+html[data-bf-enabled="true"][data-bf-show-x-logo="false"]
+  div:has(> div > nav[data-bf-primary-nav="true"]) > :is(div, h1):has(> a[href="/home"]),
+html[data-bf-enabled="true"][data-bf-show-x-logo="false"]
+  div:has(> div > nav[data-bf-primary-nav="true"]) > :is(div, h1) > a[href="/home"],
+html[data-bf-enabled="true"][data-bf-show-post-button="false"]
+  a[href="/compose/post"],
+html[data-bf-enabled="true"][data-bf-show-account-switcher="false"]
+  button[data-bf-account-menu="true"] {
+  display: none !important;
+}
+
+/* Engagement Counts & Hover Post Actions (xweb: collapse count span so hover pill hugs only the icon) */
+html[data-bf-enabled="true"][data-bf-hide-engagements="true"]
+  article [role="group"] [data-engagement-action] .x-engagement-pill > span:has(.x-animated-count-visual),
+html[data-bf-enabled="true"][data-bf-hide-engagements="false"][data-bf-hide-reply-count="true"]
+  article [role="group"] [data-engagement-action="reply"] .x-engagement-pill > span:has(.x-animated-count-visual),
+html[data-bf-enabled="true"][data-bf-hide-engagements="false"][data-bf-hide-repost-count="true"]
+  article [role="group"] [data-engagement-action="retweet"] .x-engagement-pill > span:has(.x-animated-count-visual),
+html[data-bf-enabled="true"][data-bf-hide-engagements="false"][data-bf-hide-like-count="true"]
+  article [role="group"] [data-engagement-action="like"] .x-engagement-pill > span:has(.x-animated-count-visual) {
+  display: none !important;
+}
+
+html[data-bf-enabled="true"][data-bf-hide-engagements="true"]
+  article [role="group"] [data-engagement-action] .x-engagement-pill,
+html[data-bf-enabled="true"][data-bf-hide-engagements="false"][data-bf-hide-reply-count="true"]
+  article [role="group"] [data-engagement-action="reply"] .x-engagement-pill,
+html[data-bf-enabled="true"][data-bf-hide-engagements="false"][data-bf-hide-repost-count="true"]
+  article [role="group"] [data-engagement-action="retweet"] .x-engagement-pill,
+html[data-bf-enabled="true"][data-bf-hide-engagements="false"][data-bf-hide-like-count="true"]
+  article [role="group"] [data-engagement-action="like"] .x-engagement-pill {
+  width: 36px !important;
+  padding-inline: 0 !important;
+  justify-content: center !important;
+}
+
+html[data-bf-enabled="true"]:is([data-bf-hide-engagements="true"], [data-bf-hide-view-counts="true"])
+  article [role="group"] > div:has(> a[href$="/analytics"]),
+html[data-bf-enabled="true"]:is([data-bf-hide-engagements="true"], [data-bf-hide-view-counts="true"])
+  article a[href$="/analytics"] {
+  display: none !important;
+}
+
+html[data-bf-enabled="true"][data-bf-hover-post-actions="true"]
+  article [role="group"] {
+  opacity: 0 !important;
+  transition: opacity 180ms var(--bf-ease-out) !important;
+}
+
+html[data-bf-enabled="true"][data-bf-hover-post-actions="true"]
+  article:is(:hover, :focus-within) [role="group"] {
+  opacity: 1 !important;
+}
+
+/* Left Sidebar Style: Never | On-Hover | Always, Spacing & Center Vertically */
+html[data-bf-enabled="true"][data-bf-nav-labels="on-hover"]
+  div:has(> div > div > nav[data-bf-primary-nav="true"]) {
+  width: 72px !important;
+  overflow: visible !important;
+}
+
+html[data-bf-enabled="true"][data-bf-nav-labels="never"]
+  div:has(> div > nav[data-bf-primary-nav="true"]),
+html[data-bf-enabled="true"][data-bf-nav-labels="on-hover"]
+  div:has(> div > nav[data-bf-primary-nav="true"]):not(:hover),
+html[data-bf-enabled="true"][data-bf-nav-labels="on-hover"][data-bf-route="exempt"]
+  div:has(> div > nav[data-bf-primary-nav="true"]) {
+  --x-sidebar-open: 0 !important;
+}
+
+html[data-bf-enabled="true"][data-bf-nav-labels="on-hover"]:not([data-bf-route="exempt"])
+  div:has(> div > nav[data-bf-primary-nav="true"]):hover {
+  --x-sidebar-open: 1 !important;
+  z-index: 30 !important;
+}
+
+html[data-bf-enabled="true"][data-bf-nav-labels="on-hover"]:not([data-bf-route="exempt"])
+  div:has(> div > nav[data-bf-primary-nav="true"]) {
+  transition: --x-sidebar-open 220ms var(--bf-ease-out) !important;
+}
+
+html[data-bf-enabled="true"][data-bf-nav-labels="on-hover"]:not([data-bf-route="exempt"])
+  div:has(> div > nav[data-bf-primary-nav="true"]) > div:has(> nav[data-bf-primary-nav="true"]),
+html[data-bf-enabled="true"][data-bf-nav-labels="on-hover"]:not([data-bf-route="exempt"])
+  div:has(> div > nav[data-bf-primary-nav="true"]) > div:has(> button[data-bf-account-menu="true"]) {
+  transition:
+    --x-sidebar-open 220ms var(--bf-ease-out),
+    width 220ms var(--bf-ease-out),
+    background-color 220ms var(--bf-ease-out) !important;
+}
+
+html[data-bf-enabled="true"][data-bf-nav-labels="on-hover"]:not([data-bf-route="exempt"])
+  div:has(> div > nav[data-bf-primary-nav="true"]) > div:has(> nav[data-bf-primary-nav="true"]):not(:hover),
+html[data-bf-enabled="true"][data-bf-nav-labels="on-hover"]:not([data-bf-route="exempt"])
+  div:has(> div > nav[data-bf-primary-nav="true"]) > div:has(> button[data-bf-account-menu="true"]):not(:hover) {
+  --x-sidebar-open: 0 !important;
+  --x-sidebar-expanded: 0 !important;
+  width: 72px !important;
+}
+
+html[data-bf-enabled="true"][data-bf-nav-labels="on-hover"]:not([data-bf-route="exempt"])
+  div:has(> div > nav[data-bf-primary-nav="true"]) > div:has(> nav[data-bf-primary-nav="true"]):hover,
+html[data-bf-enabled="true"][data-bf-nav-labels="on-hover"]:not([data-bf-route="exempt"])
+  div:has(> div > nav[data-bf-primary-nav="true"]) > div:has(> button[data-bf-account-menu="true"]):hover {
+  --x-sidebar-open: 1 !important;
+  --x-sidebar-expanded: 1 !important;
+  width: 256px !important;
+  background-color: var(--x-bg-primary) !important;
+  border-radius: 16px;
+}
+
+html[data-bf-enabled="true"][data-bf-nav-labels="on-hover"]:not([data-bf-route="exempt"])
+  nav[data-bf-primary-nav="true"] :is(a, button) > span > span:nth-child(2),
+html[data-bf-enabled="true"][data-bf-nav-labels="on-hover"]:not([data-bf-route="exempt"])
+  button[data-bf-account-menu="true"] > span:nth-child(2) {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  transition: opacity 160ms var(--bf-ease-out) !important;
+}
+
+html[data-bf-enabled="true"][data-bf-nav-labels="on-hover"]:not([data-bf-route="exempt"])
+  div:has(> nav[data-bf-primary-nav="true"]):hover nav[data-bf-primary-nav="true"] :is(a, button) > span > span:nth-child(2),
+html[data-bf-enabled="true"][data-bf-nav-labels="on-hover"]:not([data-bf-route="exempt"])
+  div:has(> button[data-bf-account-menu="true"]):hover button[data-bf-account-menu="true"] > span:nth-child(2) {
+  opacity: 1 !important;
+  pointer-events: auto !important;
+  transition: opacity 180ms var(--bf-ease-out) 40ms !important;
+}
+
+html[data-bf-enabled="true"][data-bf-nav-spacing="compact"]
+  nav[data-bf-primary-nav="true"] :is(a, button) {
+  height: 38px !important;
+  min-height: 0 !important;
+  padding-top: 0 !important;
+  padding-bottom: 0 !important;
+  margin-top: 0 !important;
+  margin-bottom: 0 !important;
+}
+
+html[data-bf-enabled="true"][data-bf-nav-spacing="compact"]
+  nav[data-bf-primary-nav="true"] :is(a, button) > span {
+  padding-top: 5px !important;
+  padding-bottom: 5px !important;
+}
+
+html[data-bf-enabled="true"][data-bf-nav-spacing="relaxed"]
+  nav[data-bf-primary-nav="true"] :is(a, button) {
+  height: 56px !important;
+  padding-top: 0 !important;
+  padding-bottom: 0 !important;
+}
+
+html[data-bf-enabled="true"][data-bf-center-nav="true"]
+  div:has(> div > nav[data-bf-primary-nav="true"]) > div:first-child:not(:has(> nav[data-bf-primary-nav="true"])) {
+  margin-top: auto !important;
+}
+
+html[data-bf-enabled="true"][data-bf-center-nav="true"]
+  div:has(> nav[data-bf-primary-nav="true"]) {
+  flex: 0 1 auto !important;
+  container-type: inline-size !important;
+  justify-content: flex-start !important;
+  margin-bottom: auto !important;
+}
+
+html[data-bf-enabled="true"][data-bf-center-nav="true"]
+  div:has(> div > nav[data-bf-primary-nav="true"]) > div:last-child:not(:has(> nav[data-bf-primary-nav="true"])) {
+  margin-top: 0 !important;
+}
+
+html[data-bf-enabled="true"][data-bf-center-nav="true"][data-bf-show-x-logo="false"]
+  div:has(> nav[data-bf-primary-nav="true"]) {
+  margin-top: auto !important;
+}
+
+/* Individual Left Nav Item Hiding (Zero-Flash + Dynamic, new DOM) */
+html[data-bf-enabled="true"] :is(nav[data-bf-primary-nav="true"], nav:has(a[href="/home"], a[href="/explore"])) [data-bf-nav-hidden="true"],
+html[data-bf-enabled="true"][data-bf-hide-nav-home="true"] :is(nav[data-bf-primary-nav="true"], nav:has(a[href="/home"], a[href="/explore"])) :is([data-bf-nav-item="home"], a[href="/home"]),
+html[data-bf-enabled="true"][data-bf-hide-nav-explore="true"] :is(nav[data-bf-primary-nav="true"], nav:has(a[href="/home"], a[href="/explore"])) :is([data-bf-nav-item="explore"], a[href="/explore"]),
+html[data-bf-enabled="true"][data-bf-hide-nav-notifications="true"] :is(nav[data-bf-primary-nav="true"], nav:has(a[href="/home"], a[href="/explore"])) :is([data-bf-nav-item="notifications"], a[href="/notifications"]),
+html[data-bf-enabled="true"][data-bf-hide-nav-messages="true"] :is(nav[data-bf-primary-nav="true"], nav:has(a[href="/home"], a[href="/explore"])) :is([data-bf-nav-item="messages"], a[href="/messages"], a[href="/i/chat"]),
+html[data-bf-enabled="true"][data-bf-hide-nav-calls="true"] :is(nav[data-bf-primary-nav="true"], nav:has(a[href="/home"], a[href="/explore"])) :is([data-bf-nav-item="calls"], a[href*="calls" i]),
+html[data-bf-enabled="true"][data-bf-hide-nav-follow="true"] :is(nav[data-bf-primary-nav="true"], nav:has(a[href="/home"], a[href="/explore"])) :is([data-bf-nav-item="follow"], a[href*="connect_people" i], a[href*="follow_people" i], a[href="/follow"]),
+html[data-bf-enabled="true"][data-bf-hide-nav-grok="true"] :is(nav[data-bf-primary-nav="true"], nav:has(a[href="/home"], a[href="/explore"])) :is([data-bf-nav-item="grok"], a[href^="/i/grok"]),
+html[data-bf-enabled="true"][data-bf-hide-nav-lists="true"] :is(nav[data-bf-primary-nav="true"], nav:has(a[href="/home"], a[href="/explore"])) :is([data-bf-nav-item="lists"], a[href$="/lists"], a[href^="/i/lists"]),
+html[data-bf-enabled="true"][data-bf-hide-nav-history="true"] :is(nav[data-bf-primary-nav="true"], nav:has(a[href="/home"], a[href="/explore"])) :is([data-bf-nav-item="history"], a[href*="history" i], a[href*="bookmarks" i]),
+html[data-bf-enabled="true"][data-bf-hide-nav-communities="true"] :is(nav[data-bf-primary-nav="true"], nav:has(a[href="/home"], a[href="/explore"])) :is([data-bf-nav-item="communities"], a[href$="/communities"], a[href^="/i/communities"]),
+html[data-bf-enabled="true"][data-bf-hide-nav-premium="true"] :is(nav[data-bf-primary-nav="true"], nav:has(a[href="/home"], a[href="/explore"])) :is([data-bf-nav-item="premium"], a[data-testid="premium-signup-tab"], a[href*="/i/premium"]),
+html[data-bf-enabled="true"][data-bf-hide-nav-verified-orgs="true"] :is(nav[data-bf-primary-nav="true"], nav:has(a[href="/home"], a[href="/explore"])) :is([data-bf-nav-item="verifiedOrgs"], a[href*="verified-orgs"], a[href^="/i/premium-business"]),
+html[data-bf-enabled="true"][data-bf-hide-nav-jobs="true"] :is(nav[data-bf-primary-nav="true"], nav:has(a[href="/home"], a[href="/explore"])) :is([data-bf-nav-item="jobs"], a[href^="/jobs"]),
+html[data-bf-enabled="true"][data-bf-hide-nav-creator-studio="true"] :is(nav[data-bf-primary-nav="true"], nav:has(a[href="/home"], a[href="/explore"])) :is([data-bf-nav-item="creatorStudio"], a[href*="creator"]),
+html[data-bf-enabled="true"][data-bf-hide-nav-profile="true"] :is(nav[data-bf-primary-nav="true"], nav:has(a[href="/home"], a[href="/explore"])) :is([data-bf-nav-item="profile"], a:has([data-icon*="person" i], [data-icon*="profile" i], [data-icon*="user" i], use[href*="person" i], use[href*="profile" i])) {
+  display: none !important;
+}
+
+/* Transparent Search Bar (new DOM) */
+html[data-bf-enabled="true"][data-bf-transparent-search="true"]
+  main + aside form[role="search"]:not(:focus-within) > div[role="group"] {
+  background-color: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+}
+
+/* Dim Theme (new DOM surfaces & CSS variables) */
+html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"] {
+  --x-bg-primary: #15202B !important;
+  --x-bg-secondary: #1E2732 !important;
+  --x-bg-elevated: #1E2732 !important;
+  --x-bg-modal: #1E2732 !important;
+  --x-border-normal: #38444D !important;
+  --x-border-divider: #38444D !important;
+  --x-border-subtle: #38444D !important;
+  --x-bg-alpha-95: rgba(21, 32, 43, 0.95) !important;
+  --x-bg-alpha-80: rgba(21, 32, 43, 0.85) !important;
+  --x-bg-alpha-50: rgba(21, 32, 43, 0.5) !important;
+  --x-bg-alpha-40: rgba(21, 32, 43, 0.4) !important;
+}
+
+html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"]
+  :is(.border-divider, .border-normal, main, main [data-navigation-stop][data-href]),
+html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"]
+  main section ul > li[data-index] {
+  border-color: #38444D !important;
+}
+
+html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"] main,
+html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"][data-bf-show-right-sidebar="true"] main + aside,
+html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"] main + aside section.bg-primary,
+html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"] .bg-primary {
+  background-color: #15202B !important;
+}
+
+html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-show-right-sidebar="false"][data-bf-show-search-bar="true"]:not([data-bf-zen-thread="true"])
+  main + aside[data-bf-has-search="true"] > div,
+html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-show-right-sidebar="false"][data-bf-show-search-bar="true"]:not([data-bf-zen-thread="true"])
+  main + aside[data-bf-has-search="true"] div:has(> form[role="search"]) {
+  background: transparent !important;
+  background-color: transparent !important;
+}
+
+html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"] main header.x-page-header-surface {
+  background-color: rgba(21, 32, 43, 0.85) !important;
+}
+
+html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"] [role="menu"],
+html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"] [role="dialog"] {
+  background-color: #1E2732 !important;
+}
+
+/* Dynamic Feed Filters, Follower Counts, Upgrade Sub-Toggles, Edit Image & Photo Zoom (xweb) */
+html[data-bf-enabled="true"][data-bf-route="home"][data-bf-hide-home-reposts="true"]
+  main [data-navigation-stop][data-href][data-bf-hidden="repost"],
+html[data-bf-enabled="true"][data-bf-hide-suggestions="true"]
+  main [data-navigation-stop][data-href][data-bf-hidden="suggestion"],
+html[data-bf-enabled="true"][data-bf-hide-discover-more="true"]
+  main [data-navigation-stop][data-href][data-bf-hidden="discover"],
+html[data-bf-enabled="true"][data-bf-route="profile"][data-bf-hide-suggestions="true"]
+  main section:has([data-who-to-follow]),
+html[data-bf-enabled="true"][data-bf-hide-follower-counts="true"]
+  :is(main, [data-base-ui-portal]) a:is([href$="/following"], [href$="/followers"], [href$="/verified_followers"]) > :first-child > :first-child,
+html[data-bf-enabled="true"][data-bf-hide-follower-counts="true"]
+  :is(main, [data-base-ui-portal]) a:is([href$="/following"], [href$="/followers"], [href$="/verified_followers"]) > span:first-child:not(:only-child),
+html[data-bf-enabled="true"]:is([data-bf-hide-upgrade-nags="true"], [data-bf-hide-creator-subs="true"])
+  [data-slot="xds-menu-item"]:has([data-icon="icon-superfollow"]),
+html[data-bf-enabled="true"][data-bf-hide-edit-image="true"]
+  :is(
+    article button:has(svg[data-icon*="grok" i], svg[data-icon*="imagine" i], use[href*="grok" i], use[href*="imagine" i]),
+    a[data-slot="xds-button"][href^="https://grok.com/imagine"],
+    a[href^="/i/imagine"]
+  ) {
+  display: none !important;
+}
+
+html[data-bf-enabled="true"][data-bf-image-zoom="true"]
+  article a[href*="/photo/"]:has(img[src*="pbs.twimg.com/media"]) {
+  overflow: hidden !important;
+  touch-action: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-bf-enabled="true"] main + aside form[role="search"],
+  html[data-bf-enabled="true"] article [role="group"],
+  html[data-bf-enabled="true"] div:has(> div > nav[data-bf-primary-nav="true"]) {
     transition-duration: 0.01ms !important;
   }
 }
