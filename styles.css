@@ -438,7 +438,9 @@ html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-zen-thread="t
    11. PAGE-SAFE IMAGE ZOOM
    ============================================================================ */
 
-html[data-bf-enabled="true"][data-bf-image-zoom="true"] [data-testid="tweetPhoto"],
+/* At rest (1x) vertical touch scrolling must pass through the photo:
+   touch-action stays pan-y. It becomes none ONLY while actually zoomed,
+   so one-finger pan works when zoomed without trapping timeline scroll. */
 html[data-bf-enabled="true"][data-bf-image-zoom="true"] [data-bf-zoom-viewport="true"] {
   overflow: hidden !important;
   touch-action: pan-y;
@@ -464,14 +466,23 @@ html[data-bf-enabled="true"][data-bf-image-zoom="true"] [data-bf-zoom-viewport="
   object-fit: contain !important;
 }
 
-html[data-bf-enabled="true"][data-bf-image-zoom="true"] [data-bf-zoom-viewport="true"][data-bf-zoomed="true"] div[data-bf-zoom-media="true"][style*="background-image"] {
-  background-size: contain !important;
-  background-repeat: no-repeat !important;
-  background-position: center !important;
+/* Barefeed HD overlay (zoom.js): decoded original shown on our own <img>
+   above the React-owned source image; never intercepts touches. */
+html[data-bf-enabled="true"][data-bf-image-zoom="true"] img[data-bf-zoom-hd="true"] {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: contain !important;
+  pointer-events: none !important;
+  transform-origin: 0 0 !important;
+  transition: none !important;
+  z-index: 1 !important;
 }
 
 html[data-bf-enabled="true"][data-bf-image-zoom="true"] [data-bf-zoom-viewport="true"][data-bf-zooming="true"] [data-bf-zoom-media="true"],
-html[data-bf-enabled="true"][data-bf-image-zoom="true"] [data-bf-zoom-viewport="true"][data-bf-dragging="true"] [data-bf-zoom-media="true"] {
+html[data-bf-enabled="true"][data-bf-image-zoom="true"] [data-bf-zoom-viewport="true"][data-bf-dragging="true"] [data-bf-zoom-media="true"],
+html[data-bf-enabled="true"][data-bf-image-zoom="true"] [data-bf-zoom-viewport="true"][data-bf-zoomed="true"] img[data-bf-zoom-hd="true"] {
   will-change: transform;
 }
 
@@ -715,12 +726,21 @@ html[data-bf-x-dark="true"] .bf-curtain-btn-secondary {
    Hide Edit Image, Full Link Previews, Plain Post Text
    ============================================================================ */
 
-/* Hide Edit Image (Grok edit button on photos) */
-html[data-bf-enabled="true"][data-bf-hide-edit-image="true"] [data-testid="grokImgGen"],
-html[data-bf-enabled="true"][data-bf-hide-edit-image="true"] article :is(button, a):has(svg[data-icon*="grok" i], svg[data-icon*="imagine" i], svg[data-icon*="edit" i], use[href*="grok" i], use[href*="imagine" i]),
-html[data-bf-enabled="true"][data-bf-hide-edit-image="true"] [data-testid="tweetPhoto"] button:not(.bf-zoom-badge):has(svg),
-html[data-bf-enabled="true"][data-bf-hide-edit-image="true"] [data-testid="tweetPhoto"] ~ button,
-html[data-bf-enabled="true"][data-bf-hide-edit-image="true"] [data-testid="tweetPhoto"] ~ [role="button"] {
+/* Hide Edit Image: strictly the edit/imagine button ON a photo/media
+   container, plus /i/imagine & grok.com/imagine links. Generic Grok
+   buttons elsewhere belong to the separate Hide Post Grok toggle. */
+html[data-bf-enabled="true"][data-bf-hide-edit-image="true"]
+  article a[href*="/photo/"] :is(button, [role="button"]):not(.bf-zoom-badge):has(
+    svg[data-icon*="edit" i], svg[data-icon*="imagine" i], svg[data-icon*="grok" i],
+    use[href*="edit" i], use[href*="imagine" i], use[href*="grok" i]
+  ),
+html[data-bf-enabled="true"][data-bf-hide-edit-image="true"]
+  [aria-modal="true"] :is(button, [role="button"]):not(.bf-zoom-badge):has(
+    svg[data-icon*="edit" i], svg[data-icon*="imagine" i],
+    use[href*="edit" i], use[href*="imagine" i]
+  ),
+html[data-bf-enabled="true"][data-bf-hide-edit-image="true"]
+  a:is([href^="/i/imagine"], [href^="https://grok.com/imagine"]) {
   display: none !important;
 }
 
@@ -978,17 +998,35 @@ html[data-bf-enabled="true"][data-bf-hide-verified-badges="true"]
   display: none !important;
 }
 
+/* Tailwind class first (rounded-xs), structural fallback second: the
+   small square affiliate badge link inside the author name header, so a
+   Tailwind rename alone never silently breaks this toggle. */
 html[data-bf-enabled="true"][data-bf-hide-company-badges="true"]
-  :is(main, [data-bf-shell="sidebar"], [role="dialog"]) a.rounded-xs:has(img[src*="profile_images"]) {
+  :is(main, [data-bf-shell="sidebar"], [role="dialog"]) a.rounded-xs:has(img[src*="profile_images"]),
+html[data-bf-enabled="true"][data-bf-hide-company-badges="true"]
+  :is([data-testid="User-Name"], [data-testid="UserName"]) a:has(img[src*="profile_images"]) {
   display: none !important;
 }
 
 /* Post Typography, Font Size & Plain Post Text (new DOM) */
+html[data-bf-enabled="true"]:is([data-bf-font-family="system"], [data-bf-font-family="serif"], [data-bf-font-family="mono"]) {
+  --x-font-family: var(--bf-font-family) !important;
+  --font-family: var(--bf-font-family) !important;
+}
+
+html[data-bf-enabled="true"]:is([data-bf-font-family="system"], [data-bf-font-family="serif"], [data-bf-font-family="mono"])
+  :is(body, main, aside, nav, [role="dialog"]),
 html[data-bf-enabled="true"]:is([data-bf-font-family="system"], [data-bf-font-family="serif"], [data-bf-font-family="mono"])
   article div.letterforms-chirp,
 html[data-bf-enabled="true"]:is([data-bf-font-family="system"], [data-bf-font-family="serif"], [data-bf-font-family="mono"])
   article div.letterforms-chirp span {
   font-family: var(--bf-font-family) !important;
+}
+
+/* Custom font never replaces monospace code elements */
+html[data-bf-enabled="true"]:is([data-bf-font-family="system"], [data-bf-font-family="serif"], [data-bf-font-family="mono"])
+  :is(body, main, aside, nav, [role="dialog"]) :is(code, pre, kbd) {
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace !important;
 }
 
 html[data-bf-enabled="true"][data-bf-custom-font-size="true"]
@@ -1000,7 +1038,7 @@ html[data-bf-enabled="true"][data-bf-custom-font-size="true"]
 }
 
 html[data-bf-enabled="true"][data-bf-plain-post-text="true"]
-  article div.letterforms-chirp span {
+  :is(article div.letterforms-chirp, article [data-testid="tweetText"]) :is(span, strong, b, em, i) {
   font-style: normal !important;
   font-weight: normal !important;
 }
@@ -1044,11 +1082,21 @@ html[data-bf-enabled="true"][data-bf-hide-promoted="true"]
   display: none !important;
 }
 
+/* Tailwind class first (bg-btn-brand), structural fallbacks second:
+   the polite live-region count and the empty dot inside a stamped nav
+   item / account menu / dock launcher, so a Tailwind rename alone
+   never silently breaks this toggle. */
 html[data-bf-enabled="true"][data-bf-hide-unread-badges="true"]
   :is(
     nav[data-bf-primary-nav="true"] span.bg-btn-brand:is([aria-label], [aria-hidden="true"], .rounded-full),
     button[data-bf-account-menu="true"] span.bg-btn-brand,
-    [data-slot="xds-dock-launcher"] span.bg-btn-brand
+    [data-slot="xds-dock-launcher"] span.bg-btn-brand,
+    [data-bf-nav-item] [aria-live="polite"],
+    [data-bf-account-menu="true"] [aria-live="polite"],
+    [data-slot="xds-dock-launcher"] [aria-live="polite"],
+    [data-bf-nav-item] span.rounded-full:empty,
+    [data-bf-account-menu="true"] span.rounded-full:empty,
+    [data-slot="xds-dock-launcher"] span.rounded-full:empty
   ) {
   display: none !important;
 }
@@ -1321,6 +1369,15 @@ html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"] .b
   background-color: #15202B !important;
 }
 
+/* Dim Theme: kill dark-mode gradient washes on sidebar panels so the
+   flat --x-* surfaces above stay clean (variable overrides stay as-is). */
+html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"]
+  [data-bf-shell="sidebar"] :is(section, .bg-primary),
+html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"]
+  [data-bf-shell="sidebar"] {
+  background-image: none !important;
+}
+
 html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-show-right-sidebar="false"][data-bf-show-search-bar="true"]:not([data-bf-zen-thread="true"])
   [data-bf-shell="sidebar"][data-bf-has-search="true"] > div,
 html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-show-right-sidebar="false"][data-bf-show-search-bar="true"]:not([data-bf-zen-thread="true"])
@@ -1349,19 +1406,21 @@ html[data-bf-enabled="true"][data-bf-hide-discover-more="true"]
 html[data-bf-enabled="true"][data-bf-route="profile"][data-bf-hide-suggestions="true"]
   main section:has([data-who-to-follow]),
 html[data-bf-enabled="true"]:is([data-bf-hide-upgrade-nags="true"], [data-bf-hide-creator-subs="true"])
-  [data-slot="xds-menu-item"]:has([data-icon="icon-superfollow"]),
-html[data-bf-enabled="true"][data-bf-hide-edit-image="true"]
-  :is(
-    article button:has(svg[data-icon*="grok" i], svg[data-icon*="imagine" i], use[href*="grok" i], use[href*="imagine" i]),
-    a[data-slot="xds-button"][href^="https://grok.com/imagine"],
-    a[href^="/i/imagine"]
-  ) {
+  [data-slot="xds-menu-item"]:has([data-icon="icon-superfollow"]) {
   display: none !important;
 }
 
+/* Inline xweb photos (incl. carousel slides stamped as zoom viewports):
+   pan-y at rest so touchscreen timeline scroll works over photos;
+   touch-action none only while zoomed past 1x. */
 html[data-bf-enabled="true"][data-bf-image-zoom="true"]
   article a[href*="/photo/"]:has(img[src*="pbs.twimg.com/media"]) {
   overflow: hidden !important;
+  touch-action: pan-y;
+}
+
+html[data-bf-enabled="true"][data-bf-image-zoom="true"]
+  article a[href*="/photo/"]:has(img[src*="pbs.twimg.com/media"])[data-bf-zoomed="true"] {
   touch-action: none !important;
 }
 

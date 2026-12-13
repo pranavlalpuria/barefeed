@@ -5,7 +5,7 @@
 
   let getSettingsFn = () => ({});
   let getSelectorsFn = () => ({
-    cell: '[data-testid="cellInnerDiv"], li[data-index]',
+    cell: 'main section ul > li[data-index], main [data-navigation-stop][data-href]',
     modal: '[aria-modal="true"], [role="dialog"][data-slot="xds-modal-surface"]'
   });
 
@@ -36,15 +36,130 @@
 
   // === SECTION: Target Resolution & Viewport State ===
 
+  // Same photo at another size/format is the same image. Dropping the
+  // format/name query params stops React query-only swaps on a lightbox
+  // slide from snapping zoom back to 1x (a genuinely new photo still resets).
+  function canonicalMediaUrl(rawUrl) {
+    if (!rawUrl) return '';
+    try {
+      const u = new URL(rawUrl);
+      u.searchParams.delete('format');
+      u.searchParams.delete('name');
+      return u.toString();
+    } catch {
+      return String(rawUrl).split('?')[0];
+    }
+  }
+
+  function removeHdOverlay(state) {
+    if (!state) return;
+    state.hdEl?.remove();
+    state.hdEl = null;
+    state.upgradedSrc = '';
+  }
+
+  // Avatars, emojis, and our own HD overlay are never zoom source media.
+  function isAvatarOrEmojiImg(img) {
+    if (!img) return true;
+    if (img.getAttribute?.('data-bf-zoom-hd') === 'true') return true;
+    if (/\/profile_images\/|\/emoji\//i.test(img.src || '')) return true;
+    if (img.closest?.('[data-slot*="avatar" i]')) return true;
+    return false;
+  }
+
   function collectMediaEls(scope) {
-    const raw = Array.from(scope.querySelectorAll('div[style*="background-image"], img'));
-    return raw.filter((el) => {
-      if (raw.some((other) => other !== el && other.contains(el))) return false;
-      if (el instanceof HTMLImageElement && (/\/profile_images\/|\/emoji\//i.test(el.src || '') || el.closest('.x-avatar, [data-testid^="UserAvatar-Container"]'))) {
-        return false;
+    // xweb only: real <img> nodes (no background-image divs, no nested dedupe).
+    return Array.from(scope.querySelectorAll('img')).filter((el) => !isAvatarOrEmojiImg(el));
+  }
+
+  // Language-proof sensitive-media guard: computed blur filter on the image
+  // or an ancestor, or (auto-show OFF) a sibling backdrop-blur cover sitting
+  // over the media. When auto-show is ON, x-timeline stamps filter:none /
+  // hides the cover via CSS, so the computed checks pass on their own.
+  function hasSensitiveCover(img, viewportEl, settings) {
+    try {
+      let el = img;
+      while (el) {
+        if (/blur\(/i.test(el.getAttribute?.('style') || '')) return true;
+        if (/blur\(/i.test(getComputedStyle(el).filter || '')) return true;
+        if (el === viewportEl) break;
+        el = el.parentElement;
       }
-      return true;
-    });
+    } catch {}
+    if (settings?.autoShowSensitiveMedia) return false;
+    try {
+      const imgRect = img.getBoundingClientRect();
+      if (!imgRect.width || !imgRect.height) return false;
+      let branch = img;
+      let parent = img.parentElement;
+      let hops = 0;
+      while (parent && hops < 4) {
+        hops += 1;
+        for (const sib of parent.children) {
+          if (sib === branch || sib.tagName === 'IMG' || sib.tagName === 'VIDEO') continue;
+          if (sib.querySelector?.('img, video')) continue; // sibling slide/photo, not a cover
+          const cs = getComputedStyle(sib);
+          const isBlurCover =
+            /blur\(/i.test(sib.getAttribute?.('style') || '') ||
+            /blur\(/i.test(cs.backdropFilter || '') ||
+            /blur\(/i.test(cs.filter || '');
+          if (!isBlurCover) continue;
+          const r = sib.getBoundingClientRect();
+          if (!r.width || !r.height) continue;
+          const overlapW = Math.max(0, Math.min(imgRect.right, r.right) - Math.max(imgRect.left, r.left));
+          const overlapH = Math.max(0, Math.min(imgRect.bottom, r.bottom) - Math.max(imgRect.top, r.top));
+          if ((overlapW * overlapH) / (imgRect.width * imgRect.height) >= 0.8) return true;
+        }
+        if (parent === viewportEl) break;
+        branch = parent;
+        parent = parent.parentElement;
+      }
+    } catch {}
+    return false;
+  }
+
+  // Fullscreen immersive feed (vertical swipe photos/videos): a near-
+  // viewport-sized ancestor with vertical scroll-snap, or a scrollable
+  // ancestor holding video. Barefeed must never steal native swipe/scroll
+  // there while nothing is zoomed yet.
+  function isImmersiveFeedContext(mediaImg) {
+    try {
+      let el = mediaImg;
+      let hops = 0;
+      while (el && hops < 8) {
+        hops += 1;
+        const r = el.getBoundingClientRect();
+        if (r.width >= window.innerWidth * 0.9 && r.height >= window.innerHeight * 0.9) {
+          const cs = getComputedStyle(el);
+          if (/(^|\s)y/.test(cs.scrollSnapType || '') && el.querySelector('video, img[src*="pbs.twimg.com/media"]')) return true;
+          if (el.querySelector('video') && (cs.overflowY === 'auto' || cs.overflowY === 'scroll')) return true;
+        }
+        el = el.parentElement;
+      }
+    } catch {}
+    return false;
+  }
+
+  function shouldBailForImmersiveFeed(viewportEl, mediaImg) {
+    if (!isImmersiveFeedContext(mediaImg)) return false;
+    const st = imageZoomState.get(viewportEl);
+    return !(st && st.targetScale > 1.01);
+  }
+
+  // Climb from a carousel slide <img> to its slide viewport: stop at the
+  // horizontal scroller (many media imgs / scrollable) or the article.
+  function climbToSlideViewport(img, boundary) {
+    let viewportEl = img.parentElement;
+    let hops = 0;
+    while (viewportEl && hops < 4) {
+      const parent = viewportEl.parentElement;
+      if (!parent || parent === boundary) break;
+      if (parent.querySelectorAll('img[src*="pbs.twimg.com/media"]').length !== 1) break;
+      if (parent.scrollWidth > parent.clientWidth + 1) break;
+      viewportEl = parent;
+      hops += 1;
+    }
+    return viewportEl || img.parentElement;
   }
 
   function resolveZoomTarget(node, clientX, clientY) {
@@ -53,67 +168,69 @@
 
     const selectors = getSelectorsFn();
     const settings = getSettingsFn();
+    const shellSel = `${selectors.primaryCol || 'main'}, ${selectors.sidebarCol || 'main + aside, [data-bf-shell="sidebar"]'}, aside, [role="complementary"]`;
 
-    // 1. Timeline / inline post photo (classic [data-testid="tweetPhoto"] or new-UI a[href*="/photo/"])
-    const photoWrap = node.closest('[data-testid="tweetPhoto"]') || node.closest('article a[href*="/photo/"]');
-    if (photoWrap && !photoWrap.querySelector('video')) {
-      const img = photoWrap.querySelector('img[src*="pbs.twimg.com/media"]') || photoWrap.querySelector('img');
-      if (!img) return null;
-      if (photoWrap.closest('[data-testid^="UserAvatar-Container"]') || /\/emoji\/|\/profile_images\//i.test(img.src || '')) return null;
-      if (photoWrap.clientWidth < 48 || photoWrap.clientHeight < 48) return null;
-
-      try {
-        const filter = getComputedStyle(img).filter;
-        if (filter && filter.includes('blur(')) return null;
-      } catch {}
-      if (!settings?.autoShowSensitiveMedia) {
-        const cell = photoWrap.closest(selectors.cell);
-        if (cell) {
-          for (const btn of cell.querySelectorAll('button, [role="button"]')) {
-            if (btn.offsetParent === null || !/^(view|show)$/i.test((btn.textContent || '').trim())) continue;
-            const overlayText = btn.parentElement?.parentElement?.textContent || '';
-            if (/potentially sensitive|age-restricted/i.test(overlayText)) return null;
+    // 1. Inline post photo: xweb photo link, or a bare media <img> inside an
+    //    article / horizontal multi-image carousel (no /photo/ wrapper needed).
+    //    Avatars, emojis, videos, and media smaller than 48px are excluded.
+    const article = node.closest('article');
+    if (article) {
+      const photoWrap = node.closest('article a[href*="/photo/"]');
+      const directImg = node.closest('img[src*="pbs.twimg.com/media"]');
+      const img = photoWrap
+        ? (photoWrap.querySelector('img[src*="pbs.twimg.com/media"]') || photoWrap.querySelector('img'))
+        : directImg;
+      if (img && !isAvatarOrEmojiImg(img)) {
+        const viewportEl = photoWrap || climbToSlideViewport(img, article);
+        if (
+          viewportEl &&
+          !viewportEl.querySelector('video') &&
+          viewportEl.clientWidth >= 48 &&
+          viewportEl.clientHeight >= 48
+        ) {
+          const ir = img.getBoundingClientRect();
+          if (
+            ir.width >= 48 &&
+            ir.height >= 48 &&
+            !hasSensitiveCover(img, viewportEl, settings) &&
+            !shouldBailForImmersiveFeed(viewportEl, img)
+          ) {
+            return {
+              viewportEl,
+              mediaEls: collectMediaEls(viewportEl),
+              imgEl: img,
+              isLightbox: false
+            };
           }
         }
       }
-      return {
-        viewportEl: photoWrap,
-        mediaEls: collectMediaEls(photoWrap),
-        imgEl: img,
-        isLightbox: false
-      };
     }
 
-    // 2. Split-screen photo viewer ([aria-modal="true"] on legacy, [role="dialog"][data-slot="xds-modal-surface"] on xweb)
+    // 2. Fullscreen photo viewer dialog (xweb modal surface only)
     const modal = node.closest(selectors.modal);
     if (modal) {
-      if (node.closest('[data-testid="primaryColumn"], main, [data-testid="cellInnerDiv"], article, aside, [role="complementary"]')) {
-        return null;
-      }
+      if (node.closest(`${shellSel}, article`)) return null;
       const imgs = modal.querySelectorAll('img[src*="pbs.twimg.com/media"]');
       for (const mediaImg of imgs) {
-        if (!(mediaImg instanceof HTMLImageElement)) continue;
-        if (mediaImg.closest('[data-testid="primaryColumn"], main, [data-testid^="UserAvatar-Container"]')) continue;
-        const swipeWrap = mediaImg.closest('[data-testid="swipe-to-dismiss"]');
+        if (!(mediaImg instanceof HTMLImageElement) || isAvatarOrEmojiImg(mediaImg)) continue;
+        if (mediaImg.closest(`${shellSel}, article`)) continue;
         let viewportEl = mediaImg.parentElement;
-        if (viewportEl && modal.contains(viewportEl)) {
-          while (
-            viewportEl.parentElement &&
-            viewportEl.parentElement !== modal &&
-            (!swipeWrap || viewportEl.parentElement !== swipeWrap) &&
-            viewportEl.parentElement.querySelectorAll('img[src*="pbs.twimg.com/media"]').length === 1 &&
-            !viewportEl.parentElement.querySelector('img[src*="profile_images"], .x-avatar, [data-testid^="UserAvatar-Container"], article, main, aside, [role="complementary"]')
-          ) {
-            viewportEl = viewportEl.parentElement;
-          }
+        let hops = 0;
+        while (viewportEl && viewportEl.parentElement && viewportEl.parentElement !== modal && hops < 6) {
+          const parent = viewportEl.parentElement;
+          if (parent.querySelectorAll('img[src*="pbs.twimg.com/media"]').length !== 1) break;
+          if (parent.querySelector('img[src*="profile_images"], [data-slot*="avatar" i], article, main, aside, [role="complementary"]')) break;
+          viewportEl = parent;
+          hops += 1;
         }
-        if (!viewportEl) viewportEl = swipeWrap || mediaImg.parentElement;
         if (!viewportEl) continue;
         const r = viewportEl.getBoundingClientRect();
         if (r.width < 48 || r.height < 48) continue;
         if (typeof clientX === 'number' && typeof clientY === 'number') {
           if (clientX < r.left || clientX > r.right || clientY < r.top || clientY > r.bottom) continue;
         }
+        if (hasSensitiveCover(mediaImg, viewportEl, settings)) continue;
+        if (shouldBailForImmersiveFeed(viewportEl, mediaImg)) continue;
         return {
           viewportEl,
           mediaEls: collectMediaEls(viewportEl),
@@ -141,6 +258,8 @@
         imgEl: target.imgEl,
         mediaEls: target.mediaEls,
         lastSrc: target.imgEl?.src || '',
+        sourceSrc: canonicalMediaUrl(target.imgEl?.src || ''),
+        hdEl: null,
         highResState: 'idle',
         upgradedSrc: '',
         upgradeGen: 0,
@@ -153,11 +272,19 @@
       state.isLightbox = target.isLightbox;
       state.imgEl = target.imgEl;
       state.mediaEls = target.mediaEls;
-      if (target.imgEl?.src && target.imgEl.src !== state.upgradedSrc && target.imgEl.src !== state.lastSrc) {
-        state.lastSrc = target.imgEl.src;
+      const nextSrc = target.imgEl?.src || '';
+      const nextCanon = canonicalMediaUrl(nextSrc);
+      if (nextCanon && state.sourceSrc && nextCanon !== state.sourceSrc) {
+        // Genuine new photo/slide (canonical differs). Query-only changes
+        // (format/name) share the canonical URL and never reset zoom.
+        removeHdOverlay(state);
         state.upgradeGen += 1;
         state.highResState = 'idle';
-        state.upgradedSrc = '';
+        state.sourceSrc = nextCanon;
+        state.lastSrc = nextSrc;
+      } else if (nextSrc) {
+        state.lastSrc = nextSrc;
+        if (!state.sourceSrc) state.sourceSrc = nextCanon;
       }
     }
     return state;
@@ -222,6 +349,11 @@
         state.badgeEl.remove();
         state.badgeEl = null;
       }
+      removeHdOverlay(state); // HD overlay only lives while zoomed past 1x
+      if (state.hdPositionFix) {
+        viewportEl.style.removeProperty('position');
+        state.hdPositionFix = false;
+      }
       for (const el of state.mediaEls) {
         el.style.removeProperty('transform');
         el.removeAttribute('data-bf-zoom-media');
@@ -240,6 +372,12 @@
     for (const el of state.mediaEls) {
       el.setAttribute('data-bf-zoom-media', 'true');
       el.style.transform = tf;
+    }
+    if (state.hdEl) {
+      // React may wipe appended children on re-render; re-attach and keep
+      // the HD overlay in exact sync with the source image transform.
+      if (!viewportEl.contains(state.hdEl)) viewportEl.appendChild(state.hdEl);
+      state.hdEl.style.transform = tf;
     }
     if (state.badgeEl && state.scale > 1.05) {
       state.badgeEl.textContent = `${state.scale.toFixed(1)}×`;
@@ -380,20 +518,33 @@
     } catch {}
   }
 
+  // React-safe HD upgrade: never mutate the React-owned source <img>
+  // (src/srcset/sizes can be reverted on re-render). Show the decoded
+  // original on our own overlay <img>, transformed in sync with the
+  // source, and drop it cleanly when zoom returns to 1x.
   function applyUpgradedMediaUrl(viewportEl, state, nextUrl) {
-    if (!viewportEl.isConnected) return;
+    if (!viewportEl.isConnected || !state.imgEl) return;
     state.upgradedSrc = nextUrl;
-    state.lastSrc = nextUrl;
-    if (state.imgEl) {
-      if (state.imgEl.hasAttribute('srcset')) state.imgEl.removeAttribute('srcset');
-      if (state.imgEl.hasAttribute('sizes')) state.imgEl.removeAttribute('sizes');
-      if (state.imgEl.src !== nextUrl) state.imgEl.src = nextUrl;
+    if (!state.hdEl) {
+      const hd = document.createElement('img');
+      hd.setAttribute('data-bf-zoom-hd', 'true');
+      hd.setAttribute('aria-hidden', 'true');
+      hd.alt = '';
+      hd.decoding = 'async';
+      state.hdEl = hd;
     }
-    for (const el of state.mediaEls) {
-      if (el instanceof HTMLElement && el.style.backgroundImage) {
-        el.style.backgroundImage = `url("${nextUrl}")`;
+    if (state.hdEl.getAttribute('src') !== nextUrl) state.hdEl.setAttribute('src', nextUrl);
+    try {
+      // Absolute overlay needs a positioned viewport; fix only if static,
+      // and undo it in renderViewport when zoom returns to rest.
+      if (getComputedStyle(viewportEl).position === 'static') {
+        viewportEl.style.position = 'relative';
+        state.hdPositionFix = true;
       }
-    }
+    } catch {}
+    if (!viewportEl.contains(state.hdEl)) viewportEl.appendChild(state.hdEl);
+    state.hdEl.style.transform =
+      `translate3d(${state.tx.toFixed(2)}px, ${state.ty.toFixed(2)}px, 0) scale(${state.scale.toFixed(4)})`;
   }
 
   // === SECTION: Zoom, Pan & Reset Actions ===
@@ -646,7 +797,10 @@
       suppressClickViewport = null;
       return;
     }
-    // Reset lightbox zoom when clicking gallery prev/next arrows
+    // Reset lightbox zoom only for genuine prev/next slide controls: an
+    // arrow/chevron icon (data-icon/use name, language-proof). Icon-only
+    // Share/Download/Grok modal buttons must never reset zoom, so there is
+    // deliberately no generic "icon-only button" fallback here.
     if (isZoomEnabled() && event.target instanceof Element) {
       const selectors = getSelectorsFn();
       const modal = selectors.modal ? event.target.closest(selectors.modal) : event.target.closest('[aria-modal="true"]');
@@ -654,11 +808,8 @@
       if (
         navBtn &&
         modal.contains(navBtn) &&
-        !navBtn.closest('[data-engagement-action], [data-testid="reply"], [data-testid="like"], [data-testid="retweet"], [data-testid="bookmark"], article, [data-testid="tweet"], .bf-zoom-badge, [aria-haspopup="menu"]') &&
-        (
-          Boolean(navBtn.querySelector('svg[data-icon*="arrow" i], svg[data-icon*="chevron" i], use[href*="arrow" i], use[href*="chevron" i]')) ||
-          (Boolean(navBtn.querySelector('svg')) && !(navBtn.textContent || '').trim() && !navBtn.closest('[role="group"]'))
-        )
+        !navBtn.closest('[data-engagement-action], [data-testid="reply"], [data-testid="like"], [data-testid="retweet"], [data-testid="bookmark"], [data-testid="share"], [data-testid="download"], article, .bf-zoom-badge, [aria-haspopup="menu"]') &&
+        navBtn.querySelector('svg[data-icon*="arrow" i], svg[data-icon*="chevron" i], use[href*="arrow" i], use[href*="chevron" i]')
       ) {
         for (const vp of Array.from(activeZoomedViewports)) {
           const st = imageZoomState.get(vp);
@@ -869,11 +1020,21 @@
       for (const vp of Array.from(activeZoomedViewports)) {
         const st = imageZoomState.get(vp);
         if (!st || !vp.isConnected) {
+          removeHdOverlay(st);
           activeZoomedViewports.delete(vp);
           continue;
         }
-        if (st.isLightbox && st.imgEl && st.lastSrc && st.imgEl.src !== st.lastSrc && st.imgEl.src !== st.upgradedSrc) {
-          resetViewportZoom(vp, st, true);
+        if (st.isLightbox && st.imgEl) {
+          // Canonical compare (format/name stripped): React query-only
+          // swaps keep zoom; a genuinely different photo resets it.
+          const nowCanon = canonicalMediaUrl(st.imgEl.src || '');
+          const srcCanon = canonicalMediaUrl(st.sourceSrc || st.lastSrc || '');
+          if (nowCanon && srcCanon && nowCanon !== srcCanon) {
+            resetViewportZoom(vp, st, true);
+          } else if (nowCanon) {
+            st.sourceSrc = nowCanon;
+            st.lastSrc = st.imgEl.src;
+          }
         }
       }
     }
