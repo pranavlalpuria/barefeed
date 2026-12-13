@@ -1731,6 +1731,89 @@
     return remMins > 0 ? `${hours}h ${remMins}m` : `${hours}h`;
   }
 
+  // === Custom session length (the 4th pill, after 10m / 15m / 30m) ===
+  // The typed value is remembered in localStorage (like the share-tip and
+  // session-mode-override keys above) so reopening the popup pre-fills the
+  // last length used. Range checks live in schema.js (parseSessionMinutes)
+  // so the popup field and the background message gate always agree.
+  const CUSTOM_SESSION_KEY = 'bf_custom_session_min_v1';
+  const CUSTOM_SESSION_MIN = S.SESSION_MINUTES_MIN ?? 1;
+  const CUSTOM_SESSION_MAX = S.SESSION_MINUTES_MAX ?? 480;
+  const CUSTOM_SESSION_HINT = `Enter ${CUSTOM_SESSION_MIN} to ${CUSTOM_SESSION_MAX} minutes, then press Start or Enter.`;
+
+  function getCustomSessionEls() {
+    return {
+      btn: document.getElementById('sessionCustomBtn'),
+      row: document.getElementById('sessionCustomRow'),
+      input: document.getElementById('sessionCustomInput'),
+      hint: document.getElementById('sessionCustomHint'),
+      startBtn: document.getElementById('sessionCustomStartBtn')
+    };
+  }
+
+  function setCustomSessionError(message) {
+    const { input, hint } = getCustomSessionEls();
+    if (hint) {
+      hint.textContent = message || CUSTOM_SESSION_HINT;
+      hint.classList.toggle('is-error', Boolean(message));
+    }
+    if (input) {
+      if (message) input.setAttribute('aria-invalid', 'true');
+      else input.removeAttribute('aria-invalid');
+    }
+  }
+
+  function closeCustomSessionEditor({ focusBtn = false } = {}) {
+    const { btn, row } = getCustomSessionEls();
+    if (!row || row.hidden) return;
+    row.hidden = true;
+    if (btn) btn.setAttribute('aria-expanded', 'false');
+    setCustomSessionError(null);
+    if (focusBtn && btn) {
+      try { btn.focus({ preventScroll: true }); } catch {}
+    }
+  }
+
+  function openCustomSessionEditor() {
+    const { btn, row, input } = getCustomSessionEls();
+    if (!row || !input) return;
+    if (!input.value.trim()) {
+      try {
+        const remembered = S.parseSessionMinutes?.(localStorage.getItem(CUSTOM_SESSION_KEY));
+        if (remembered !== null && remembered !== undefined) input.value = String(remembered);
+      } catch {}
+    }
+    setCustomSessionError(null);
+    row.hidden = false;
+    if (btn) btn.setAttribute('aria-expanded', 'true');
+    try { input.focus({ preventScroll: true }); input.select(); } catch {}
+  }
+
+  async function startCustomSession() {
+    const { input, startBtn } = getCustomSessionEls();
+    if (!input || startBtn?.disabled) return;
+    const minutes = S.parseSessionMinutes ? S.parseSessionMinutes(input.value) : null;
+    if (minutes === null) {
+      setCustomSessionError(`Enter a whole number from ${CUSTOM_SESSION_MIN} to ${CUSTOM_SESSION_MAX}.`);
+      try { input.focus({ preventScroll: true }); input.select(); } catch {}
+      return;
+    }
+    try { localStorage.setItem(CUSTOM_SESSION_KEY, String(minutes)); } catch {}
+    if (startBtn) startBtn.disabled = true;
+    try {
+      const res = await api?.runtime?.sendMessage?.({
+        type: 'BF_START_SESSION', minutes, mode: getEffectiveSessionMode()
+      });
+      if (res?.ok === false) throw new Error('Session start was rejected');
+    } catch {
+      showFeedback('Could not start session — try again');
+      return;
+    } finally {
+      if (startBtn) startBtn.disabled = false;
+    }
+    closeCustomSessionEditor();
+  }
+
   function formatCountdown(remMs) {
     const totalSec = Math.max(0, Math.ceil(remMs / 1000));
     const m = Math.floor(totalSec / 60);
@@ -1751,6 +1834,7 @@
     const remMs = sessionState?.sessionEndsAt ? (sessionState.sessionEndsAt - now) : 0;
 
     if (remMs > 0) {
+      closeCustomSessionEditor();
       idleRow.hidden = true;
       activeRow.hidden = false;
       if (progressTrack) progressTrack.hidden = false;
@@ -3105,6 +3189,7 @@
       btn.addEventListener('click', async () => {
         const minutes = Number(btn.getAttribute('data-session-min'));
         if (!Number.isFinite(minutes) || minutes <= 0) return;
+        closeCustomSessionEditor();
         try {
           await api?.runtime?.sendMessage?.({
             type: 'BF_START_SESSION', minutes, mode: getEffectiveSessionMode()
@@ -3112,6 +3197,43 @@
         } catch {}
       });
     });
+
+    const sessionCustomBtn = document.getElementById('sessionCustomBtn');
+    const sessionCustomRow = document.getElementById('sessionCustomRow');
+    const sessionCustomInput = document.getElementById('sessionCustomInput');
+    if (sessionCustomBtn && sessionCustomRow && sessionCustomInput) {
+      sessionCustomBtn.addEventListener('click', () => {
+        if (sessionCustomRow.hidden) openCustomSessionEditor();
+        else closeCustomSessionEditor();
+      });
+      document.getElementById('sessionCustomStartBtn')?.addEventListener('click', () => {
+        startCustomSession();
+      });
+      document.getElementById('sessionCustomCancelBtn')?.addEventListener('click', () => {
+        closeCustomSessionEditor({ focusBtn: true });
+      });
+      sessionCustomInput.addEventListener('input', () => {
+        if (sessionCustomInput.getAttribute('aria-invalid') === 'true') setCustomSessionError(null);
+      });
+      sessionCustomInput.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter') {
+          event.preventDefault();
+          event.stopPropagation();
+          startCustomSession();
+        } else if (event.key === 'Escape') {
+          event.preventDefault();
+          event.stopPropagation();
+          closeCustomSessionEditor({ focusBtn: true });
+        }
+      });
+      sessionCustomRow.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && event.target !== sessionCustomInput) {
+          event.preventDefault();
+          event.stopPropagation();
+          closeCustomSessionEditor({ focusBtn: true });
+        }
+      });
+    }
 
     const sessionExtendBtn = document.getElementById('sessionExtendBtn');
     if (sessionExtendBtn) {

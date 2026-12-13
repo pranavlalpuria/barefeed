@@ -1044,6 +1044,7 @@ html[data-theme="dark"] .nav-item-row.is-dragging {
   padding: 12px 0 4px;
   min-height: auto;
   display: flex;
+  flex-direction: column;
   align-items: center;
 }
 
@@ -1143,6 +1144,113 @@ html[data-theme="dark"] .nav-item-row.is-dragging {
 @media (hover: hover) and (pointer: fine) {
   .session-pill.is-primary:hover {
     opacity: 0.88;
+  }
+}
+
+.session-pill[aria-expanded="true"] {
+  background: var(--bw-chip-hover);
+  border-color: var(--bw-ink-muted);
+}
+
+.session-custom-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  width: 100%;
+  padding-top: 10px;
+  transition: opacity 180ms var(--ease-out), transform 200ms var(--ease-out);
+}
+
+.session-custom-row[hidden] {
+  display: none;
+}
+
+@starting-style {
+  .session-custom-row:not([hidden]) {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+.session-custom-field {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.session-custom-label,
+.session-custom-unit {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: -0.1px;
+  color: var(--bw-ink-muted);
+  white-space: nowrap;
+}
+
+.session-custom-input {
+  width: 72px;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 9999px;
+  border: 1px solid var(--bw-hairline);
+  background: var(--bw-surface);
+  color: var(--bw-ink);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  transition: border-color 160ms var(--ease-out), background-color 160ms var(--ease-out);
+}
+
+.session-custom-input::placeholder {
+  color: var(--bw-ink-muted);
+  font-weight: 400;
+}
+
+/* Hide the native number spinners: the pill row already sets the height. */
+.session-custom-input {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
+.session-custom-input::-webkit-outer-spin-button,
+.session-custom-input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.session-custom-input:focus {
+  outline: none;
+  border-color: var(--bw-focus);
+}
+
+.session-custom-input:focus-visible {
+  outline: 2px solid var(--bw-focus);
+  outline-offset: 1px;
+}
+
+.session-custom-input[aria-invalid="true"] {
+  border-color: var(--bw-ink);
+}
+
+.session-custom-hint {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--bw-ink-muted);
+}
+
+.session-custom-hint.is-error {
+  color: var(--bw-ink);
+  font-weight: 600;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .session-custom-row {
+    transition: none;
   }
 }
 

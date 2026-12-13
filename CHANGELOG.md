@@ -5,6 +5,7 @@ All notable user-facing changes to Barefeed will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- Added a **Custom** fourth option to the Session timer pills (after 10m, 15m, and 30m) where you can type any whole number of minutes from 1 to 480; the last custom length is remembered for next time.
 - Added dual-architecture support in `content.js` and `styles.css` for X.com's new Tailwind + Base UI (`xds-*`) layout (`main`, `main + aside`, `nav[aria-label="Primary"]`, `data-engagement-action`, `data-pinned-timeline`, and `xds-dock-launcher`) alongside classic selectors.
 - Added **Company Badges** (`hideCompanyBadges`) toggle under Clutter -> Hide Metrics & Badges to hide organization/affiliate badges independently of Verified Badges.
 - Added drag-to-reorder handles (and `ArrowUp`/`ArrowDown` keyboard reordering) plus a **Reset Order** button to **Navigation Items** (`navOrder`), synced live onto X.com's left navigation rail via CSS `order` while keeping the More button anchored at the bottom.

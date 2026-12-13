@@ -114,6 +114,10 @@
   const NEW_NAV_NOTICE_KEY = 'barefeedNewNavNotice';
   const OS_DARK_KEY = 'barefeedOsDark';
   const SESSION_STATE_KEY = 'barefeedSessionState';
+  // Typed "Custom" session lengths must stay sensible: 1 minute to 8 hours.
+  // The preset pills (10m / 15m / 30m) sit well inside this range.
+  const SESSION_MINUTES_MIN = 1;
+  const SESSION_MINUTES_MAX = 480;
   const SPOTLIGHT_ACK_KEY = 'barefeedSpotlightAck';
   const CACHE_KEY = 'bf_settings_cache_v1';
   const THEME_CACHE_KEY = 'bf_popup_theme_v1';
@@ -1347,6 +1351,22 @@
   }
 
   /**
+   * Accepts only a whole number of minutes inside the allowed custom range.
+   * Used by the popup's Custom session field and by message parsing below,
+   * so both sides agree on what "valid minutes" means.
+   * @param {unknown} value
+   * @returns {number | null} Rounded minutes, or null when invalid.
+   */
+  function parseSessionMinutes(value) {
+    if (typeof value !== 'number' && typeof value !== 'string') return null;
+    const minutes = typeof value === 'string' && value.trim() === ''
+      ? NaN
+      : Math.round(Number(value));
+    if (!Number.isFinite(minutes) || minutes < SESSION_MINUTES_MIN || minutes > SESSION_MINUTES_MAX) return null;
+    return minutes;
+  }
+
+  /**
    * Validates and narrows an incoming runtime message into the BarefeedMessage union.
    * @param {unknown} raw
    * @returns {BarefeedMessage | null}
@@ -1361,15 +1381,15 @@
       case 'BF_GET_DIAGNOSTICS':
         return { type: 'BF_GET_DIAGNOSTICS' };
       case 'BF_START_SESSION': {
-        const minutes = Number(raw.minutes);
-        if (!Number.isFinite(minutes) || minutes <= 0) return null;
+        const minutes = parseSessionMinutes(raw.minutes);
+        if (minutes === null) return null;
         const mode = ['none', 'bare', 'paper', 'quiet'].includes(raw.mode) ? raw.mode : undefined;
-        return { type: 'BF_START_SESSION', minutes: Math.round(minutes), mode };
+        return { type: 'BF_START_SESSION', minutes, mode };
       }
       case 'BF_EXTEND_SESSION': {
-        const minutes = raw.minutes === undefined ? 5 : Number(raw.minutes);
-        if (!Number.isFinite(minutes) || minutes <= 0) return null;
-        return { type: 'BF_EXTEND_SESSION', minutes: Math.round(minutes) };
+        const minutes = parseSessionMinutes(raw.minutes === undefined ? 5 : raw.minutes);
+        if (minutes === null) return null;
+        return { type: 'BF_EXTEND_SESSION', minutes };
       }
       case 'BF_END_SESSION':
         return { type: 'BF_END_SESSION' };
@@ -1568,6 +1588,8 @@
     DETECTED_NAV_KEY,
     DETECTED_SIDEBAR_KEY,
     SESSION_STATE_KEY,
+    SESSION_MINUTES_MIN,
+    SESSION_MINUTES_MAX,
     CACHE_KEY,
     THEME_CACHE_KEY,
     ACTIVE_TAB_KEY,
@@ -1582,6 +1604,7 @@
     PRESETS,
     QUICK_TOGGLE_OPTIONS,
     parseMessage,
+    parseSessionMinutes,
     migrateModeName,
     sanitizeSettings,
     sanitizeSessionState,
