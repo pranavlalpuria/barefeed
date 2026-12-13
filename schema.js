@@ -106,7 +106,7 @@
 
   // === SECTION: Storage Keys & Constants ===
 
-  const SCHEMA_VERSION = 2;
+  const SCHEMA_VERSION = 3;
   const STORAGE_KEY = 'barefeedSettings';
   const DETECTED_NAV_KEY = 'barefeedDetectedNav';
   const DETECTED_SIDEBAR_KEY = 'barefeedDetectedSidebar';
@@ -114,6 +114,10 @@
   const NEW_NAV_NOTICE_KEY = 'barefeedNewNavNotice';
   const OS_DARK_KEY = 'barefeedOsDark';
   const SESSION_STATE_KEY = 'barefeedSessionState';
+  // Typed "Custom" session lengths must stay sensible: 1 minute to 8 hours.
+  // The preset pills (10m / 15m / 30m) sit well inside this range.
+  const SESSION_MINUTES_MIN = 1;
+  const SESSION_MINUTES_MAX = 480;
   const SPOTLIGHT_ACK_KEY = 'barefeedSpotlightAck';
   const CACHE_KEY = 'bf_settings_cache_v1';
   const THEME_CACHE_KEY = 'bf_popup_theme_v1';
@@ -315,20 +319,6 @@
       stateLabels: ['Shown', 'Hidden'],
       icon: 'railBorders',
       keywords: 'hide remove timeline column rail borders outer column lines clean'
-    },
-    {
-      key: 'restoreDimTheme',
-      type: 'switch',
-      tab: 'feed',
-      group: 'Appearance',
-      default: false,
-      presettable: false,
-      trackCustomized: true,
-      label: 'Restore X "Dim" Theme',
-      quickLabel: 'Dim Theme',
-      icon: 'dimTheme',
-      desc: "Replaces X's Lights Out black with classic dark blue",
-      keywords: 'dim theme dark blue night mode background oled lights out'
     },
     {
       key: 'imageZoom',
@@ -1199,6 +1189,12 @@
         raw.quickToggles = raw.quickToggles.map((k) => keyMap[k] || k);
       }
     },
+    3: (raw) => {
+      delete raw.restoreDimTheme;
+      if (Array.isArray(raw.quickToggles)) {
+        raw.quickToggles = raw.quickToggles.filter((k) => k !== 'restoreDimTheme');
+      }
+    },
   };
 
   const INVALID_CUSTOM_NAV_RE = /^custom_(download_data|download_your_data|your_profile|about|settings|privacy|terms|terms_of_service|cookie_policy|cookies|accessibility|ads_info|blog|brand_resources|careers|developers|directory|help|help_center|imprint|status|logout|log_out|sign_out|login|sign_in)$/i;
@@ -1347,6 +1343,22 @@
   }
 
   /**
+   * Accepts only a whole number of minutes inside the allowed custom range.
+   * Used by the popup's Custom session field and by message parsing below,
+   * so both sides agree on what "valid minutes" means.
+   * @param {unknown} value
+   * @returns {number | null} Rounded minutes, or null when invalid.
+   */
+  function parseSessionMinutes(value) {
+    if (typeof value !== 'number' && typeof value !== 'string') return null;
+    const minutes = typeof value === 'string' && value.trim() === ''
+      ? NaN
+      : Math.round(Number(value));
+    if (!Number.isFinite(minutes) || minutes < SESSION_MINUTES_MIN || minutes > SESSION_MINUTES_MAX) return null;
+    return minutes;
+  }
+
+  /**
    * Validates and narrows an incoming runtime message into the BarefeedMessage union.
    * @param {unknown} raw
    * @returns {BarefeedMessage | null}
@@ -1361,15 +1373,15 @@
       case 'BF_GET_DIAGNOSTICS':
         return { type: 'BF_GET_DIAGNOSTICS' };
       case 'BF_START_SESSION': {
-        const minutes = Number(raw.minutes);
-        if (!Number.isFinite(minutes) || minutes <= 0) return null;
+        const minutes = parseSessionMinutes(raw.minutes);
+        if (minutes === null) return null;
         const mode = ['none', 'bare', 'paper', 'quiet'].includes(raw.mode) ? raw.mode : undefined;
-        return { type: 'BF_START_SESSION', minutes: Math.round(minutes), mode };
+        return { type: 'BF_START_SESSION', minutes, mode };
       }
       case 'BF_EXTEND_SESSION': {
-        const minutes = raw.minutes === undefined ? 5 : Number(raw.minutes);
-        if (!Number.isFinite(minutes) || minutes <= 0) return null;
-        return { type: 'BF_EXTEND_SESSION', minutes: Math.round(minutes) };
+        const minutes = parseSessionMinutes(raw.minutes === undefined ? 5 : raw.minutes);
+        if (minutes === null) return null;
+        return { type: 'BF_EXTEND_SESSION', minutes };
       }
       case 'BF_END_SESSION':
         return { type: 'BF_END_SESSION' };
@@ -1568,6 +1580,8 @@
     DETECTED_NAV_KEY,
     DETECTED_SIDEBAR_KEY,
     SESSION_STATE_KEY,
+    SESSION_MINUTES_MIN,
+    SESSION_MINUTES_MAX,
     CACHE_KEY,
     THEME_CACHE_KEY,
     ACTIVE_TAB_KEY,
@@ -1582,6 +1596,7 @@
     PRESETS,
     QUICK_TOGGLE_OPTIONS,
     parseMessage,
+    parseSessionMinutes,
     migrateModeName,
     sanitizeSettings,
     sanitizeSessionState,

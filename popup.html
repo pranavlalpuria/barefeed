@@ -122,7 +122,21 @@
                 <button class="session-pill" type="button" data-session-min="10">10m</button>
                 <button class="session-pill" type="button" data-session-min="15">15m</button>
                 <button class="session-pill" type="button" data-session-min="30">30m</button>
+                <button id="sessionCustomBtn" class="session-pill" type="button" aria-expanded="false" aria-controls="sessionCustomRow">Custom</button>
               </div>
+            </div>
+
+            <div id="sessionCustomRow" class="session-custom-row" hidden>
+              <label class="session-custom-field">
+                <span class="session-custom-label">Minutes</span>
+                <input id="sessionCustomInput" class="session-custom-input" type="number" inputmode="numeric" min="1" max="480" step="1" placeholder="e.g. 20" aria-describedby="sessionCustomHint">
+                <span class="session-custom-unit">min</span>
+              </label>
+              <div class="session-pills">
+                <button id="sessionCustomStartBtn" class="session-pill is-primary" type="button">Start</button>
+                <button id="sessionCustomCancelBtn" class="session-pill" type="button">Cancel</button>
+              </div>
+              <p id="sessionCustomHint" class="session-custom-hint">Enter 1 to 480 minutes, then press Start or Enter.</p>
             </div>
 
             <div id="sessionActiveRow" class="session-row" hidden>

@@ -357,28 +357,9 @@ html[data-bf-enabled="true"][data-bf-show-post-button="false"]
   transform: translateX(-50%) translateY(0) scale(1);
 }
 
-/* === SECTION: Dim Theme === */
-/* ============================================================================
-   9. RESTORE X "DIM" THEME (xweb surfaces via CSS variables, see end of file)
-   ============================================================================ */
-
-html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"] {
-  scrollbar-color: #38444D #1E2732 !important;
-}
-
-html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"] .scrollbar-thin-custom {
-  scrollbar-color: #38444D #1E2732 !important;
-}
-html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"] .scrollbar-thin-custom::-webkit-scrollbar-thumb {
-  background-color: #38444D !important;
-}
-html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"] .scrollbar-thin-custom::-webkit-scrollbar-track {
-  background: #1E2732 !important;
-}
-
 /* === SECTION: Exit Zen Pill === */
 /* ============================================================================
-   10. FLOATING EXIT ZEN PILL
+   9. FLOATING EXIT ZEN PILL
    ============================================================================ */
 
 #bf-exit-zen {
@@ -430,7 +411,7 @@ html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-zen-thread="t
 
 /* === SECTION: Image Zoom & Badge === */
 /* ============================================================================
-   11. PAGE-SAFE IMAGE ZOOM
+   10. PAGE-SAFE IMAGE ZOOM
    ============================================================================ */
 
 /* At rest (1x) vertical touch scrolling must pass through the photo:
@@ -534,7 +515,7 @@ html[data-bf-enabled="true"][data-bf-image-zoom="true"] [data-bf-zoom-viewport="
 
 /* === SECTION: Session Gentle Curtain === */
 /* ============================================================================
-   12. CALM SESSION GENTLE CURTAIN
+   11. CALM SESSION GENTLE CURTAIN
    ============================================================================ */
 
 #bf-session-curtain {
@@ -1423,60 +1404,12 @@ html[data-bf-enabled="true"][data-bf-transparent-search="true"]
   box-shadow: none !important;
 }
 
-/* Dim Theme (new DOM surfaces & CSS variables) */
-html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"] {
-  --x-bg-primary: #15202B !important;
-  --x-bg-secondary: #1E2732 !important;
-  --x-bg-elevated: #1E2732 !important;
-  --x-bg-modal: #1E2732 !important;
-  --x-border-normal: #38444D !important;
-  --x-border-divider: #38444D !important;
-  --x-border-subtle: #38444D !important;
-  --x-bg-alpha-95: rgba(21, 32, 43, 0.95) !important;
-  --x-bg-alpha-80: rgba(21, 32, 43, 0.85) !important;
-  --x-bg-alpha-50: rgba(21, 32, 43, 0.5) !important;
-  --x-bg-alpha-40: rgba(21, 32, 43, 0.4) !important;
-}
-
-html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"]
-  :is(.border-divider, .border-normal, main, main [data-navigation-stop][data-href]),
-html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"]
-  main section ul > li[data-index] {
-  border-color: #38444D !important;
-}
-
-html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"] main,
-html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"][data-bf-show-right-sidebar="true"] [data-bf-shell="sidebar"],
-html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"] [data-bf-shell="sidebar"] section.bg-primary,
-html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"] .bg-primary {
-  background-color: #15202B !important;
-}
-
-/* Dim Theme: kill dark-mode gradient washes on sidebar panels so the
-   flat --x-* surfaces above stay clean (variable overrides stay as-is). */
-html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"]
-  [data-bf-shell="sidebar"] :is(section, .bg-primary),
-html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"]
-  [data-bf-shell="sidebar"] {
-  background-image: none !important;
-}
-
 html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-show-right-sidebar="false"][data-bf-show-search-bar="true"]:not([data-bf-zen-thread="true"])
   [data-bf-shell="sidebar"][data-bf-has-search="true"] > div,
 html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-show-right-sidebar="false"][data-bf-show-search-bar="true"]:not([data-bf-zen-thread="true"])
   [data-bf-shell="sidebar"][data-bf-has-search="true"] {
   background: transparent !important;
   background-color: transparent !important;
-}
-
-html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"] main header.x-page-header-surface {
-  background-color: rgba(21, 32, 43, 0.85) !important;
-}
-
-html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"] [role="menu"],
-html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"] [role="dialog"],
-html[data-bf-enabled="true"][data-bf-dim-theme="true"][data-bf-x-dark="true"] [data-slot="xds-menu-content"] {
-  background-color: #1E2732 !important;
 }
 
 /* Dynamic Feed Filters, Follower Counts, Upgrade Sub-Toggles, Edit Image & Photo Zoom (xweb) */

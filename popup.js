@@ -171,7 +171,6 @@
     navigation: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>',
     sensitiveMedia: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>',
     imageZoom: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7.5"/><line x1="20.5" y1="20.5" x2="16.5" y2="16.5"/><line x1="11" y1="8" x2="11" y2="14"/><line x1="8" y1="11" x2="14" y2="11"/></svg>',
-    dimTheme: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>',
     cockpit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>'
   });
 
@@ -1731,6 +1730,89 @@
     return remMins > 0 ? `${hours}h ${remMins}m` : `${hours}h`;
   }
 
+  // === Custom session length (the 4th pill, after 10m / 15m / 30m) ===
+  // The typed value is remembered in localStorage (like the share-tip and
+  // session-mode-override keys above) so reopening the popup pre-fills the
+  // last length used. Range checks live in schema.js (parseSessionMinutes)
+  // so the popup field and the background message gate always agree.
+  const CUSTOM_SESSION_KEY = 'bf_custom_session_min_v1';
+  const CUSTOM_SESSION_MIN = S.SESSION_MINUTES_MIN ?? 1;
+  const CUSTOM_SESSION_MAX = S.SESSION_MINUTES_MAX ?? 480;
+  const CUSTOM_SESSION_HINT = `Enter ${CUSTOM_SESSION_MIN} to ${CUSTOM_SESSION_MAX} minutes, then press Start or Enter.`;
+
+  function getCustomSessionEls() {
+    return {
+      btn: document.getElementById('sessionCustomBtn'),
+      row: document.getElementById('sessionCustomRow'),
+      input: document.getElementById('sessionCustomInput'),
+      hint: document.getElementById('sessionCustomHint'),
+      startBtn: document.getElementById('sessionCustomStartBtn')
+    };
+  }
+
+  function setCustomSessionError(message) {
+    const { input, hint } = getCustomSessionEls();
+    if (hint) {
+      hint.textContent = message || CUSTOM_SESSION_HINT;
+      hint.classList.toggle('is-error', Boolean(message));
+    }
+    if (input) {
+      if (message) input.setAttribute('aria-invalid', 'true');
+      else input.removeAttribute('aria-invalid');
+    }
+  }
+
+  function closeCustomSessionEditor({ focusBtn = false } = {}) {
+    const { btn, row } = getCustomSessionEls();
+    if (!row || row.hidden) return;
+    row.hidden = true;
+    if (btn) btn.setAttribute('aria-expanded', 'false');
+    setCustomSessionError(null);
+    if (focusBtn && btn) {
+      try { btn.focus({ preventScroll: true }); } catch {}
+    }
+  }
+
+  function openCustomSessionEditor() {
+    const { btn, row, input } = getCustomSessionEls();
+    if (!row || !input) return;
+    if (!input.value.trim()) {
+      try {
+        const remembered = S.parseSessionMinutes?.(localStorage.getItem(CUSTOM_SESSION_KEY));
+        if (remembered !== null && remembered !== undefined) input.value = String(remembered);
+      } catch {}
+    }
+    setCustomSessionError(null);
+    row.hidden = false;
+    if (btn) btn.setAttribute('aria-expanded', 'true');
+    try { input.focus({ preventScroll: true }); input.select(); } catch {}
+  }
+
+  async function startCustomSession() {
+    const { input, startBtn } = getCustomSessionEls();
+    if (!input || startBtn?.disabled) return;
+    const minutes = S.parseSessionMinutes ? S.parseSessionMinutes(input.value) : null;
+    if (minutes === null) {
+      setCustomSessionError(`Enter a whole number from ${CUSTOM_SESSION_MIN} to ${CUSTOM_SESSION_MAX}.`);
+      try { input.focus({ preventScroll: true }); input.select(); } catch {}
+      return;
+    }
+    try { localStorage.setItem(CUSTOM_SESSION_KEY, String(minutes)); } catch {}
+    if (startBtn) startBtn.disabled = true;
+    try {
+      const res = await api?.runtime?.sendMessage?.({
+        type: 'BF_START_SESSION', minutes, mode: getEffectiveSessionMode()
+      });
+      if (res?.ok === false) throw new Error('Session start was rejected');
+    } catch {
+      showFeedback('Could not start session — try again');
+      return;
+    } finally {
+      if (startBtn) startBtn.disabled = false;
+    }
+    closeCustomSessionEditor();
+  }
+
   function formatCountdown(remMs) {
     const totalSec = Math.max(0, Math.ceil(remMs / 1000));
     const m = Math.floor(totalSec / 60);
@@ -1751,6 +1833,7 @@
     const remMs = sessionState?.sessionEndsAt ? (sessionState.sessionEndsAt - now) : 0;
 
     if (remMs > 0) {
+      closeCustomSessionEditor();
       idleRow.hidden = true;
       activeRow.hidden = false;
       if (progressTrack) progressTrack.hidden = false;
@@ -3105,6 +3188,7 @@
       btn.addEventListener('click', async () => {
         const minutes = Number(btn.getAttribute('data-session-min'));
         if (!Number.isFinite(minutes) || minutes <= 0) return;
+        closeCustomSessionEditor();
         try {
           await api?.runtime?.sendMessage?.({
             type: 'BF_START_SESSION', minutes, mode: getEffectiveSessionMode()
@@ -3112,6 +3196,43 @@
         } catch {}
       });
     });
+
+    const sessionCustomBtn = document.getElementById('sessionCustomBtn');
+    const sessionCustomRow = document.getElementById('sessionCustomRow');
+    const sessionCustomInput = document.getElementById('sessionCustomInput');
+    if (sessionCustomBtn && sessionCustomRow && sessionCustomInput) {
+      sessionCustomBtn.addEventListener('click', () => {
+        if (sessionCustomRow.hidden) openCustomSessionEditor();
+        else closeCustomSessionEditor();
+      });
+      document.getElementById('sessionCustomStartBtn')?.addEventListener('click', () => {
+        startCustomSession();
+      });
+      document.getElementById('sessionCustomCancelBtn')?.addEventListener('click', () => {
+        closeCustomSessionEditor({ focusBtn: true });
+      });
+      sessionCustomInput.addEventListener('input', () => {
+        if (sessionCustomInput.getAttribute('aria-invalid') === 'true') setCustomSessionError(null);
+      });
+      sessionCustomInput.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter') {
+          event.preventDefault();
+          event.stopPropagation();
+          startCustomSession();
+        } else if (event.key === 'Escape') {
+          event.preventDefault();
+          event.stopPropagation();
+          closeCustomSessionEditor({ focusBtn: true });
+        }
+      });
+      sessionCustomRow.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && event.target !== sessionCustomInput) {
+          event.preventDefault();
+          event.stopPropagation();
+          closeCustomSessionEditor({ focusBtn: true });
+        }
+      });
+    }
 
     const sessionExtendBtn = document.getElementById('sessionExtendBtn');
     if (sessionExtendBtn) {
