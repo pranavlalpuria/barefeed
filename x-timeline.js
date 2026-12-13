@@ -1,0 +1,989 @@
+/* ============================================================================
+   Barefeed — x-timeline.js
+   Timeline & feed classification for X.com's modern `xweb` UI: promoted/ad
+   detection, home-repost hiding, Topics/Discover-More sequential detectors,
+   feedMode (For You / Following) switching, sensitive-media handling, and
+   follower-count tagging. Extracted from content.js (Phase 2); content.js
+   keeps the single MutationObserver + rAF tick and delegates here.
+   Loaded after x-landmarks.js, before content.js (see manifest.json).
+   ============================================================================ */
+(() => {
+  'use strict';
+
+  const L = globalThis.BarefeedLandmarks;
+  if (!L) return;
+  const SELECTORS = L.SELECTORS;
+
+  // === SECTION: Constants & State ===
+
+  const HOME_ROUTE_RE = /^\/(home)?$/i;
+  const STATUS_ROUTE_RE = /^\/([^/]+\/status\/\d+|i\/articles\/)/i;
+  const EXPLORE_ROUTE_RE = /^\/explore(\/|$)/i;
+  const DM_ROUTE_RE = /^\/(messages|i\/chat)(\/|$)/i;
+  const NON_SUGGESTION_ROUTE_RE = /^\/search(\/|$)|\/(followers|following|verified_followers|members|moderators|likes|retweets|reposts)(\/|$)/i;
+  const AD_LABEL_RE = /^(ad|promoted|sponsored|paid partnership|ad from\s+\S+|promoted by\s+.+|paid partnership with\s+.+|anuncio|promocionado|patrocinado|colaboraci[oó]n pagada|anuncio de\s+.+|promocionado por\s+.+|publicit[eé]|sponsoris[eé]|contenu sponsoris[eé]|partenariat r[eé]mun[eé]r[eé]|sponsoris[eé] par\s+.+|publicit[eé] de\s+.+|anzeige|werbung|gesponsert|bezahlte partnerschaft|gesponsert von\s+.+|anzeige von\s+.+|an[uú]ncio|promovido|parceria paga|promovido por\s+.+|an[uú]ncio de\s+.+|annuncio|sponsorizzato|contenuto sponsorizzato|partnership retribuita|sponsorizzato da\s+.+|promosso da\s+.+|advertentie|gesponsord|betaald partnerschap|gesponsord door\s+.+|プロモーション|広告|スポンサー|.+によるプロモーション|.+の広告|프로모션|광고|스폰서|.+ 프로모션|广告|推广|赞助|由.+推广|廣告|推廣|贊助|由.+推廣|विज्ञापन|प्रायोजित|प्रमोटेड|إعلان|مُروَّج|ممول|إعلان من\s+.+|reklam|tan[ıi]t[ıi]lan|sponsorlu|.+ taraf[ıi]ndan tan[ıi]t[ıi]ld[ıi]|iklan|dipromosikan|bersponsor|dipromosikan oleh\s+.+|реклама|продвигается|спонсорский|реклама от\s+.+|reklama|promowane|sponsorowane|promowane przez\s+.+)$/i;
+
+  const PINNED_SVG_PREFIX = 'M13 21l-1 2-1-2v-5H4.5v-2.287l';
+  const COMMUNITY_SVG_PREFIX = 'M7.471 21H.472l.029-1.027c.184';
+  const REPOST_SVG_PREFIXES = ['M4.75 3.79', 'M4.5 3.88'];
+
+  // xweb semantic ad signals first: rocket icon (data-icon / <use href>) and
+  // tracking/paid URLs. No legacy RNW SVG path prefixes.
+  const PROMOTED_SIGNAL_SEL = 'svg[data-icon*="rocket" i], use[href*="rocket" i], a[href*="twclid="], a[href*="/paid-partnerships-policy"], a[href*="business.x.com"], a[href*="ads.x.com"]';
+  const CONFIRMED_AD_SEL = PROMOTED_SIGNAL_SEL;
+  const AD_DOTS_SEL = 'a[href]:has(+ button :is(use[href="#icon-more-dots-hor"], svg[data-icon="icon-more-dots-hor"]))';
+  const UPGRADE_CELL_SEL = 'a[href*="/i/premium"], a[href*="/i/verified"]';
+  const ANALYTICS_CELL_SEL = 'a[href*="/quick_promote"], a[href*="/i/account_analytics"]';
+  const CREATOR_SUB_SEL = '[data-testid="superFollowsUpsell"], [data-testid$="-subscribe"], a[href*="/creator-subscriptions"]';
+  const ANALYTICS_BOX_EXCLUDE_SEL = '[role="group"], [data-testid="tweetText"], a[href*="/analytics"], [data-testid="User-Name"]';
+  const METRIC_LINK_SEL = 'a[href$="/following"], a[href$="/followers"], a[href$="/verified_followers"]';
+
+  let getSettings = () => ({ enabled: false });
+
+  // FeedMode visit state (owned here; content.js forwards tab clicks,
+  // route changes, and feedMode setting changes).
+  let manualForYouSelected = false;
+  let autoSwitchedThisVisit = false;
+  let lastSkippedProfilePath = '';
+
+  const promotedCellCache = new WeakMap();
+  const repostTweetCache = new WeakMap();
+  const adRecheckScheduled = new WeakSet();
+
+  function init(deps = {}) {
+    if (typeof deps.getSettings === 'function') getSettings = deps.getSettings;
+  }
+
+  function setManualForYouSelected(value) {
+    manualForYouSelected = Boolean(value);
+  }
+
+  function resetAutoSwitch() {
+    autoSwitchedThisVisit = false;
+  }
+
+  function handleRouteChange(prevPathname) {
+    lastSkippedProfilePath = '';
+    if (prevPathname && !HOME_ROUTE_RE.test(prevPathname) && HOME_ROUTE_RE.test(location.pathname)) {
+      autoSwitchedThisVisit = false;
+    }
+  }
+
+  // === SECTION: Cleanup helpers (instant OFF undo) ===
+
+  function clearHiddenByType(types) {
+    const set = types instanceof Set ? types : new Set(types);
+    for (const el of document.querySelectorAll('[data-bf-hidden]')) {
+      if (set.has(el.dataset.bfHidden)) {
+        delete el.dataset.bfHidden;
+        delete el.dataset.bfSugEnd;
+        delete el.dataset.bfRepostOpen;
+        delete el.dataset.bfDiscoverMode;
+      }
+    }
+  }
+
+  function clearSensitiveStamps() {
+    for (const el of document.querySelectorAll('[data-bf-unblur="true"], [data-bf-sensitive-overlay="true"]')) {
+      el.removeAttribute('data-bf-unblur');
+      el.removeAttribute('data-bf-sensitive-overlay');
+    }
+  }
+
+  function clearMetricCounts() {
+    for (const el of document.querySelectorAll('[data-bf-metric-count="true"]')) {
+      el.removeAttribute('data-bf-metric-count');
+    }
+  }
+
+  // Virtualized lists recycle rows, so DOM order is not visual order.
+  // Indexed rows are sorted by Number(dataset.index); non-indexed rows
+  // keep their DOM slots (stable fallback for heterogeneous cells).
+  function sortCellsVisualOrder(cells) {
+    const isIndexed = (cell) => {
+      const raw = cell?.dataset?.index;
+      return raw !== undefined && raw !== '' && Number.isFinite(Number(raw));
+    };
+    const indexed = cells.filter(isIndexed);
+    if (indexed.length < 2) return cells;
+    const sorted = [...indexed].sort((a, b) => Number(a.dataset.index) - Number(b.dataset.index));
+    let k = 0;
+    return cells.map((cell) => (isIndexed(cell) ? sorted[k++] : cell));
+  }
+
+  // === SECTION: Ad / Promoted Detection ===
+
+  // Ad disclosure labels can be split across spans (`<span>A</span><span>d</span>`),
+  // so also test the normalized concatenated text of small containers up to
+  // 2 levels above each candidate. Containers holding tweet text, user
+  // names, action bars, cards, or media are never treated as labels.
+  const AD_LABEL_HARD_EXCLUDE_SEL = '[data-testid="tweetText"], [data-testid="User-Name"], [role="group"], [data-testid="card.wrapper"], [data-slot="embedded-tweet-frame"], video, [data-testid="videoPlayer"]';
+
+  function hasAdLabelText(root, selector, excludeSel, requireLinkOrSvg) {
+    if (!root || typeof root.querySelectorAll !== 'function') return false;
+    const seen = new Set();
+    for (const el of root.querySelectorAll(selector)) {
+      let container = el;
+      for (let depth = 0; depth <= 2 && container; depth++) {
+        if (!seen.has(container)) {
+          seen.add(container);
+          const txt = (container.textContent || '').replace(/\s+/g, ' ').trim();
+          if (txt.length > 0 && txt.length <= 48 && AD_LABEL_RE.test(txt)) {
+            if (excludeSel && container.closest(excludeSel)) {
+              // Inside excluded chrome (tweet text, names, action bar): skip.
+            } else if (container.querySelector(AD_LABEL_HARD_EXCLUDE_SEL)) {
+              // Container wraps real post content: skip.
+            } else if (container.querySelector('img, video')) {
+              // Disclosure row with avatar/media belongs to a deeper check;
+              // the smallest matching container already had its chance.
+            } else if (!requireLinkOrSvg || container.tagName === 'A' || el.tagName === 'A' || container.querySelector('svg, a[href]')) {
+              return true;
+            }
+          }
+        }
+        container = container.parentElement;
+      }
+    }
+    return false;
+  }
+
+  function syncPromotedHidden(target, isPromoted) {
+    if (target.dataset.bfHidden && target.dataset.bfHidden !== 'promoted') return;
+    if (isPromoted) {
+      if (target.dataset.bfHidden !== 'promoted') target.dataset.bfHidden = 'promoted';
+    } else if (target.dataset.bfHidden === 'promoted') {
+      delete target.dataset.bfHidden;
+    }
+  }
+
+  // xweb sometimes injects the ad label / twclid link a beat after mount,
+  // without changing tag counts. One-shot deferred re-check (~350ms) per
+  // newly inspected cell, forcing a fresh computation past the cache.
+  // Attribute-only writes: the shared observer watches childList only,
+  // so this can never loop.
+  function scheduleAdRecheck(cell) {
+    if (!cell || adRecheckScheduled.has(cell)) return;
+    adRecheckScheduled.add(cell);
+    setTimeout(() => {
+      adRecheckScheduled.delete(cell);
+      if (!cell.isConnected) return;
+      const active = getSettings();
+      if (!active.enabled || !active.hidePromotedPosts) return;
+      syncPromotedHidden(cell, isPromotedCell(cell, '', true));
+    }, 350);
+  }
+
+  function tagTweetAnalyticsUpsells(tweet, needAnalyticsUpsell) {
+    if (!needAnalyticsUpsell || !tweet) return;
+    for (const link of tweet.querySelectorAll('a[href*="/i/account_analytics"], a[href*="/quick_promote"], a[href*="/i/premium"]')) {
+      if (link.closest('article') !== tweet) continue;
+      if (link.closest('[data-testid="tweetText"], [data-testid="card.wrapper"], [data-testid="User-Name"], [data-slot="embedded-tweet-frame"]')) continue;
+      const isPremiumLink = (link.getAttribute('href') || '').includes('/i/premium');
+      const isStyledButtonSibling = Boolean(link.closest('div[style] > button ~ div'));
+      if (isPremiumLink && !isStyledButtonSibling) {
+        const directWrap = link.closest('div');
+        if (!directWrap || directWrap.querySelector(ANALYTICS_BOX_EXCLUDE_SEL)) continue;
+      }
+      let box = null;
+      let cur = link.parentElement;
+      while (cur && cur !== tweet) {
+        if (cur.matches('[data-testid="tweetText"], [data-testid="card.wrapper"]')) {
+          box = null;
+          break;
+        }
+        if (cur.querySelector(ANALYTICS_BOX_EXCLUDE_SEL)) break;
+        if (cur.tagName === 'DIV' || cur.tagName === 'SECTION') box = cur;
+        cur = cur.parentElement;
+      }
+      if (isStyledButtonSibling && cur && cur !== tweet && cur.matches('div') && cur.querySelector(':scope > div[style] > button ~ div')) {
+        box = cur;
+      }
+      if (box && box.dataset.bfHidden !== 'analytics-upsell') {
+        box.dataset.bfHidden = 'analytics-upsell';
+      }
+    }
+  }
+
+  function isPromotedCell(cell, sig = '', force = false) {
+    const promoSig = `${sig}|${cell.getElementsByTagName('a').length}|${cell.getElementsByTagName('svg').length}|${cell.getElementsByTagName('span').length}`;
+    if (!force) {
+      const cached = promotedCellCache.get(cell);
+      if (cached && cached.sig === promoSig) return cached.result;
+    }
+    const result = computeIsPromotedCell(cell);
+    promotedCellCache.set(cell, { sig: promoSig, result });
+    return result;
+  }
+
+  function isPromotedConversation(conv) {
+    const promoSig = `conv|${conv.getElementsByTagName('a').length}|${conv.getElementsByTagName('svg').length}`;
+    const cached = promotedCellCache.get(conv);
+    if (cached && cached.sig === promoSig) return cached.result;
+
+    // Strict structural ad signals only — never run text regex on DM preview text or sender names
+    const result = Boolean(conv.querySelector(`[data-testid="placementTracking"], [data-testid*="promoted" i], ${PROMOTED_SIGNAL_SEL}`));
+    promotedCellCache.set(conv, { sig: promoSig, result });
+    return result;
+  }
+
+  function computeIsPromotedCell(cell) {
+    const ptWrap = cell.querySelector(SELECTORS.placementTracking);
+    if (ptWrap && ptWrap.querySelector('article') && !ptWrap.querySelector('video, [data-testid="videoPlayer"]')) return true;
+
+    const tweet = cell.querySelector(SELECTORS.tweet) || (cell.matches('article') ? cell : null);
+    const trend = !tweet ? cell.querySelector(SELECTORS.trend) : null;
+    const userCell = !tweet && !trend ? cell.querySelector(SELECTORS.userCell) : null;
+    const notif = !tweet && !trend && !userCell ? cell.querySelector(SELECTORS.notification) : null;
+    const scope = tweet || trend || userCell || notif;
+
+    // Explore Spotlight/Takeover or xweb notification cell without tweet/trend/userCell
+    if (!scope) {
+      if (!EXPLORE_ROUTE_RE.test(location.pathname) && !location.pathname.startsWith('/notifications')) return false;
+      if (cell.querySelector(PROMOTED_SIGNAL_SEL)) return true;
+      const pt = cell.querySelector(SELECTORS.placementTracking);
+      if (pt && !pt.querySelector('video, [data-testid="videoPlayer"]')) return true;
+      return hasAdLabelText(cell, 'a, span', 'h1, h2, h3, [role="heading"], [data-testid="tweetText"], [data-testid="User-Name"], [dir="auto"]', true);
+    }
+
+    // Strict UserCell detection: require an explicit promoted/ad indicator so normal accounts are never hidden
+    if (userCell && !tweet && !trend) {
+      if (userCell.querySelector(`${SELECTORS.placementTracking}, ${PROMOTED_SIGNAL_SEL}`)) return true;
+      return hasAdLabelText(userCell, 'span', '[data-testid="User-Name"], a[href], [dir="auto"]', true);
+    }
+
+    // Fast targeted checks for tweet / trend / notification ad disclosures before scanning leaf text nodes
+    if (scope.querySelector(PROMOTED_SIGNAL_SEL)) return true;
+    if (notif) {
+      const pt = notif.querySelector(SELECTORS.placementTracking);
+      if (pt && !pt.querySelector('video, [data-testid="videoPlayer"]')) return true;
+    }
+
+    const excludeSel = `[data-testid="tweetText"], [data-testid="User-Name"], [role="group"], [data-testid="card.wrapper"], [data-slot="embedded-tweet-frame"], video, [data-testid="videoPlayer"]${notif ? ', [dir="auto"]' : ''}`;
+
+    // The author link + "···" button pair exists on every organic tweet,
+    // so it is never an ad signal on its own. Only a confirmed ad signal
+    // (twclid=, rocket icon, paid-partnerships / business.x.com / ads.x.com
+    // links) paired with that pair — or a matched disclosure label — counts.
+    if (scope.querySelector(AD_DOTS_SEL) && scope.querySelector(CONFIRMED_AD_SEL)) return true;
+    return hasAdLabelText(scope, 'a, span', excludeSel, false);
+  }
+
+  // === SECTION: Repost Detection ===
+
+  function getSvgIconName(svg) {
+    if (!svg) return '';
+    const use = svg.querySelector('use');
+    return (svg.getAttribute('data-icon') || use?.getAttribute('href') || use?.getAttribute('xlink:href') || '').toLowerCase();
+  }
+
+  // Repost/Pinned/Community icons live in the tweet's top social-context
+  // header — never grab the first <svg> anywhere in the article (action
+  // bar icons would win). Fallback: first non-action svg before User-Name.
+  function getSocialContextSvg(tweet) {
+    const ctx = tweet.querySelector(SELECTORS.socialContext);
+    if (ctx) return ctx.querySelector('svg');
+    const userName = tweet.querySelector('[data-testid="User-Name"]');
+    for (const svg of tweet.querySelectorAll('svg')) {
+      if (svg.closest('[role="group"], [data-testid="card.wrapper"], [data-slot="embedded-tweet-frame"], [data-testid^="UserAvatar-Container"]')) continue;
+      // 4 = DOCUMENT_POSITION_FOLLOWING: svg sits after the name row, so it
+      // belongs to the body/action bar, not the top header. Later svgs too.
+      if (userName && (userName.compareDocumentPosition(svg) & 4)) break;
+      return svg;
+    }
+    return null;
+  }
+
+  function isRepostTweet(tweet) {
+    const ctxIcon = getSvgIconName(getSocialContextSvg(tweet));
+    const sig = `${tweet.getElementsByTagName('svg').length}|${ctxIcon}`;
+    const cached = repostTweetCache.get(tweet);
+    if (cached && cached.sig === sig) return cached.result;
+
+    const result = computeIsRepostTweet(tweet);
+    repostTweetCache.set(tweet, { sig, result });
+    return result;
+  }
+
+  function computeIsRepostTweet(tweet) {
+    const svg = getSocialContextSvg(tweet);
+    if (!svg) return false;
+    const icon = getSvgIconName(svg);
+    if (icon === 'icon-pin-fill' || icon === '#icon-pin-fill' || icon === 'icon-communities-fill' || icon === '#icon-communities-fill') {
+      return false;
+    }
+    if (icon === 'icon-repost-fill' || icon === '#icon-repost-fill' || icon === 'icon-repost' || icon === '#icon-repost') return true;
+
+    const svgPath = svg.querySelector('path')?.getAttribute('d') || '';
+    if (svgPath.startsWith(PINNED_SVG_PREFIX) || svgPath.startsWith(COMMUNITY_SVG_PREFIX)) return false;
+    return REPOST_SVG_PREFIXES.some((prefix) => svgPath.startsWith(prefix));
+  }
+
+  function isConnectorLine(el) {
+    if (!el || el.tagName !== 'DIV' || el.childElementCount !== 0 || el.textContent?.trim()) return false;
+    return (
+      el.style?.width === '2px' ||
+      el.classList?.contains('w-0.5') ||
+      el.classList?.contains('w-[2px]')
+    );
+  }
+
+  // Structure-agnostic reply check anchored to the avatar container: look
+  // for a vertical connector line in the avatar column (preceding siblings
+  // while walking up at most 4 levels, plus preceding leaves inside the
+  // avatar column). Caller only asks this when the immediately preceding
+  // visual cell was a hidden repost.
+  function isReplyToPreviousTweet(tweet) {
+    const avatar = tweet.querySelector('[data-testid^="UserAvatar-Container"], img[src*="profile_images"]');
+    if (!avatar) return false;
+
+    let node = avatar;
+    for (let depth = 0; depth < 4 && node && node !== tweet; depth++) {
+      let sib = node.previousElementSibling;
+      while (sib) {
+        if (isConnectorLine(sib)) return true;
+        sib = sib.previousElementSibling;
+      }
+      node = node.parentElement;
+    }
+
+    const column = avatar.parentElement;
+    if (column) {
+      for (const el of column.querySelectorAll('div')) {
+        if (el.contains(avatar)) continue;
+        if (!isConnectorLine(el)) continue;
+        // Connector must sit before the avatar (document order).
+        if (el.compareDocumentPosition(avatar) & 4) return true;
+      }
+    }
+    return false;
+  }
+
+  // === SECTION: Feed Mode (For You / Following) ===
+
+  function maybeSwitchToFollowing() {
+    const active = getSettings();
+    if (!active.enabled || !HOME_ROUTE_RE.test(location.pathname)) return;
+
+    const primary = document.querySelector(SELECTORS.primaryCol);
+    if (!primary) return;
+
+    const primaryTablist = primary.querySelector('[role="tablist"]');
+    const tabs = primaryTablist ? Array.from(primaryTablist.querySelectorAll('[role="tab"]')) : [];
+    // Identify tabs by the xweb pinned-timeline attribute only. Index-based
+    // guessing breaks with the "Sort by" menu or extra pinned tabs.
+    const forYouTab = tabs.find((t) => t.getAttribute('data-pinned-timeline') === 'for-you') || null;
+    const followingTab = tabs.find((t) => t.getAttribute('data-pinned-timeline') === 'following') || null;
+
+    const isFollowingOnly = active.feedMode === 'following-only';
+    if (forYouTab) {
+      if (isFollowingOnly && forYouTab.dataset.bfForYouTab !== 'true') {
+        forYouTab.dataset.bfForYouTab = 'true';
+      } else if (!isFollowingOnly && forYouTab.dataset.bfForYouTab) {
+        delete forYouTab.dataset.bfForYouTab;
+      }
+    }
+
+    if (isFollowingOnly) {
+      // Only bounce off For You while it is actually selected, so users on
+      // a pinned List/Community tab are never yanked into Following.
+      if (
+        forYouTab &&
+        forYouTab.getAttribute('aria-selected') === 'true' &&
+        followingTab &&
+        followingTab.getAttribute('aria-selected') !== 'true'
+      ) {
+        followingTab.click();
+      }
+      return;
+    }
+
+    if (active.feedMode === 'auto-following' && !manualForYouSelected && !autoSwitchedThisVisit && followingTab) {
+      autoSwitchedThisVisit = true;
+      if (followingTab.getAttribute('aria-selected') !== 'true') {
+        followingTab.click();
+      }
+    }
+  }
+
+  // === SECTION: Sensitive Profile Gate (xweb only) ===
+
+  function maybeSkipSensitiveProfileGate() {
+    const active = getSettings();
+    if (!active.enabled || !active.autoShowSensitiveMedia) return;
+    if (L.getRouteName(location.pathname, Boolean(active.exemptWideRoutes)) !== 'profile') return;
+    if (lastSkippedProfilePath === location.pathname) return;
+
+    const primary = document.querySelector(SELECTORS.primaryCol);
+    if (!primary || primary.querySelector(SELECTORS.tweet)) return;
+    if (primary.querySelector('[data-testid$="-unblock"]')) return;
+
+    // Sensitive profile gate: require profile stats + a warning icon + a
+    // single non-header/non-follow button before skipping (never guess).
+    const hasProfileStats = Boolean(primary.querySelector('a[href$="/followers"], a[href$="/following"], a[href$="/verified_followers"]'));
+    if (!hasProfileStats) return;
+    for (const box of primary.querySelectorAll('section, div')) {
+      if (box.closest('header, [role="tablist"]') || box.querySelector('a[href$="/followers"], a[href$="/following"], a[href*="rules"], a[href*="suspended"]')) continue;
+      if (!box.querySelector('svg[data-icon*="eye" i], svg[data-icon*="warning" i], use[href*="eye" i], use[href*="warning" i]')) continue;
+      const btns = Array.from(box.querySelectorAll('button')).filter((b) =>
+        !b.querySelector('svg') &&
+        !b.closest('a, [role="tablist"]') &&
+        !/-(follow|unfollow|unblock)$/.test(b.getAttribute('data-testid') || '')
+      );
+      if (btns.length !== 1 || btns[0].dataset.bfAutoSkipped === '1') continue;
+      btns[0].dataset.bfAutoSkipped = '1';
+      lastSkippedProfilePath = location.pathname;
+      btns[0].click();
+      return;
+    }
+  }
+
+  // === SECTION: Post Grok Tagging & Auto-Expand ===
+
+  function tagCellGrokAndExpand(cell, needPostGrok, needAutoExpand) {
+    if (needPostGrok) {
+      for (const el of cell.querySelectorAll('button:has(svg[data-icon*="grok" i], use[href*="grok" i]), [data-testid*="grok" i]')) {
+        if (el.dataset.bfPostGrok !== 'true') el.dataset.bfPostGrok = 'true';
+      }
+    }
+    if (needAutoExpand) {
+      let showMore = cell.querySelector(SELECTORS.showMoreBtn);
+      if (!showMore) {
+        const tweet = cell.querySelector(SELECTORS.tweet);
+        const textBox = tweet?.querySelector(SELECTORS.tweetText);
+        if (textBox) {
+          const buttons = Array.from(textBox.querySelectorAll('button')).filter((btn) =>
+            !btn.hasAttribute('aria-haspopup') &&
+            !btn.querySelector('svg') &&
+            !btn.closest('a, [role="group"], [data-slot="embedded-tweet-frame"], [data-testid="card.wrapper"]')
+          );
+          const candidate = buttons.length ? buttons[buttons.length - 1] : null;
+          // Only click when the button is the final element at the end of
+          // the truncated text block — never inline chips/translate buttons.
+          const lastEl = textBox.lastElementChild;
+          if (candidate && lastEl && (lastEl === candidate || lastEl.contains(candidate))) {
+            showMore = candidate;
+          }
+        }
+      }
+      if (showMore && !showMore.dataset.bfAutoExpanded) {
+        showMore.dataset.bfAutoExpanded = '1';
+        showMore.click();
+      }
+    }
+  }
+
+  function classifyNonTweetCell(cell, flags) {
+    if (flags.needInlineComposer && cell.querySelector(SELECTORS.inlineComposer)) {
+      cell.dataset.bfHidden = 'inline-composer';
+      return true;
+    }
+    if ((flags.needUpgrade || flags.needAnalyticsUpsell || flags.needCreatorSub) && !cell.querySelector(SELECTORS.tweetText)) {
+      if (flags.needUpgrade && cell.querySelector(UPGRADE_CELL_SEL)) {
+        cell.dataset.bfHidden = 'upgrade';
+        return true;
+      }
+      if (flags.needAnalyticsUpsell && cell.querySelector(ANALYTICS_CELL_SEL)) {
+        cell.dataset.bfHidden = 'analytics-upsell';
+        return true;
+      }
+      if (flags.needCreatorSub && cell.querySelector(CREATOR_SUB_SEL)) {
+        cell.dataset.bfHidden = 'creator-sub';
+        return true;
+      }
+    }
+    const h = cell.dataset.bfHidden;
+    if (h === 'upgrade' || h === 'analytics-upsell' || h === 'creator-sub' || h === 'inline-composer') {
+      delete cell.dataset.bfHidden;
+    }
+    return false;
+  }
+
+  // === SECTION: Sensitive Media (xweb-native) ===
+
+  // Returns 'filter' (element itself is blurred), 'backdrop' (blur-cover
+  // overlay using backdrop-filter), or '' — inline style first (cheap),
+  // computed style only as fallback. Reads happen in the collect phase;
+  // all attribute writes happen afterwards (no layout thrash).
+  function blurKindOf(el) {
+    const inline = el.getAttribute('style') || '';
+    if (/blur\(/i.test(inline)) return 'filter';
+    try {
+      const cs = getComputedStyle(el);
+      if (/blur\(/i.test(cs.filter || '')) return 'filter';
+      if (/blur\(/i.test(cs.backdropFilter || '')) return 'backdrop';
+    } catch {}
+    return '';
+  }
+
+  function tagSensitiveMediaInScope(roots) {
+    const articles = [];
+    for (const root of roots || []) {
+      if (!root) continue;
+      if (root.matches?.('article')) articles.push(root);
+      if (typeof root.querySelectorAll === 'function') {
+        for (const article of root.querySelectorAll('article')) articles.push(article);
+      }
+    }
+    if (!articles.length) return;
+
+    // READ phase: plan stamps per article without writing attributes.
+    const plans = [];
+    for (const article of articles) {
+      const unblur = [];
+      const overlays = new Set();
+      for (const el of article.querySelectorAll('img, video, [style*="blur("], [style*="backdrop"]')) {
+        const kind = blurKindOf(el);
+        if (!kind) continue;
+        const isMedia = el.tagName === 'IMG' || el.tagName === 'VIDEO';
+        if (kind === 'backdrop' && !isMedia) {
+          overlays.add(el);
+          continue;
+        }
+        if (isMedia) {
+          unblur.push(el);
+          // Sibling blur-cover overlay sitting over the blurred media.
+          const parent = el.parentElement;
+          if (parent) {
+            for (const sib of parent.children) {
+              if (sib === el || sib.tagName === 'IMG' || sib.tagName === 'VIDEO') continue;
+              if (blurKindOf(sib) === 'backdrop') overlays.add(sib);
+            }
+          }
+          continue;
+        }
+        // Container blurred via `filter` wraps the media: unblur the
+        // container itself (filter:none reveals the whole subtree).
+        // A blur element with no media inside is a standalone cover.
+        if (el.querySelector('img, video')) unblur.push(el);
+        else overlays.add(el);
+      }
+      plans.push({ article, unblur, overlays: [...overlays] });
+    }
+
+    // WRITE phase: refresh stamps so recycled cells self-correct.
+    for (const plan of plans) {
+      for (const old of plan.article.querySelectorAll('[data-bf-unblur="true"], [data-bf-sensitive-overlay="true"]')) {
+        old.removeAttribute('data-bf-unblur');
+        old.removeAttribute('data-bf-sensitive-overlay');
+      }
+      for (const el of plan.unblur) el.setAttribute('data-bf-unblur', 'true');
+      for (const el of plan.overlays) {
+        if (!plan.unblur.includes(el)) el.setAttribute('data-bf-sensitive-overlay', 'true');
+      }
+    }
+  }
+
+  // === SECTION: Follower Counts (depth-independent tagging) ===
+
+  // Stamp the numeric span inside /following, /followers, and
+  // /verified_followers links so CSS never needs fragile child-depth
+  // selectors. New markup depth just works; styles.css hides the stamp.
+  function tagFollowerMetricCounts() {
+    const roots = new Set();
+    const main = document.querySelector(SELECTORS.primaryCol);
+    if (main) roots.add(main);
+    const layers = document.getElementById('layers');
+    if (layers) roots.add(layers);
+    for (const portal of document.querySelectorAll('[data-base-ui-portal]')) roots.add(portal);
+
+    const links = new Set();
+    for (const root of roots) {
+      for (const link of root.querySelectorAll(METRIC_LINK_SEL)) links.add(link);
+    }
+
+    for (const link of links) {
+      for (const old of link.querySelectorAll('[data-bf-metric-count="true"]')) {
+        old.removeAttribute('data-bf-metric-count');
+      }
+      let target = null;
+      for (const span of link.querySelectorAll('span')) {
+        const txt = (span.textContent || '').trim();
+        if (!txt || txt.length > 16 || !/\d/.test(txt)) continue;
+        const ownText = Array.from(span.childNodes)
+          .filter((n) => n.nodeType === 3)
+          .map((n) => n.textContent || '')
+          .join('')
+          .trim();
+        if (span.childElementCount === 0 || /\d/.test(ownText)) {
+          target = span;
+          break;
+        }
+      }
+      if (target) target.setAttribute('data-bf-metric-count', 'true');
+    }
+  }
+
+  // === SECTION: Timeline Classification ===
+
+  function classifyTimelineCells(changedCells = null, checkDm = true) {
+    const active = getSettings();
+    if (!active.enabled) return;
+
+    const needPromoted = active.hidePromotedPosts;
+    const needSuggestions = active.hideTopicsToFollow;
+    const needDiscover = active.hideDiscoverMore && STATUS_ROUTE_RE.test(location.pathname);
+    const needPostGrok = active.hidePostGrok;
+    const needReposts = active.hideHomeReposts && HOME_ROUTE_RE.test(location.pathname);
+    const needAutoExpand = active.autoExpandPosts;
+    const needUpgrade = active.hideUpgradeNags || active.hideVerifiedNags;
+    const needAnalyticsUpsell = active.hideUpgradeNags || active.hideAnalyticsUpsells;
+    const needCreatorSub = active.hideUpgradeNags || active.hideCreatorSubs;
+    const needInlineComposer = active.hideInlineComposer && HOME_ROUTE_RE.test(location.pathname);
+    const needSensitive = active.autoShowSensitiveMedia;
+    const needFollowerCounts = active.hideFollowerCounts;
+
+    if (
+      !needPromoted && !needSuggestions && !needDiscover && !needPostGrok &&
+      !needReposts && !needAutoExpand && !needUpgrade && !needAnalyticsUpsell &&
+      !needCreatorSub && !needInlineComposer && !needSensitive && !needFollowerCounts
+    ) return;
+
+    const primary = document.querySelector(SELECTORS.primaryCol);
+    const incremental = Array.isArray(changedCells);
+    const nonTweetFlags = { needUpgrade, needAnalyticsUpsell, needCreatorSub, needInlineComposer };
+
+    if (needSensitive) {
+      const roots = incremental && changedCells
+        ? changedCells.filter((c) => c.isConnected)
+        : (primary ? [primary] : []);
+      if (roots.length) tagSensitiveMediaInScope(roots);
+    }
+    if (needFollowerCounts) tagFollowerMetricCounts();
+
+    if (primary) {
+      const hasSequential = needReposts || needDiscover || needSuggestions;
+      let cells;
+      let dirtySet = null;
+
+      if (incremental && !hasSequential) {
+        cells = changedCells.filter((c) => c.isConnected && primary.contains(c));
+      } else {
+        cells = Array.from(primary.querySelectorAll(SELECTORS.cell));
+        // Sequential detectors (repost threads, suggestions, Discover
+        // More) depend on neighbor order — sort recycled rows by their
+        // numeric index instead of trusting DOM order.
+        if (hasSequential) cells = sortCellsVisualOrder(cells);
+        if (incremental) {
+          const baseDirty = new Set(changedCells);
+          dirtySet = new Set(changedCells);
+          for (let i = 0; i < cells.length; i++) {
+            if (baseDirty.has(cells[i])) {
+              if (i > 0) dirtySet.add(cells[i - 1]);
+              if (i > 1 && !cells[i - 1].textContent?.trim()) dirtySet.add(cells[i - 2]);
+              if (i + 1 < cells.length) dirtySet.add(cells[i + 1]);
+            }
+          }
+        }
+      }
+
+      const allowStructuralSuggestions = !NON_SUGGESTION_ROUTE_RE.test(location.pathname);
+      let hidPrevRepost = false;
+      let inSuggestion = false;
+      let inDiscover = false;
+      let inAuthorMore = false;
+
+      for (let i = 0; i < cells.length; i++) {
+        const cell = cells[i];
+        const isDirty = !dirtySet || dirtySet.has(cell);
+        const alreadyChecked = cell.dataset.bfChecked === '1';
+
+        // Fast path: carry forward sequential state on unchanged cells without querying DOM
+        if (!isDirty && alreadyChecked && !inDiscover && !inAuthorMore && !inSuggestion && !hidPrevRepost) {
+          const prevHidden = cell.dataset.bfHidden;
+          if (prevHidden === 'suggestion' && cell.dataset.bfSugEnd !== '1') inSuggestion = true;
+          else if (prevHidden === 'discover') {
+            if (cell.dataset.bfDiscoverMode === 'discover') inDiscover = true;
+            else if (cell.dataset.bfDiscoverMode === 'author-start') inAuthorMore = true;
+          } else if (prevHidden === 'repost') {
+            hidPrevRepost = cell.dataset.bfRepostOpen === '1';
+          }
+          continue;
+        }
+
+        if (!isDirty && alreadyChecked) {
+          const prevHidden = cell.dataset.bfHidden;
+          if (inDiscover) {
+            if (prevHidden !== 'discover') cell.dataset.bfHidden = 'discover';
+            continue;
+          }
+          if (inSuggestion && prevHidden === 'suggestion') {
+            if (cell.dataset.bfSugEnd === '1') inSuggestion = false;
+            continue;
+          }
+          if (inAuthorMore && prevHidden === 'discover') {
+            if (cell.dataset.bfDiscoverMode === 'author-end') inAuthorMore = false;
+            continue;
+          }
+          if (hidPrevRepost && prevHidden === 'repost') {
+            hidPrevRepost = cell.dataset.bfRepostOpen === '1';
+            continue;
+          }
+        }
+
+        const statusHref = cell.querySelector('a[href*="/status/"]')?.getAttribute('href') || '';
+        let hasTweet;
+        let tweetEl;
+        let txt = null;
+        const getTweet = () => (tweetEl === undefined ? (tweetEl = cell.querySelector(SELECTORS.tweet)) : tweetEl);
+        const getHasTweet = () => (hasTweet === undefined ? (hasTweet = Boolean(getTweet())) : hasTweet);
+        const getTxt = () => (txt === null ? (txt = (cell.textContent || '').trim()) : txt);
+
+        let sig = statusHref;
+        if (!sig) {
+          const t = getTxt();
+          if (!getHasTweet() && !t) continue;
+          sig = `${t.slice(0, 40)}|${t.length}`;
+        }
+
+        if (cell.dataset.bfCellSig !== sig) {
+          cell.dataset.bfCellSig = sig;
+          delete cell.dataset.bfChecked;
+          delete cell.dataset.bfHidden;
+          delete cell.dataset.bfCheckedRepost;
+          delete cell.dataset.bfPostGrok;
+          delete cell.dataset.bfSugEnd;
+          delete cell.dataset.bfRepostOpen;
+          delete cell.dataset.bfDiscoverMode;
+        }
+
+        if (cell.dataset.bfChecked !== '1') {
+          cell.dataset.bfChecked = '1';
+          tagCellGrokAndExpand(cell, needPostGrok, needAutoExpand);
+        }
+        if (needAnalyticsUpsell && getHasTweet()) {
+          tagTweetAnalyticsUpsells(getTweet(), true);
+        }
+
+        if (needReposts) {
+          const tweet = getTweet();
+          if (tweet) {
+            if (isRepostTweet(tweet)) {
+              cell.dataset.bfCheckedRepost = '1';
+              cell.dataset.bfHidden = 'repost';
+              cell.dataset.bfRepostOpen = '1';
+              hidPrevRepost = true;
+              continue;
+            }
+            if (hidPrevRepost && isReplyToPreviousTweet(tweet)) {
+              cell.dataset.bfCheckedRepost = '1';
+              cell.dataset.bfHidden = 'repost';
+              cell.dataset.bfRepostOpen = '1';
+              continue;
+            }
+            hidPrevRepost = false;
+            delete cell.dataset.bfRepostOpen;
+            if (cell.dataset.bfHidden === 'repost') delete cell.dataset.bfHidden;
+          } else if (hidPrevRepost) {
+            const isThreadLink = Boolean(cell.querySelector('a[href*="/status/"]'));
+            const isSeparatorOnly = Boolean(cell.querySelector('[role="separator"]')) && !getTxt();
+            if (isThreadLink || isSeparatorOnly) {
+              cell.dataset.bfHidden = 'repost';
+              if (isThreadLink) {
+                hidPrevRepost = false;
+                delete cell.dataset.bfRepostOpen;
+              } else {
+                cell.dataset.bfRepostOpen = '1';
+              }
+              continue;
+            }
+            hidPrevRepost = false;
+            delete cell.dataset.bfRepostOpen;
+          } else if (cell.dataset.bfHidden === 'repost') {
+            delete cell.dataset.bfHidden;
+            delete cell.dataset.bfRepostOpen;
+          }
+        } else if (cell.dataset.bfHidden === 'repost') {
+          delete cell.dataset.bfHidden;
+          delete cell.dataset.bfRepostOpen;
+        }
+
+        if (needDiscover) {
+          if (inDiscover) {
+            cell.dataset.bfHidden = 'discover';
+            cell.dataset.bfDiscoverMode = 'discover';
+            continue;
+          }
+
+          if (!getHasTweet() && cell.querySelector('a[href^="/i/user/"]')) {
+            let foundHeadingOffset = 0;
+            for (let offset = 2; offset <= 4; offset++) {
+              const prev = cells[i - offset];
+              if (!prev || prev.querySelector(SELECTORS.tweet)) continue;
+              const prevH = prev.querySelector('h2[role="heading"]');
+              if (prevH && !(prevH.nextElementSibling?.tagName === 'DIV' && prevH.nextElementSibling.hasAttribute('dir'))) {
+                foundHeadingOffset = offset;
+                break;
+              }
+            }
+            if (foundHeadingOffset > 0) {
+              for (let k = i - foundHeadingOffset; k <= i; k++) {
+                cells[k].dataset.bfHidden = 'discover';
+                cells[k].dataset.bfDiscoverMode = k === i ? 'author-end' : 'author-start';
+              }
+              inAuthorMore = false;
+              continue;
+            }
+          }
+
+          if (inAuthorMore) {
+            if (getHasTweet()) {
+              cell.dataset.bfHidden = 'discover';
+              cell.dataset.bfDiscoverMode = 'author-start';
+              continue;
+            }
+            if (cell.querySelector('a[href^="/i/user/"]')) {
+              cell.dataset.bfHidden = 'discover';
+              cell.dataset.bfDiscoverMode = 'author-end';
+              inAuthorMore = false;
+              continue;
+            }
+            inAuthorMore = false;
+          }
+
+          const heading = !getHasTweet() ? cell.querySelector('h2[role="heading"]') : null;
+          if (heading) {
+            const isDiscoverStruct =
+              heading.nextElementSibling?.tagName === 'DIV' &&
+              heading.nextElementSibling.hasAttribute('dir');
+            if (isDiscoverStruct) {
+              inDiscover = true;
+              cell.dataset.bfHidden = 'discover';
+              cell.dataset.bfDiscoverMode = 'discover';
+              continue;
+            }
+            let hasAuthorMoreFooter = false;
+            for (let offset = 2; offset <= 5 && i + offset < cells.length; offset++) {
+              const ahead = cells[i + offset];
+              if (!ahead.querySelector(SELECTORS.tweet) && ahead.querySelector('a[href^="/i/user/"]')) {
+                hasAuthorMoreFooter = true;
+                break;
+              }
+            }
+            if (hasAuthorMoreFooter) {
+              inAuthorMore = true;
+              cell.dataset.bfHidden = 'discover';
+              cell.dataset.bfDiscoverMode = 'author-start';
+              continue;
+            }
+          }
+
+          if (cell.dataset.bfHidden === 'discover') {
+            delete cell.dataset.bfHidden;
+            delete cell.dataset.bfDiscoverMode;
+          }
+        } else if (cell.dataset.bfHidden === 'discover') {
+          delete cell.dataset.bfHidden;
+          delete cell.dataset.bfDiscoverMode;
+        }
+
+        if (needSuggestions) {
+          const h = !getHasTweet() ? cell.querySelector('h2, h3, [role="heading"]') : null;
+          const rawNext = cells[i + 1];
+          const nextCell = (rawNext && !rawNext.textContent?.trim() && !rawNext.querySelector('a, button, article, svg'))
+            ? cells[i + 2]
+            : rawNext;
+          const nextIsSuggestionItem = Boolean(
+            allowStructuralSuggestions &&
+            nextCell &&
+            !nextCell.querySelector(SELECTORS.tweet) &&
+            nextCell.querySelector(`${SELECTORS.userCell}, [data-testid="TopicCard"], [data-who-to-follow], a[href^="/i/topics/"]`)
+          );
+          if (!getHasTweet() && cell.querySelector('[data-who-to-follow]')) {
+            cell.dataset.bfHidden = 'suggestion';
+            delete cell.dataset.bfSugEnd;
+            continue;
+          }
+          if (h && nextIsSuggestionItem) {
+            inSuggestion = true;
+            cell.dataset.bfHidden = 'suggestion';
+            delete cell.dataset.bfSugEnd;
+            continue;
+          }
+          if (inSuggestion) {
+            const isItem = !getHasTweet() && Boolean(cell.querySelector(`${SELECTORS.userCell}, [data-testid="TopicCard"], [data-who-to-follow], a[href^="/i/topics/"]`));
+            const isMore = !getHasTweet() && !isItem && Boolean(
+              cell.querySelector('a[href*="/i/connect_people"], a[href*="/i/lists/suggested"], a[href*="/i/topics"], a[href*="/i/flow"], a[href^="/i/"]')
+            );
+            if (isItem || isMore) {
+              cell.dataset.bfHidden = 'suggestion';
+              if (isMore) {
+                inSuggestion = false;
+                cell.dataset.bfSugEnd = '1';
+              } else {
+                delete cell.dataset.bfSugEnd;
+              }
+              continue;
+            }
+            inSuggestion = false;
+          }
+          if (cell.dataset.bfHidden === 'suggestion') {
+            delete cell.dataset.bfHidden;
+            delete cell.dataset.bfSugEnd;
+          }
+        } else if (cell.dataset.bfHidden === 'suggestion') {
+          delete cell.dataset.bfHidden;
+          delete cell.dataset.bfSugEnd;
+        }
+
+        if (!getHasTweet() && classifyNonTweetCell(cell, nonTweetFlags)) continue;
+
+        if (needPromoted) {
+          const promoted = isPromotedCell(cell, sig);
+          syncPromotedHidden(cell, promoted);
+          if (!promoted) scheduleAdRecheck(cell);
+        } else if (cell.dataset.bfHidden === 'promoted') {
+          delete cell.dataset.bfHidden;
+        }
+      }
+    }
+
+    if (needPromoted) {
+      if (incremental) {
+        for (const cell of changedCells) {
+          if (cell.isConnected && cell.closest('[role="dialog"], [aria-modal="true"]')) {
+            const promoted = isPromotedCell(cell);
+            syncPromotedHidden(cell, promoted);
+            if (!promoted) scheduleAdRecheck(cell);
+          }
+        }
+      } else {
+        for (const modal of document.querySelectorAll('[role="dialog"], [aria-modal="true"]')) {
+          for (const cell of modal.querySelectorAll(SELECTORS.cell)) {
+            const promoted = isPromotedCell(cell);
+            syncPromotedHidden(cell, promoted);
+            if (!promoted) scheduleAdRecheck(cell);
+          }
+        }
+      }
+
+      if (!incremental || checkDm) {
+        const dmDockBtn = document.querySelector(SELECTORS.chatDrawer);
+        if (DM_ROUTE_RE.test(location.pathname) || dmDockBtn) {
+          const dmRoots = [];
+          if (DM_ROUTE_RE.test(location.pathname) && primary) dmRoots.push(primary);
+          if (dmDockBtn && document.querySelector('[data-testid="conversation"]')) dmRoots.push(document.body);
+          for (const rootEl of dmRoots) {
+            for (const conv of rootEl.querySelectorAll('[data-testid="conversation"]')) {
+              syncPromotedHidden(conv.closest(SELECTORS.cell) || conv, isPromotedConversation(conv));
+            }
+          }
+        }
+      }
+    }
+  }
+
+  globalThis.BarefeedTimeline = Object.freeze({
+    init,
+    classifyTimelineCells,
+    maybeSwitchToFollowing,
+    maybeSkipSensitiveProfileGate,
+    clearHiddenByType,
+    clearSensitiveStamps,
+    clearMetricCounts,
+    setManualForYouSelected,
+    handleRouteChange,
+    resetAutoSwitch,
+    tagFollowerMetricCounts,
+    tagSensitiveMediaInScope
+  });
+})();

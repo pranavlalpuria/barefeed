@@ -154,8 +154,6 @@ html[data-bf-enabled="true"][data-bf-hide-new-posts-pill="true"]
   button:has([data-testid="pillLabel"]),
 html[data-bf-enabled="true"][data-bf-hide-new-posts-pill="true"]
   div[role="status"]:has([data-testid="pillLabel"]),
-html[data-bf-enabled="true"][data-bf-hide-follower-counts="true"]
-  :is(main, #layers) a:is([href$="/following"], [href$="/followers"], [href$="/verified_followers"]) > span:first-child:not(:only-child),
 html[data-bf-enabled="true"][data-bf-hide-verified-badges="true"]
   [data-testid="icon-verified"],
 html[data-bf-enabled="true"][data-bf-hide-verified-badges="true"]
@@ -182,9 +180,19 @@ html[data-bf-enabled="true"][data-bf-hide-follower-counts="true"]
   white-space: pre-line !important;
 }
 
-html[data-bf-enabled="true"][data-bf-auto-show-sensitive="true"]
-  article :is([data-testid="tweetPhoto"], [data-testid="videoComponent"], [data-testid="videoPlayer"]) [style*="blur("] {
+/* Sensitive media: x-timeline.js stamps blurred media and its cover
+   overlay; removing the root attribute (toggle OFF) restores stock blur. */
+html[data-bf-enabled="true"][data-bf-auto-show-sensitive="true"] [data-bf-unblur="true"] {
   filter: none !important;
+}
+
+html[data-bf-enabled="true"][data-bf-auto-show-sensitive="true"] [data-bf-sensitive-overlay="true"] {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+html[data-bf-enabled="true"][data-bf-hide-follower-counts="true"] [data-bf-metric-count="true"] {
+  display: none !important;
 }
 
 /* === SECTION: Navigation, Search & Drawers === */
@@ -1335,10 +1343,6 @@ html[data-bf-enabled="true"][data-bf-hide-discover-more="true"]
   main [data-navigation-stop][data-href][data-bf-hidden="discover"],
 html[data-bf-enabled="true"][data-bf-route="profile"][data-bf-hide-suggestions="true"]
   main section:has([data-who-to-follow]),
-html[data-bf-enabled="true"][data-bf-hide-follower-counts="true"]
-  :is(main, [data-base-ui-portal]) a:is([href$="/following"], [href$="/followers"], [href$="/verified_followers"]) > :first-child > :first-child,
-html[data-bf-enabled="true"][data-bf-hide-follower-counts="true"]
-  :is(main, [data-base-ui-portal]) a:is([href$="/following"], [href$="/followers"], [href$="/verified_followers"]) > span:first-child:not(:only-child),
 html[data-bf-enabled="true"]:is([data-bf-hide-upgrade-nags="true"], [data-bf-hide-creator-subs="true"])
   [data-slot="xds-menu-item"]:has([data-icon="icon-superfollow"]),
 html[data-bf-enabled="true"][data-bf-hide-edit-image="true"]
