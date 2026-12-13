@@ -1027,6 +1027,11 @@ html[data-bf-enabled="true"][data-bf-hide-promoted="true"]
 }
 
 html[data-bf-enabled="true"][data-bf-hide-promoted="true"]
+  [data-testid="conversation"][data-bf-hidden="promoted"] {
+  display: none !important;
+}
+
+html[data-bf-enabled="true"][data-bf-hide-promoted="true"]
   [data-bf-shell="sidebar"] [data-testid="trend"]:has(path[d^="M19.498 3h-15"]) {
   display: none !important;
 }

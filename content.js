@@ -431,6 +431,19 @@
     return L.getPrimaryNav();
   }
 
+  // The ··· icon lives inside the account button, so return its outermost wrapper
+  // below that button: never the account button itself, or every click would match.
+  function getAccountDotsTarget(accountBtn) {
+    if (!accountBtn) return null;
+    const icon = accountBtn.querySelector('svg[data-icon="icon-more-dots-hor"], use[href="#icon-more-dots-hor"]');
+    if (!icon) return null;
+    let dotsTarget = icon.closest('svg') || icon;
+    while (dotsTarget.parentElement && dotsTarget.parentElement !== accountBtn) {
+      dotsTarget = dotsTarget.parentElement;
+    }
+    return dotsTarget;
+  }
+
   function tagPrimaryChrome() {
     const nav = getPrimaryNav();
     if (nav) {
@@ -446,9 +459,8 @@
           acctBtn.dataset.bfAccountMenu = 'true';
         }
         if (acctBtn) {
-          const dotsIcon = acctBtn.querySelector('svg[data-icon="icon-more-dots-hor"], use[href="#icon-more-dots-hor"]');
-          const dotsTarget = dotsIcon?.closest('button, [role="button"]') || dotsIcon?.parentElement || null;
-          if (dotsTarget && dotsTarget !== acctBtn && dotsTarget.dataset.bfAccountDots !== 'true') {
+          const dotsTarget = getAccountDotsTarget(acctBtn);
+          if (dotsTarget && dotsTarget.dataset.bfAccountDots !== 'true') {
             dotsTarget.dataset.bfAccountDots = 'true';
           }
         }
@@ -2109,11 +2121,7 @@
       })();
     if (!switcherBtn) return null;
 
-    const dotsBtn = switcherBtn.querySelector('[data-bf-account-dots="true"]') ||
-      (() => {
-        const icon = switcherBtn.querySelector('svg[data-icon="icon-more-dots-hor"], use[href="#icon-more-dots-hor"]');
-        return icon?.closest('button, [role="button"]') || icon?.parentElement || null;
-      })();
+    const dotsBtn = switcherBtn.querySelector('[data-bf-account-dots="true"]') || getAccountDotsTarget(switcherBtn);
     if (dotsBtn && dotsBtn.contains(event.target)) return null;
 
     return switcherBtn;

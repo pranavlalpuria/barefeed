@@ -7,10 +7,16 @@
   "5": "session.js",
   "6": "setupListeners",
   "7": "Barefeed — Agent Rules",
+  "8": "saveSetting",
   "9": "content.js",
   "10": "background.js",
   "11": "clipboard-main.js",
+  "12": "renderGlobalSearch",
   "13": "popup.js",
+  "14": "syncUI",
+  "15": "renderActiveTab",
+  "16": "applySubviewStack",
+  "17": "scheduleNaturalBlink",
   "20": "Barefeed Design Rules",
   "23": "initAboutFooter"
 }
