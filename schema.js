@@ -106,7 +106,7 @@
 
   // === SECTION: Storage Keys & Constants ===
 
-  const SCHEMA_VERSION = 2;
+  const SCHEMA_VERSION = 3;
   const STORAGE_KEY = 'barefeedSettings';
   const DETECTED_NAV_KEY = 'barefeedDetectedNav';
   const DETECTED_SIDEBAR_KEY = 'barefeedDetectedSidebar';
@@ -315,20 +315,6 @@
       stateLabels: ['Shown', 'Hidden'],
       icon: 'railBorders',
       keywords: 'hide remove timeline column rail borders outer column lines clean'
-    },
-    {
-      key: 'restoreDimTheme',
-      type: 'switch',
-      tab: 'feed',
-      group: 'Appearance',
-      default: false,
-      presettable: false,
-      trackCustomized: true,
-      label: 'Restore X "Dim" Theme',
-      quickLabel: 'Dim Theme',
-      icon: 'dimTheme',
-      desc: "Replaces X's Lights Out black with classic dark blue",
-      keywords: 'dim theme dark blue night mode background oled lights out'
     },
     {
       key: 'imageZoom',
@@ -1197,6 +1183,12 @@
           hideRetweetCount: 'hideRepostCount',
         };
         raw.quickToggles = raw.quickToggles.map((k) => keyMap[k] || k);
+      }
+    },
+    3: (raw) => {
+      delete raw.restoreDimTheme;
+      if (Array.isArray(raw.quickToggles)) {
+        raw.quickToggles = raw.quickToggles.filter((k) => k !== 'restoreDimTheme');
       }
     },
   };

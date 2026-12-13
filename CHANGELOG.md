@@ -19,6 +19,7 @@ All notable user-facing changes to Barefeed will be documented in this file.
 - Added an `xweb` Selector Health Check to Layout Diagnostics (`=== SELECTOR HEALTH ===`): counts-only `OK (count)` / `MISSING` lines for the core anchors (primary nav, main, sidebar, search input, feed rows, articles, engagement groups, account menu, Post button, dock launchers, shell landmarks), with no usernames, handles, or post text.
 
 ### Changed
+- Removed the Restore X "Dim" Theme toggle (`restoreDimTheme`) with all its settings, icon, root attribute, and CSS surface overrides; X's own dark themes now show as-is, and saved settings upgrade automatically (schema v3 drops the old key and any pinned quick toggle).
 - Reorganized Feed, Clutter, and Sidebar setting groups, updated copy and icons (`plainText`, `imageEdit`), and normalized Right Sidebar box toggles to `ON = visible`.
 - Upgraded Cockpit Quick Toggle tiles to show Control Center-style live state sub-labels (`Shown`/`Hidden`, `On`/`Off`) via `stateLabels` and `standaloneLabel` in `schema.js`.
 - Renamed `hideRightSidebar` to `showRightSidebar` (inverted polarity: `ON = visible`, `OFF = hidden` by default) and renamed `hideTweetBorders` / `hideRetweetCount` to `hidePostBorders` / `hideRepostCount`.
