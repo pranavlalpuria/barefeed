@@ -1730,6 +1730,11 @@
       // Leaving auto-switching undoes our tab click before the latch reset.
       if (next.feedMode === 'default' || !next.enabled) TL.restoreAutoSwitchedTab();
       TL.resetAutoSwitch();
+      // Click the feed tab now instead of waiting for the next tick, so
+      // the page reacts together with the popup pill instead of cutting
+      // to the new feed after the pill has already settled. If the tabs
+      // are not mounted yet, the tick retries as before.
+      if (next.enabled && next.feedMode !== 'default') TL.maybeSwitchToFollowing();
     }
     writeLocalCache(settings);
     // setSettings throws on a failed local write; this in-page persist is

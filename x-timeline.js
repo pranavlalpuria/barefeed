@@ -444,8 +444,11 @@ const USER_CONTENT_LINK_EXCLUDE_SEL = '[data-testid="tweetText"], [data-testid="
   // inspection) and then snaps to the new panel. Flag the root around
   // our click so styles.css forces the busy wrapper back to full opacity
   // with no transitions until the swap has had time to land; manual tab
-  // taps keep X's native behavior. The flag lasts a fixed window
-  // (refreshed by retry clicks) and always self-cleans.
+  // taps keep X's native behavior. Only the busy dim is suppressed:
+  // the tab-underline slide and panel reveal stay intact so the switch
+  // animates like a manual tap instead of cutting hard (compared frame
+  // by frame in manual-vs-extension screen recordings). The flag lasts
+  // a fixed window (refreshed by retry clicks) and always self-cleans.
   function clickFeedTab(tab) {
     const root = document.documentElement;
     root.dataset.bfFeedSwitching = 'true';

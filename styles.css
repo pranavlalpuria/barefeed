@@ -746,23 +746,14 @@ html[data-bf-enabled="true"][data-bf-route="home"][data-bf-feed-mode="following-
    data-bf-feed-switching around its own click). Root cause, measured on
    live x.com: while the incoming feed loads, X marks the timeline panel
    wrapper aria-busy="true", and its styling dims a busy panel to 50%
-   opacity (with a 200ms opacity transition). The old feed therefore sits
-   greyed and frozen until the swap. Forcing the busy wrapper back to
-   full opacity for the switch window keeps the old feed bright until X
-   swaps in the new one; the aria-busy attribute is structural, so this
-   survives utility-class renames and works in every language.
-   Transitions are dropped too so the tab underline lands instantly.
-   Manual tab taps are untouched. */
-html[data-bf-feed-switching="true"] main header [role="tablist"] [role="tab"],
-html[data-bf-feed-switching="true"] main header [role="tablist"] [role="tab"] *,
-html[data-bf-feed-switching="true"] main [role="tabpanel"],
-html[data-bf-feed-switching="true"] main div[aria-busy="true"],
-html[data-bf-feed-switching="true"] main [data-suspense-reveal="true"],
-html[data-bf-feed-switching="true"] main section {
-  transition: none !important;
-  animation: none !important;
-}
-
+   opacity. On a cold panel that holds the old feed greyed and frozen
+   until the swap. Forcing the busy wrapper back to full opacity for the
+   switch window removes that grey hold; the aria-busy attribute is
+   structural, so this survives utility-class renames and works in every
+   language. X's tab-underline slide and panel reveal animations are
+   deliberately left intact: with only the dim suppressed, a Barefeed
+   switch animates like a manual tap instead of cutting hard. Manual
+   tab taps are untouched. */
 html[data-bf-feed-switching="true"] main div[aria-busy="true"] {
   opacity: 1 !important;
 }
