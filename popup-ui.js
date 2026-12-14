@@ -552,6 +552,313 @@
     };
   }
 
+  // === SECTION: Rolling Counter ===
+  /* Odometer-style stepper: minus / rolling digits / plus. The real number
+     input stays the model (typed values, Enter/Escape, aria) and only hides
+     while focused, so typing shows plain text but stepping and dragging
+     show digits rolling column by column (45ms stagger, like the wake
+     slider's NumberFlow). Hold +/− to repeat faster; drag the number up
+     or down (with a fling) to scrub. Stepping clamps to [min, max];
+     typing is left alone here and validated by the caller on Start. */
+
+  function createRollingCounter({
+    label = 'Minutes',
+    min = 1,
+    max = 480,
+    initial = null,
+    unit = 'min',
+    inputId = '',
+    describedBy = '',
+    onChange
+  } = {}) {
+    const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+    const clampStep = (v) => clamp(Math.round(v), min, max);
+
+    const root = document.createElement('div');
+    root.className = 'rc';
+    root.setAttribute('role', 'group');
+    root.setAttribute('aria-label', `Custom session length in ${label.toLowerCase()}`);
+
+    const minusBtn = document.createElement('button');
+    minusBtn.type = 'button';
+    minusBtn.className = 'rc-btn rc-minus';
+    minusBtn.setAttribute('aria-label', `Decrease ${label.toLowerCase()}`);
+    minusBtn.textContent = '−';
+
+    const display = document.createElement('div');
+    display.className = 'rc-display';
+
+    const face = document.createElement('span');
+    face.className = 'rc-face';
+    face.setAttribute('aria-hidden', 'true');
+
+    const digitsWrap = document.createElement('span');
+    digitsWrap.className = 'nf-digits rc-digits';
+
+    const emptySpan = document.createElement('span');
+    emptySpan.className = 'rc-empty';
+    emptySpan.textContent = '–';
+
+    const unitSpan = document.createElement('span');
+    unitSpan.className = 'rc-unit';
+    unitSpan.textContent = unit;
+
+    face.append(digitsWrap, emptySpan, unitSpan);
+
+    const input = document.createElement('input');
+    input.type = 'number';
+    input.className = 'rc-input session-custom-input';
+    input.inputMode = 'numeric';
+    input.min = String(min);
+    input.max = String(max);
+    input.step = '1';
+    input.placeholder = 'e.g. 20';
+    input.setAttribute('aria-label', label);
+    if (inputId) input.id = inputId;
+    if (describedBy) input.setAttribute('aria-describedby', describedBy);
+
+    const plusBtn = document.createElement('button');
+    plusBtn.type = 'button';
+    plusBtn.className = 'rc-btn rc-plus';
+    plusBtn.setAttribute('aria-label', `Increase ${label.toLowerCase()}`);
+    plusBtn.textContent = '+';
+
+    display.append(face, input);
+    root.append(minusBtn, display, plusBtn);
+
+    // Three fixed columns (hundreds, tens, ones) so the box never jumps
+    // width; leading columns hide below 100 / 10. Each strip holds 0-9
+    // three times so a column can roll either way from its middle copy.
+    const cols = [];
+    const initNum = initial === null || !Number.isFinite(Number(initial))
+      ? 0
+      : clamp(Math.round(Number(initial)), 0, 999);
+    const initDigits = [Math.floor(initNum / 100) % 10, Math.floor(initNum / 10) % 10, initNum % 10];
+    for (let c = 0; c < 3; c++) {
+      const col = document.createElement('span');
+      col.className = 'nf-col rc-col';
+      const strip = document.createElement('span');
+      strip.className = 'nf-strip rc-strip';
+      strip.style.transitionDelay = `${(2 - c) * 45}ms`;
+      strip.style.setProperty('--p', String(10 + initDigits[c]));
+      for (let r = 0; r < 3; r++) {
+        for (let d = 0; d <= 9; d++) {
+          const s = document.createElement('span');
+          s.textContent = String(d);
+          strip.appendChild(s);
+        }
+      }
+      col.appendChild(strip);
+      digitsWrap.appendChild(col);
+      cols.push({ el: col, strip, digit: initDigits[c], pos: 10 + initDigits[c] });
+    }
+
+    let lastValid = initial !== null && Number.isFinite(Number(initial)) && clampStep(Number(initial)) === Math.round(Number(initial))
+      ? Math.round(Number(initial))
+      : null;
+    let scrubbing = false;
+    let holdTimer = 0;
+    let holdDelay = 0;
+    let pointerSteppedAt = 0;
+
+    function parseTyped() {
+      if (!input.value.trim()) return null;
+      const n = Number(input.value);
+      return Number.isFinite(n) ? Math.round(n) : null;
+    }
+
+    function steppedBase() {
+      const typed = parseTyped();
+      if (typed !== null) return clampStep(typed);
+      return lastValid !== null ? lastValid : clampStep(20);
+    }
+
+    function syncDisplay(n) {
+      root.classList.toggle('is-empty', n === null);
+      if (n === null) return;
+      const digits = [Math.floor(n / 100) % 10, Math.floor(n / 10) % 10, n % 10];
+      for (let i = 0; i < 3; i++) {
+        const colState = cols[i];
+        const target = digits[i];
+        const delta = ((target - colState.digit + 15) % 10) - 5;
+        let nextPos = colState.pos + delta;
+        let recentered = false;
+        while (nextPos > 20) { nextPos -= 10; recentered = true; }
+        while (nextPos < 2) { nextPos += 10; recentered = true; }
+        if (recentered) {
+          colState.strip.style.transition = 'none';
+          colState.strip.style.setProperty('--p', String(nextPos));
+          void colState.strip.offsetWidth;
+          colState.strip.style.transition = '';
+        } else {
+          colState.strip.style.setProperty('--p', String(nextPos));
+        }
+        colState.pos = nextPos;
+        colState.digit = target;
+        const hidden = (i === 0 && n < 100) || (i === 1 && n < 10);
+        colState.el.classList.toggle('is-hidden', hidden);
+      }
+    }
+
+    function updateButtons() {
+      const base = steppedBase();
+      minusBtn.disabled = base <= min;
+      plusBtn.disabled = base >= max;
+    }
+
+    function setValue(n, { dispatchInput = false } = {}) {
+      const rounded = Math.round(Number(n));
+      if (!Number.isFinite(rounded)) return;
+      input.value = String(rounded);
+      if (rounded >= min && rounded <= max) lastValid = rounded;
+      syncDisplay(clamp(rounded, 0, 999));
+      updateButtons();
+      if (dispatchInput) input.dispatchEvent(new Event('input', { bubbles: true }));
+      if (typeof onChange === 'function') onChange(rounded);
+    }
+
+    function stepBy(delta) {
+      if (!delta) return;
+      setValue(clampStep(steppedBase() + delta), { dispatchInput: true });
+    }
+
+    function stopHold() {
+      clearTimeout(holdTimer);
+      holdTimer = 0;
+    }
+
+    function armHold(btn, dir) {
+      btn.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0 || btn.disabled) return;
+        e.preventDefault();
+        try { btn.setPointerCapture(e.pointerId); } catch {}
+        stepBy(dir);
+        pointerSteppedAt = Date.now();
+        holdDelay = 380;
+        stopHold();
+        const tick = () => {
+          stepBy(dir);
+          pointerSteppedAt = Date.now();
+          holdDelay = Math.max(45, holdDelay * 0.85);
+          holdTimer = setTimeout(tick, holdDelay);
+        };
+        holdTimer = setTimeout(tick, holdDelay);
+      });
+      const endHold = () => stopHold();
+      btn.addEventListener('pointerup', endHold);
+      btn.addEventListener('pointercancel', endHold);
+      btn.addEventListener('lostpointercapture', endHold);
+      btn.addEventListener('contextmenu', (e) => e.preventDefault());
+      btn.addEventListener('click', () => {
+        if (Date.now() - pointerSteppedAt < 600) return;
+        stepBy(dir);
+      });
+    }
+    armHold(minusBtn, -1);
+    armHold(plusBtn, 1);
+
+    // Drag the number: up increases, down decreases (14px per minute);
+    // releasing with speed flings the value on with momentum.
+    let drag = null;
+    display.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      drag = {
+        id: e.pointerId,
+        startY: e.clientY,
+        startVal: steppedBase(),
+        applied: 0,
+        moved: false,
+        lastY: e.clientY,
+        lastT: performance.now(),
+        vel: 0
+      };
+      try { display.setPointerCapture(e.pointerId); } catch {}
+    });
+    display.addEventListener('pointermove', (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      const now = performance.now();
+      const dt = Math.max(1, now - drag.lastT);
+      const instVel = (drag.lastY - e.clientY) / dt;
+      drag.vel = drag.vel * 0.6 + instVel * 0.4;
+      drag.lastY = e.clientY;
+      drag.lastT = now;
+      const dy = drag.startY - e.clientY;
+      if (!drag.moved && Math.abs(dy) > 7) {
+        drag.moved = true;
+        scrubbing = true;
+        if (document.activeElement === input) input.blur();
+      }
+      if (!drag.moved) return;
+      e.preventDefault();
+      const steps = Math.round(dy / 14);
+      if (steps !== drag.applied) {
+        drag.applied = steps;
+        setValue(clampStep(drag.startVal + steps), { dispatchInput: true });
+      }
+    });
+    function endDrag(e) {
+      if (!drag || e.pointerId !== drag.id) return;
+      const wasScrub = drag.moved;
+      const vel = drag.vel;
+      drag = null;
+      scrubbing = false;
+      if (wasScrub && Math.abs(vel) > 0.35) {
+        const extra = clamp(Math.round(vel * 9), -40, 40);
+        if (extra) stepBy(extra);
+      }
+    }
+    display.addEventListener('pointerup', endDrag);
+    display.addEventListener('pointercancel', endDrag);
+
+    input.addEventListener('input', () => {
+      const typed = parseTyped();
+      if (typed === null) {
+        syncDisplay(null);
+      } else {
+        if (typed >= min && typed <= max) lastValid = typed;
+        syncDisplay(clamp(typed, 0, 999));
+      }
+      updateButtons();
+    });
+
+    input.addEventListener('keydown', (e) => {
+      const mult = e.shiftKey ? 5 : 1;
+      let delta = 0;
+      if (e.key === 'ArrowUp' || e.key === 'ArrowRight') delta = mult;
+      else if (e.key === 'ArrowDown' || e.key === 'ArrowLeft') delta = -mult;
+      else if (e.key === 'PageUp') delta = 10;
+      else if (e.key === 'PageDown') delta = -10;
+      if (!delta) return;
+      e.preventDefault();
+      stepBy(delta);
+    });
+
+    input.addEventListener('blur', () => {
+      if (scrubbing) return;
+      const typed = parseTyped();
+      syncDisplay(typed !== null ? clamp(typed, 0, 999) : null);
+      updateButtons();
+    });
+
+    if (initial !== null && Number.isFinite(Number(initial))) {
+      input.value = String(Math.round(Number(initial)));
+      syncDisplay(clamp(Math.round(Number(initial)), 0, 999));
+    } else {
+      syncDisplay(null);
+    }
+    updateButtons();
+
+    return {
+      element: root,
+      input,
+      setValue,
+      stepBy,
+      getValue: () => input.value,
+      focus: () => { try { input.focus({ preventScroll: true }); } catch {} },
+      destroy: () => stopHold()
+    };
+  }
+
   // === SECTION: Wake Slider ===
 
   /* Wake slider: GPU scale3d transforms, Gaussian neighbor envelope, throttled writes during drag */
@@ -885,6 +1192,7 @@
     createToggle,
     createBeuiTabs,
     createNumberFlow,
+    createRollingCounter,
     createWakeSlider
   };
 })();

@@ -474,6 +474,7 @@
     createToggle,
     createBeuiTabs,
     createNumberFlow,
+    createRollingCounter,
     createWakeSlider
   } = globalThis.BarefeedPopupUI;
 
@@ -1738,7 +1739,8 @@
   const CUSTOM_SESSION_KEY = 'bf_custom_session_min_v1';
   const CUSTOM_SESSION_MIN = S.SESSION_MINUTES_MIN ?? 1;
   const CUSTOM_SESSION_MAX = S.SESSION_MINUTES_MAX ?? 480;
-  const CUSTOM_SESSION_HINT = `Enter ${CUSTOM_SESSION_MIN} to ${CUSTOM_SESSION_MAX} minutes, then press Start or Enter.`;
+  const CUSTOM_SESSION_HINT = `Type ${CUSTOM_SESSION_MIN} to ${CUSTOM_SESSION_MAX} minutes, tap + / −, or drag the number — then Start or Enter.`;
+  let sessionCounter = null;
 
   function getCustomSessionEls() {
     return {
@@ -1759,6 +1761,7 @@
     if (input) {
       if (message) input.setAttribute('aria-invalid', 'true');
       else input.removeAttribute('aria-invalid');
+      input.closest?.('.rc')?.classList.toggle('is-invalid', Boolean(message));
     }
   }
 
@@ -1779,7 +1782,10 @@
     if (!input.value.trim()) {
       try {
         const remembered = S.parseSessionMinutes?.(localStorage.getItem(CUSTOM_SESSION_KEY));
-        if (remembered !== null && remembered !== undefined) input.value = String(remembered);
+        if (remembered !== null && remembered !== undefined) {
+          if (sessionCounter) sessionCounter.setValue(remembered);
+          else input.value = String(remembered);
+        }
       } catch {}
     }
     setCustomSessionError(null);
@@ -3196,6 +3202,22 @@
         } catch {}
       });
     });
+
+    const sessionCustomMount = document.getElementById('sessionCustomCounterMount');
+    if (sessionCustomMount && typeof createRollingCounter === 'function' && !sessionCounter) {
+      let rememberedInitial = null;
+      try { rememberedInitial = S.parseSessionMinutes?.(localStorage.getItem(CUSTOM_SESSION_KEY)); } catch {}
+      sessionCounter = createRollingCounter({
+        label: 'Minutes',
+        min: CUSTOM_SESSION_MIN,
+        max: CUSTOM_SESSION_MAX,
+        initial: rememberedInitial,
+        unit: 'min',
+        inputId: 'sessionCustomInput',
+        describedBy: 'sessionCustomHint'
+      });
+      sessionCustomMount.appendChild(sessionCounter.element);
+    }
 
     const sessionCustomBtn = document.getElementById('sessionCustomBtn');
     const sessionCustomRow = document.getElementById('sessionCustomRow');

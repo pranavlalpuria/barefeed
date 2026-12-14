@@ -127,16 +127,12 @@
             </div>
 
             <div id="sessionCustomRow" class="session-custom-row" hidden>
-              <label class="session-custom-field">
-                <span class="session-custom-label">Minutes</span>
-                <input id="sessionCustomInput" class="session-custom-input" type="number" inputmode="numeric" min="1" max="480" step="1" placeholder="e.g. 20" aria-describedby="sessionCustomHint">
-                <span class="session-custom-unit">min</span>
-              </label>
+              <div id="sessionCustomCounterMount"></div>
               <div class="session-pills">
                 <button id="sessionCustomStartBtn" class="session-pill is-primary" type="button">Start</button>
                 <button id="sessionCustomCancelBtn" class="session-pill" type="button">Cancel</button>
               </div>
-              <p id="sessionCustomHint" class="session-custom-hint">Enter 1 to 480 minutes, then press Start or Enter.</p>
+              <p id="sessionCustomHint" class="session-custom-hint">Type 1 to 480 minutes, tap + / −, or drag the number — then Start or Enter.</p>
             </div>
 
             <div id="sessionActiveRow" class="session-row" hidden>

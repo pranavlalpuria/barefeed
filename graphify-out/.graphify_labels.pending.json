@@ -13,5 +13,10 @@
   "11": "Barefeed Design Rules",
   "12": "initAboutFooter",
   "13": "PRIVACY.md",
-  "14": "clipboard-main.js"
+  "14": "clipboard-main.js",
+  "15": "saveSetting",
+  "16": "renderGlobalSearch",
+  "17": "renderCustomizedView",
+  "18": "syncUI",
+  "19": "syncHeaderAndChrome"
 }
