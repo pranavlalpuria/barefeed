@@ -572,9 +572,31 @@
     }
   }
 
+  // Preset (Modes) subtitle preview: while hovering or focusing a preset
+  // pill, #presetDesc temporarily shows that preset's summary. Restored to
+  // the active preset on mouseleave, blur-out, or click (clearModePreview).
+  let presetPreviewKey = null;
+
+  function setPresetDesc(key) {
+    const descEl = document.getElementById('presetDesc');
+    if (descEl) descEl.textContent = buildPresetSummary(key);
+  }
+
+  function showPresetPreviewDesc(key) {
+    if (!key) return;
+    presetPreviewKey = key;
+    setPresetDesc(key);
+  }
+
+  function restorePresetDesc() {
+    presetPreviewKey = null;
+    setPresetDesc(detectActivePreset());
+  }
+
   function clearModePreview() {
     clearTimeout(previewHoverTimer);
     previewHoverTimer = 0;
+    restorePresetDesc();
     sendPreviewMessage({ type: 'BF_CLEAR_PREVIEW' });
   }
 
@@ -2402,10 +2424,8 @@
 
     const activePreset = detectActivePreset();
     if (presetPillApi) presetPillApi.setValue(activePreset);
-    const descEl = document.getElementById('presetDesc');
-    if (descEl) {
-      descEl.textContent = buildPresetSummary(activePreset);
-    }
+    // Keep a hover/focus subtitle preview alive across settings syncs.
+    setPresetDesc(presetPreviewKey || activePreset);
     const nudgeEl = document.getElementById('presetTempNudge');
     if (nudgeEl) {
       nudgeEl.hidden = !hasTempPresetTweak();
@@ -3017,6 +3037,7 @@
         btn.addEventListener('mouseenter', () => {
           const mode = btn.dataset.val;
           if (!mode) return;
+          showPresetPreviewDesc(mode);
           clearTimeout(previewHoverTimer);
           previewHoverTimer = setTimeout(() => {
             sendPreviewMessage({
@@ -3026,8 +3047,14 @@
             });
           }, 120);
         });
+        btn.addEventListener('focus', () => {
+          showPresetPreviewDesc(btn.dataset.val);
+        });
       });
       presetPillApi.element.addEventListener('mouseleave', clearModePreview);
+      presetPillApi.element.addEventListener('focusout', (e) => {
+        if (!presetPillApi.element.contains(e.relatedTarget)) restorePresetDesc();
+      });
       presetMount.appendChild(presetPillApi.element);
     }
 
