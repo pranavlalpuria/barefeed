@@ -1,17 +1,17 @@
 # Graph Report - khartoum  (2026-12-14)
 
 ## Corpus Check
-- 18 files · ~64,347 words
+- 18 files · ~64,258 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 3 file(s) not represented in the graph (top: (none) 2, .woff2 1)
 
 ## Summary
-- 398 nodes · 868 edges · 20 communities (18 shown, 2 thin omitted)
+- 397 nodes · 866 edges · 21 communities (19 shown, 2 thin omitted)
 - Extraction: 87% EXTRACTED · 13% INFERRED · 0% AMBIGUOUS · INFERRED: 116 edges (avg confidence: 0.87)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `84c13418`
+- Built from commit: `64ab8d52`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -33,6 +33,7 @@
 - saveSetting
 - renderGlobalSearch
 - renderCustomizedView
+- createRollingCounter
 - syncUI
 - syncHeaderAndChrome
 
@@ -43,8 +44,8 @@
 4. `initStaticControls()` - 18 edges
 5. `onDomTick()` - 18 edges
 6. `renderGlobalSearch()` - 15 edges
-7. `createWakeSlider()` - 14 edges
-8. `classifyTimelineCells()` - 14 edges
+7. `classifyTimelineCells()` - 14 edges
+8. `createWakeSlider()` - 13 edges
 9. `renderItemRow()` - 13 edges
 10. `resetViewportZoom()` - 13 edges
 
@@ -63,7 +64,7 @@
 ## Import Cycles
 - None detected.
 
-## Communities (20 total, 2 thin omitted)
+## Communities (21 total, 2 thin omitted)
 
 ### Community 0 - "popup.js"
 Cohesion: 0.20
@@ -86,8 +87,8 @@ Cohesion: 0.12
 Nodes (21): blurKindOf(), classifyNonTweetCell(), classifyTimelineCells(), computeIsPromotedCell(), computeIsRepostTweet(), getSocialContextSvg(), getSvgIconName(), hasAdLabelText() (+13 more)
 
 ### Community 5 - "createWakeSlider"
-Cohesion: 0.09
-Nodes (34): 0. Project File Map (Read Only What You Need), createBeuiTabs(), animateIndicator(), applyIndicatorRect(), setValue(), syncIndicator(), createNumberFlow(), createRollingCounter() (+26 more)
+Cohesion: 0.13
+Nodes (23): 0. Project File Map (Read Only What You Need), createBeuiTabs(), animateIndicator(), applyIndicatorRect(), setValue(), syncIndicator(), createNumberFlow(), createToggle() (+15 more)
 
 ### Community 6 - "schema.js"
 Cohesion: 0.13
@@ -129,11 +130,15 @@ Nodes (17): applySubviewStack(), cancelShortcutRecording(), clearActiveTabBindin
 Cohesion: 0.29
 Nodes (10): attachNavDragReorder(), clearBindingList(), clearCustomizedBindings(), formatNavLabel(), getActiveNavItems(), renderCustomizedView(), renderNavItemRow(), renderNavItemsDrilldown() (+2 more)
 
-### Community 18 - "syncUI"
+### Community 18 - "createRollingCounter"
+Cohesion: 0.40
+Nodes (10): createRollingCounter(), armHold(), endDrag(), parseTyped(), setValue(), stepBy(), steppedBase(), stopHold() (+2 more)
+
+### Community 19 - "syncUI"
 Cohesion: 0.25
 Nodes (9): computeOrderedSpotlights(), detectCurrentTab(), getSpotlightRouteBucket(), renderSpotlightCard(), syncActiveTabControls(), syncControlBindings(), syncCustomizedView(), syncQuickEditView() (+1 more)
 
-### Community 19 - "syncHeaderAndChrome"
+### Community 20 - "syncHeaderAndChrome"
 Cohesion: 0.40
 Nodes (5): applyTheme(), getEffectiveSessionMode(), notifyToolbarOsDark(), syncHeaderAndChrome(), updateTweakBadge()
 
@@ -144,7 +149,7 @@ Nodes (5): applyTheme(), getEffectiveSessionMode(), notifyToolbarOsDark(), syncH
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `0. Project File Map (Read Only What You Need)` connect `createWakeSlider` to `content.js`, `schema.js`?**
-  _High betweenness centrality (0.156) - this node is a cross-community bridge._
+  _High betweenness centrality (0.154) - this node is a cross-community bridge._
 - **Are the 18 inferred relationships involving `syncZoomListeners()` (e.g. with `zoom.js` and `endMouseDrag()`) actually correct?**
   _`syncZoomListeners()` has 18 INFERRED edges - model-reasoned connections that need verification._
 - **Should `content.js` be split into smaller, more focused modules?**

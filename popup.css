@@ -2108,11 +2108,6 @@ html[data-theme="dark"] .beui-tabs[data-variant="segment"] .beui-tablist {
   -webkit-tap-highlight-color: transparent;
   border-radius: 6px;
   padding: 4px 0;
-  transition: transform 240ms var(--ease-out);
-}
-
-.wks-track.is-overshooting {
-  transition: none;
 }
 
 .wks-track:focus-visible {
@@ -2129,16 +2124,12 @@ html[data-theme="dark"] .beui-tabs[data-variant="segment"] .beui-tablist {
   transform: translateZ(0) scale3d(1, 1, 1);
   transform-origin: 50% 50%;
   will-change: transform;
-  transition: background-color 180ms var(--ease-out);
+  transition: background-color 160ms ease;
   pointer-events: none;
 }
 
 .wks-bar[data-on="true"] {
   background: var(--fill-on, #17181a);
-}
-
-.wks-track.is-sweeping .wks-bar {
-  transition: background-color 90ms var(--ease-out);
 }
 
 .wks-value {

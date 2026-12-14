@@ -17,6 +17,7 @@
   "15": "saveSetting",
   "16": "renderGlobalSearch",
   "17": "renderCustomizedView",
-  "18": "syncUI",
-  "19": "syncHeaderAndChrome"
+  "18": "createRollingCounter",
+  "19": "syncUI",
+  "20": "syncHeaderAndChrome"
 }
