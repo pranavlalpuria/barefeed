@@ -282,7 +282,6 @@
     let prev = 0;
     let seen = false;
     let blinkStart = -1e9;
-    let winkStart = -1e9;
     let blinkTimer = 0;
     let frameRect = null;
     let centreX = 0;
@@ -302,12 +301,8 @@
       const cp = Math.cos(pitch);
       const sp = Math.sin(pitch);
       const tilt = TILT * t.x * t.y;
-      let lidL = lidAt(blinkStart, now);
-      let lidR = Math.min(lidL, lidAt(winkStart, now));
-      if (pausedSquint && document.body.dataset.paused === 'true') {
-        lidL = 0.56;
-        lidR = 0.56;
-      }
+      let lid = lidAt(blinkStart, now);
+      if (pausedSquint && document.body.dataset.paused === 'true') lid = 0.56;
       [-gap, gap].forEach((x0, i) => {
         const g = eyeGroups[i];
         const rect = rects[i];
@@ -320,7 +315,7 @@
         const k = 0.45 + 0.55 * near;
         const sx = k * (0.7 + 0.3 * near);
         const w = eye.w * sx;
-        const h = Math.max(0.6, eye.h * k * (i === 0 ? lidL : lidR));
+        const h = Math.max(0.6, eye.h * k * lid);
         rect.setAttribute('x', (-w / 2).toFixed(2));
         rect.setAttribute('y', (-h / 2).toFixed(2));
         rect.setAttribute('width', w.toFixed(2));
@@ -347,7 +342,7 @@
         t.y += t.vy * dt;
       }
       draw(now);
-      const lidAnimating = now - blinkStart < 160 || now - winkStart < 160;
+      const lidAnimating = now - blinkStart < 160;
       const settled = Math.abs(t.tx - t.x) < 0.0005 && Math.abs(t.ty - t.y) < 0.0005
         && Math.abs(t.vx) < 0.0005 && Math.abs(t.vy) < 0.0005 && !lidAnimating;
       if (settled) { raf = 0; prev = 0; return; }
@@ -427,11 +422,6 @@
       pokeBlink() {
         if (prefersReducedMotion()) return;
         blinkStart = performance.now();
-        start();
-      },
-      pokeWink() {
-        if (prefersReducedMotion()) return;
-        winkStart = performance.now();
         start();
       },
     };
@@ -3088,13 +3078,7 @@
       });
 
       brandMark.addEventListener('click', () => {
-        if (!brandWatcher || prefersReducedMotion()) return;
-        brandWatcher.pokeBlink();
-        setTimeout(() => brandWatcher.pokeWink(), 210);
-      });
-
-      brandMark.addEventListener('pointerenter', () => {
-        brandWatcher?.pokeWink();
+        brandWatcher?.pokeBlink();
       });
     }
 
