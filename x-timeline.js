@@ -437,16 +437,15 @@ const USER_CONTENT_LINK_EXCLUDE_SEL = '[data-testid="tweetText"], [data-testid="
   }
 
   // Barefeed-initiated tab clicks (auto-Following, Following-only bounce,
-  // restore to For You) must land instantly: X dims the old timeline panel
-  // to a greyed "inactive" state and holds it frozen while the incoming
-  // feed loads, then snaps to the new panel — a grey flash plus freeze
-  // when we click on the user's behalf (measured in screen recordings:
-  // instant dim, ~0.5s frozen hold, hard swap). Dropping CSS transitions
-  // alone does not help because the dim is a held state, not a transition.
-  // Flag the root around our click so styles.css keeps the panels at full
-  // opacity with no transitions until the swap has had time to land;
-  // manual tab taps keep X's native behavior. The flag lasts a fixed
-  // window (refreshed by retry clicks) and always self-cleans.
+  // restore to For You) must land instantly: while the incoming feed
+  // loads, X marks the timeline panel wrapper aria-busy="true" and its
+  // styling dims a busy panel to 50% opacity, so the old feed sits greyed
+  // and frozen (~0.5s, measured in screen recordings and live DOM
+  // inspection) and then snaps to the new panel. Flag the root around
+  // our click so styles.css forces the busy wrapper back to full opacity
+  // with no transitions until the swap has had time to land; manual tab
+  // taps keep X's native behavior. The flag lasts a fixed window
+  // (refreshed by retry clicks) and always self-cleans.
   function clickFeedTab(tab) {
     const root = document.documentElement;
     root.dataset.bfFeedSwitching = 'true';
