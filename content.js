@@ -3,8 +3,7 @@
    Zero-flash attribute sync, dynamic nav & right-sidebar discovery,
    auto-expand posts, clean copied links, and press '/' to expand top-right
    Search. X.com selectors, routes, and layout landmarks live in
-   x-landmarks.js; timeline/feed classification lives in x-timeline.js;
-   the session tracker lives in session.js.
+   x-landmarks.js; timeline/feed classification lives in x-timeline.js.
    ============================================================================ */
 (() => {
   'use strict';
@@ -1073,7 +1072,7 @@
         if (t instanceof Element) {
           if (
             isBarefeedNode(t) ||
-            t.closest('#bf-toast, #bf-session-curtain, video, [data-testid="videoPlayer"]')
+            t.closest('#bf-toast, video, [data-testid="videoPlayer"]')
           ) {
             continue;
           }
@@ -1721,7 +1720,7 @@
     scheduleDomTick();
   }).catch(() => {});
 
-  const POPUP_ONLY_KEYS = new Set(['theme', 'shortcut', 'quickToggles', 'sessionMode', 'schemaVersion']);
+  const POPUP_ONLY_KEYS = new Set(['theme', 'shortcut', 'quickToggles', 'schemaVersion']);
   const NAV_SYNC_KEYS = new Set(['hiddenNavKeys', 'navOrder', 'collapseHiddenToMore', 'fontFamily']);
   const SIDEBAR_SYNC_KEYS = new Set(['showRightSidebar', 'hiddenSidebarKeys', 'hidePromotedPosts']);
   const TIMELINE_SYNC_KEYS = new Set([
@@ -1742,14 +1741,9 @@
     const prev = settings;
     const wasEnabled = prev.enabled;
     if (wasEnabled && !next.enabled) {
-      globalThis.BarefeedSession?.flushDailySeconds(true);
-      globalThis.BarefeedSession?.dismissSessionCurtain();
       TL.restoreAutoSwitchedTab();
     }
     settings = next;
-    if (!wasEnabled && next.enabled && document.visibilityState === 'visible') {
-      globalThis.BarefeedSession?.noteTickStarted();
-    }
     if (prev.feedMode !== next.feedMode) {
       // Leaving auto-switching undoes our tab click before the latch reset.
       if (next.feedMode === 'default' || !next.enabled) TL.restoreAutoSwitchedTab();
@@ -1810,9 +1804,6 @@
   }
 
   S.onSettingsChanged((next) => applySettingsUpdate(next));
-
-  // === SECTION: Session Tracker & Gentle Curtain (see session.js) ===
-  globalThis.BarefeedSession?.init({ getSettings: () => settings, showToast });
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', startObserver, { once: true });

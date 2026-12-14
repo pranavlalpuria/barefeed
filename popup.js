@@ -24,7 +24,6 @@
     privacy: ''          // e.g. https://github.com/pranavlalpuria/barefeed/blob/main/PRIVACY.md
   });
 
-  const SESSION_MODE_OVERRIDE_KEY = 'bf_session_mode_override_v1';
   const SHARE_X_INDEX_KEY = 'bf_share_x_idx_v1';
 
   const SHARE_X_TEMPLATES = Object.freeze([
@@ -55,16 +54,6 @@
       ? `${SHARE_X_TEMPLATES[idx]}\n\n${shareUrl}`
       : `${SHARE_X_TEMPLATES[idx]} (@pranavlalpuria)`;
     openExternalLink(`https://x.com/intent/tweet?text=${encodeURIComponent(text)}`, 'Share on X');
-  }
-
-  function getEffectiveSessionMode() {
-    if (settings.sessionMode === 'none') {
-      try {
-        const legacy = localStorage.getItem(SESSION_MODE_OVERRIDE_KEY);
-        if (legacy === 'balanced' || legacy === 'bare') return 'bare';
-      } catch {}
-    }
-    return S.migrateModeName ? S.migrateModeName(settings.sessionMode) : settings.sessionMode;
   }
 
   const TIP_DISMISS_KEYS = [
@@ -193,8 +182,6 @@
   });
 
   let settings = S.sanitizeSettings(null);
-  let sessionState = S.sanitizeSessionState(null);
-  let sessionTickTimer = 0;
   let detectedNav = null;
   let detectedSidebar = null;
   let activeTab = 'cockpit';
@@ -217,7 +204,6 @@
   let mainTabPillApi = null;
   let themePillApi = null;
   let presetPillApi = null;
-  let sessionModeCtrl = null;
   const pillGroupApis = [];
 
   function clearDynamicPillGroups() {
@@ -641,7 +627,6 @@
     createToggle,
     createBeuiTabs,
     createNumberFlow,
-    createRollingCounter,
     createWakeSlider
   } = globalThis.BarefeedPopupUI;
 
@@ -1883,249 +1868,6 @@
     }
   }
 
-  // === SECTION: Session Timer Card ===
-  /* --------------------------------------------------------------------------
-     Session Timer Card (Cockpit Tab)
-     -------------------------------------------------------------------------- */
-
-  function formatTodayBrief(totalSeconds) {
-    const secs = Math.max(0, Math.floor(Number(totalSeconds) || 0));
-    if (secs < 60) return secs === 0 ? '0m' : `${secs}s`;
-    const mins = Math.floor(secs / 60);
-    if (mins < 60) return `${mins}m`;
-    const hours = Math.floor(mins / 60);
-    const remMins = mins % 60;
-    return remMins > 0 ? `${hours}h ${remMins}m` : `${hours}h`;
-  }
-
-  // === Custom session length (the 4th pill, after 10m / 15m / 30m) ===
-  // The typed value is remembered in localStorage (like the share-tip and
-  // session-mode-override keys above) so reopening the popup pre-fills the
-  // last length used. Range checks live in schema.js (parseSessionMinutes)
-  // so the popup field and the background message gate always agree.
-  const CUSTOM_SESSION_KEY = 'bf_custom_session_min_v1';
-  const CUSTOM_SESSION_MIN = S.SESSION_MINUTES_MIN ?? 1;
-  const CUSTOM_SESSION_MAX = S.SESSION_MINUTES_MAX ?? 480;
-  const CUSTOM_SESSION_HINT = `Type ${CUSTOM_SESSION_MIN} to ${CUSTOM_SESSION_MAX} minutes, tap + / −, or drag the number — then Start or Enter.`;
-  let sessionCounter = null;
-  let morphTimer = 0;
-  let morphPillRect = null;
-  let morphing = false;
-
-  function getCustomSessionEls() {
-    return {
-      btn: document.getElementById('sessionCustomBtn'),
-      row: document.getElementById('sessionCustomRow'),
-      input: document.getElementById('sessionCustomInput'),
-      hint: document.getElementById('sessionCustomHint'),
-      startBtn: document.getElementById('sessionCustomStartBtn'),
-      idleRow: document.getElementById('sessionIdleRow')
-    };
-  }
-
-  function setCustomSessionError(message) {
-    const { input, hint } = getCustomSessionEls();
-    if (hint) {
-      hint.textContent = message || CUSTOM_SESSION_HINT;
-      hint.classList.toggle('is-error', Boolean(message));
-    }
-    if (input) {
-      if (message) input.setAttribute('aria-invalid', 'true');
-      else input.removeAttribute('aria-invalid');
-      input.closest?.('.rc')?.classList.toggle('is-invalid', Boolean(message));
-    }
-  }
-
-  function clearSessionMorph() {
-    clearTimeout(morphTimer);
-    morphTimer = 0;
-    morphing = false;
-    const el = sessionCounter?.element;
-    if (!el) return;
-    el.classList.remove('is-morphing');
-    el.style.transition = '';
-    el.style.transform = '';
-    el.style.opacity = '';
-  }
-
-  // The Custom pill morphs in place into the rolling counter (FLIP: the
-  // counter starts at the pill's rect and springs to its own), the other
-  // pills hide, and Start/Cancel sit in the row below. Closing reverses
-  // it back into the pill. Reduced motion skips straight to the end state.
-  function closeCustomSessionEditor({ focusBtn = false } = {}) {
-    const { btn, row, idleRow } = getCustomSessionEls();
-    if (!row || !idleRow) return;
-    const isOpen = idleRow.classList.contains('is-custom-open');
-    if (row.hidden && !isOpen) return;
-    const counterEl = sessionCounter?.element;
-    const finishClose = () => {
-      row.hidden = true;
-      idleRow.classList.remove('is-custom-open');
-      if (btn) btn.setAttribute('aria-expanded', 'false');
-      setCustomSessionError(null);
-      if (focusBtn && btn) {
-        try { btn.focus({ preventScroll: true }); } catch {}
-      }
-    };
-    if (morphing) {
-      clearSessionMorph();
-      finishClose();
-      return;
-    }
-    if (!counterEl || !morphPillRect || prefersReducedMotion() || idleRow.hidden || !isOpen) {
-      finishClose();
-      return;
-    }
-    const from = counterEl.getBoundingClientRect();
-    if (!from.width) {
-      finishClose();
-      return;
-    }
-    const to = morphPillRect;
-    row.hidden = true;
-    morphing = true;
-    const dx = (to.left + to.width / 2) - (from.left + from.width / 2);
-    const dy = (to.top + to.height / 2) - (from.top + from.height / 2);
-    counterEl.classList.add('is-morphing');
-    counterEl.style.transition = 'none';
-    counterEl.style.transform = 'none';
-    counterEl.style.opacity = '';
-    void counterEl.offsetWidth;
-    counterEl.style.transition = '';
-    counterEl.style.transform = `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0) scale(${(to.width / from.width).toFixed(3)}, ${(to.height / from.height).toFixed(3)})`;
-    counterEl.style.opacity = '0.3';
-    clearTimeout(morphTimer);
-    morphTimer = setTimeout(() => { clearSessionMorph(); finishClose(); }, 240);
-  }
-
-  function openCustomSessionEditor() {
-    const { btn, row, input, idleRow } = getCustomSessionEls();
-    if (!row || !input || !idleRow) return;
-    if (!input.value.trim()) {
-      try {
-        const remembered = S.parseSessionMinutes?.(localStorage.getItem(CUSTOM_SESSION_KEY));
-        if (remembered !== null && remembered !== undefined) {
-          if (sessionCounter) sessionCounter.setValue(remembered);
-          else input.value = String(remembered);
-        }
-      } catch {}
-    }
-    setCustomSessionError(null);
-    if (btn) btn.setAttribute('aria-expanded', 'true');
-    const focusInput = () => {
-      if (!idleRow.classList.contains('is-custom-open')) return;
-      try { input.focus({ preventScroll: true }); input.select(); } catch {}
-    };
-    clearSessionMorph();
-    const counterEl = sessionCounter?.element;
-    let fromRect = null;
-    if (counterEl && btn && !prefersReducedMotion() && !idleRow.hidden) {
-      const r = btn.getBoundingClientRect();
-      if (r.width > 0) fromRect = r;
-    }
-    idleRow.classList.add('is-custom-open');
-    row.hidden = false;
-    if (!fromRect || !counterEl) {
-      focusInput();
-      return;
-    }
-    morphPillRect = fromRect;
-    const to = counterEl.getBoundingClientRect();
-    if (!to.width) {
-      focusInput();
-      return;
-    }
-    morphing = true;
-    const dx = (fromRect.left + fromRect.width / 2) - (to.left + to.width / 2);
-    const dy = (fromRect.top + fromRect.height / 2) - (to.top + to.height / 2);
-    counterEl.classList.add('is-morphing');
-    counterEl.style.transition = 'none';
-    counterEl.style.transform = `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0) scale(${(fromRect.width / to.width).toFixed(3)}, ${(fromRect.height / to.height).toFixed(3)})`;
-    counterEl.style.opacity = '0.35';
-    void counterEl.offsetWidth;
-    counterEl.style.transition = '';
-    counterEl.style.transform = '';
-    counterEl.style.opacity = '';
-    clearTimeout(morphTimer);
-    morphTimer = setTimeout(() => clearSessionMorph(), 320);
-    setTimeout(focusInput, 300);
-  }
-
-  async function startCustomSession() {
-    const { input, startBtn } = getCustomSessionEls();
-    if (!input || startBtn?.disabled) return;
-    const minutes = S.parseSessionMinutes ? S.parseSessionMinutes(input.value) : null;
-    if (minutes === null) {
-      setCustomSessionError(`Enter a whole number from ${CUSTOM_SESSION_MIN} to ${CUSTOM_SESSION_MAX}.`);
-      try { input.focus({ preventScroll: true }); input.select(); } catch {}
-      return;
-    }
-    try { localStorage.setItem(CUSTOM_SESSION_KEY, String(minutes)); } catch {}
-    if (startBtn) startBtn.disabled = true;
-    try {
-      const res = await api?.runtime?.sendMessage?.({
-        type: 'BF_START_SESSION', minutes, mode: getEffectiveSessionMode()
-      });
-      if (res?.ok === false) throw new Error('Session start was rejected');
-    } catch {
-      showFeedback('Could not start session — try again');
-      return;
-    } finally {
-      if (startBtn) startBtn.disabled = false;
-    }
-    closeCustomSessionEditor();
-  }
-
-  function formatCountdown(remMs) {
-    const totalSec = Math.max(0, Math.ceil(remMs / 1000));
-    const m = Math.floor(totalSec / 60);
-    const s = totalSec % 60;
-    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')} left`;
-  }
-
-  function updateSessionCardUI() {
-    const idleRow = document.getElementById('sessionIdleRow');
-    const activeRow = document.getElementById('sessionActiveRow');
-    const progressTrack = document.getElementById('sessionProgressTrack');
-    const progressBar = document.getElementById('sessionProgressBar');
-    const todayReadout = document.getElementById('sessionTodayReadout');
-    const countdownReadout = document.getElementById('sessionCountdownReadout');
-    if (!idleRow || !activeRow) return;
-
-    const now = Date.now();
-    const remMs = sessionState?.sessionEndsAt ? (sessionState.sessionEndsAt - now) : 0;
-
-    if (remMs > 0) {
-      closeCustomSessionEditor();
-      idleRow.hidden = true;
-      activeRow.hidden = false;
-      if (progressTrack) progressTrack.hidden = false;
-      if (countdownReadout) countdownReadout.textContent = formatCountdown(remMs);
-      if (progressBar) {
-        const totalMs = Math.max(60_000, (sessionState.sessionDurationMin || 10) * 60_000);
-        const pct = Math.min(100, Math.max(0, (remMs / totalMs) * 100));
-        progressBar.style.width = `${pct.toFixed(2)}%`;
-      }
-      if (!sessionTickTimer) {
-        sessionTickTimer = setInterval(updateSessionCardUI, 1000);
-      }
-    } else {
-      idleRow.hidden = false;
-      activeRow.hidden = true;
-      if (progressTrack) progressTrack.hidden = true;
-      if (progressBar) progressBar.style.width = '0%';
-      if (sessionTickTimer) {
-        clearInterval(sessionTickTimer);
-        sessionTickTimer = 0;
-      }
-      if (todayReadout) {
-        const today = S.getLocalDateString();
-        const secs = sessionState?.todayDate === today ? (sessionState.todaySeconds || 0) : 0;
-        todayReadout.textContent = formatTodayBrief(secs);
-      }
-    }
-  }
-
   // === SECTION: Tab Rendering & Global Search ===
   /* --------------------------------------------------------------------------
      Tab Rendering & Global Search
@@ -2150,7 +1892,6 @@
           cockpitPane.classList.remove('is-entering-right', 'is-entering-left');
         }
       }
-      updateSessionCardUI();
       requestAnimationFrame(snapAllPills);
       return;
     }
@@ -2297,7 +2038,6 @@
     }
 
     const SETTINGS_SEARCH_DESTS = [
-      { label: 'During a session', keywords: 'session timer mode bare paper quiet balanced reader zero noise', subview: 'backup' },
       { label: 'Popup Theme', keywords: 'theme dark light auto appearance', subview: 'backup' },
       { label: 'Keyboard Shortcuts', keywords: 'shortcut hotkey pause resume keybinding', subview: 'shortcuts' },
       { label: 'Backup & Restore', keywords: 'backup export copy import settings json', subview: 'backupData' },
@@ -2422,7 +2162,6 @@
     document.body.setAttribute('data-paused', String(!settings.enabled));
     if (masterToggleApi) masterToggleApi.setChecked(Boolean(settings.enabled));
     if (mainTabPillApi) mainTabPillApi.setValue(activeTab);
-    if (sessionModeCtrl) sessionModeCtrl.setValue(getEffectiveSessionMode());
     applyTheme(settings.theme);
 
     const formattedShortcut = S.formatShortcut(settings.shortcut);
@@ -2717,7 +2456,7 @@
       });
   }
 
-  const META_ONLY_KEYS = new Set(['theme', 'sessionMode', 'shortcut', 'quickToggles', 'activeMode', 'enabled']);
+  const META_ONLY_KEYS = new Set(['theme', 'shortcut', 'quickToggles', 'activeMode', 'enabled']);
 
   function saveSetting(partial, rerender = true, options = {}) {
     if (!settingsReady) return;
@@ -2820,16 +2559,19 @@
       }
 
       function syncWakeCanvasSize(force = false) {
-        const wrapRect = aboutWrap.getBoundingClientRect();
-        const nextW = Math.max(1, Math.round(wrapRect.width || aboutWrap.clientWidth || 400));
-        const nextH = Math.max(1, Math.round(wrapRect.height || aboutWrap.clientHeight || 240));
+        // Canvas extends past the footer top and bottom (see
+        // .settings-about-wake), so size and icon center are measured
+        // against the canvas, not the wrap.
+        const wakeRect = aboutWake.getBoundingClientRect();
+        const nextW = Math.max(1, Math.round(wakeRect.width || aboutWake.clientWidth || 400));
+        const nextH = Math.max(1, Math.round(wakeRect.height || aboutWake.clientHeight || 240));
         const nextDpr = Math.min(2, window.devicePixelRatio || 1);
         const eyesRect = aboutEyes.getBoundingClientRect();
-        const nextCX = eyesRect.width && wrapRect.width
-          ? (eyesRect.left - wrapRect.left) + eyesRect.width / 2
+        const nextCX = eyesRect.width && wakeRect.width
+          ? (eyesRect.left - wakeRect.left) + eyesRect.width / 2
           : nextW / 2;
-        const nextCY = eyesRect.height && wrapRect.height
-          ? (eyesRect.top - wrapRect.top) + eyesRect.height / 2
+        const nextCY = eyesRect.height && wakeRect.height
+          ? (eyesRect.top - wakeRect.top) + eyesRect.height / 2
           : nextH * 0.3;
 
         const sizeChanged = force || nextW !== W || nextH !== H || nextDpr !== dpr;
@@ -2867,6 +2609,10 @@
 
         let stillActive = false;
         const maxRippleRadius = Math.hypot(W, H);
+        const smooth01 = (t) => {
+          const v = Math.min(1, Math.max(0, t));
+          return v * v * (3 - 2 * v);
+        };
 
         for (let r = ripples.length - 1; r >= 0; r--) {
           ripples[r].radius += 3.6;
@@ -2914,14 +2660,19 @@
           const textDist = Math.hypot((c.x - CX) / 86, (c.y - (CY + 78)) / 36);
           const textFade = textDist < 1 ? (0.24 + 0.76 * textDist * textDist) : 1;
 
-          const rx = (c.x - CX) / (W * 0.54);
-          const ry = (c.y - H * 0.52) / (H * 0.54);
+          // Wide, soft falloff so the dots cover the whole footer (corners
+          // included) instead of ending in a hard oval line. Only the top
+          // edge fades (88px, starting above the footer, so it crosses that
+          // edge softly). There is deliberately no bottom fade: the canvas
+          // runs past the footer bottom to the page edge, so the dots stay
+          // at full strength right up to the lower edge and the page edge
+          // itself clips them, with no empty border band.
+          const rx = (c.x - CX) / (W * 0.72);
+          const ry = (c.y - (CY + 48)) / (H * 0.68);
           const radialDist = Math.hypot(rx, ry);
-          if (radialDist >= 1) continue;
-          const topFade = Math.min(1, Math.max(0, (c.y - 4) / 22));
-          const bottomFade = Math.min(1, Math.max(0, (H - 4 - c.y) / 22));
-          const semiFade = Math.min(1, Math.max(0, (1 - radialDist) / 0.28));
-          const edgeFade = semiFade * topFade * bottomFade * textFade;
+          const semiFade = smooth01((1.45 - radialDist) / 0.85);
+          const topFade = smooth01(c.y / 88);
+          const edgeFade = semiFade * topFade * textFade;
 
           const restAlpha = 0.095 * edgeFade;
           const alpha = Math.max(restAlpha, energy * 0.82 * edgeFade);
@@ -2986,7 +2737,7 @@
       wakeHitTarget.addEventListener('pointermove', (e) => {
         if (prefersReducedMotion()) return;
         if (!cachedWrapRect || !cachedWakeRect) refreshAboutRects();
-        if (e.clientY < cachedWrapRect.top - 8) {
+        if (e.clientY < cachedWakeRect.top - 8) {
           hoverActive = false;
           return;
         }
@@ -3280,24 +3031,6 @@
       presetMount.appendChild(presetPillApi.element);
     }
 
-    const sessionModeMount = document.getElementById('sessionModeMount');
-    if (sessionModeMount) {
-      sessionModeCtrl = createDropdownControl({
-        options: [
-          { value: 'none', label: 'Keep current' },
-          { value: 'bare', label: 'Bare' },
-          { value: 'paper', label: 'Paper' },
-          { value: 'quiet', label: 'Quiet' }
-        ],
-        value: getEffectiveSessionMode(),
-        onChange: (val) => {
-          try { localStorage.removeItem(SESSION_MODE_OVERRIDE_KEY); } catch {}
-          saveSetting({ sessionMode: val }, false);
-        }
-      });
-      sessionModeMount.appendChild(sessionModeCtrl.element);
-    }
-
     const cheatsheetMount = document.getElementById('shortcutCheatsheet');
     if (cheatsheetMount) {
       const isMac = typeof navigator !== 'undefined' && /mac|iphone|ipad/i.test(navigator.platform || navigator.userAgent || '');
@@ -3355,90 +3088,6 @@
       const label = mode === 'paper' ? 'Paper' : 'Quiet';
       showFeedback(`Reset to ${label}`);
     });
-
-    document.querySelectorAll('[data-session-min]').forEach((btn) => {
-      btn.addEventListener('click', async () => {
-        const minutes = Number(btn.getAttribute('data-session-min'));
-        if (!Number.isFinite(minutes) || minutes <= 0) return;
-        closeCustomSessionEditor();
-        try {
-          await api?.runtime?.sendMessage?.({
-            type: 'BF_START_SESSION', minutes, mode: getEffectiveSessionMode()
-          });
-        } catch {}
-      });
-    });
-
-    const sessionCustomMount = document.getElementById('sessionCustomCounterMount');
-    if (sessionCustomMount && typeof createRollingCounter === 'function' && !sessionCounter) {
-      let rememberedInitial = null;
-      try { rememberedInitial = S.parseSessionMinutes?.(localStorage.getItem(CUSTOM_SESSION_KEY)); } catch {}
-      sessionCounter = createRollingCounter({
-        label: 'Minutes',
-        min: CUSTOM_SESSION_MIN,
-        max: CUSTOM_SESSION_MAX,
-        initial: rememberedInitial,
-        unit: 'min',
-        inputId: 'sessionCustomInput',
-        describedBy: 'sessionCustomHint'
-      });
-      sessionCustomMount.appendChild(sessionCounter.element);
-    }
-
-    const sessionCustomBtn = document.getElementById('sessionCustomBtn');
-    const sessionCustomRow = document.getElementById('sessionCustomRow');
-    const sessionCustomInput = document.getElementById('sessionCustomInput');
-    if (sessionCustomBtn && sessionCustomRow && sessionCustomInput) {
-      sessionCustomBtn.addEventListener('click', () => {
-        if (sessionCustomRow.hidden) openCustomSessionEditor();
-        else closeCustomSessionEditor();
-      });
-      document.getElementById('sessionCustomStartBtn')?.addEventListener('click', () => {
-        startCustomSession();
-      });
-      document.getElementById('sessionCustomCancelBtn')?.addEventListener('click', () => {
-        closeCustomSessionEditor({ focusBtn: true });
-      });
-      sessionCustomInput.addEventListener('input', () => {
-        if (sessionCustomInput.getAttribute('aria-invalid') === 'true') setCustomSessionError(null);
-      });
-      sessionCustomInput.addEventListener('keydown', (event) => {
-        if (event.key === 'Enter') {
-          event.preventDefault();
-          event.stopPropagation();
-          startCustomSession();
-        } else if (event.key === 'Escape') {
-          event.preventDefault();
-          event.stopPropagation();
-          closeCustomSessionEditor({ focusBtn: true });
-        }
-      });
-      sessionCustomRow.addEventListener('keydown', (event) => {
-        if (event.key === 'Escape' && event.target !== sessionCustomInput) {
-          event.preventDefault();
-          event.stopPropagation();
-          closeCustomSessionEditor({ focusBtn: true });
-        }
-      });
-    }
-
-    const sessionExtendBtn = document.getElementById('sessionExtendBtn');
-    if (sessionExtendBtn) {
-      sessionExtendBtn.addEventListener('click', () => {
-        try {
-          api?.runtime?.sendMessage?.({ type: 'BF_EXTEND_SESSION', minutes: 5 })?.catch?.(() => {});
-        } catch {}
-      });
-    }
-
-    const sessionEndBtn = document.getElementById('sessionEndBtn');
-    if (sessionEndBtn) {
-      sessionEndBtn.addEventListener('click', () => {
-        try {
-          api?.runtime?.sendMessage?.({ type: 'BF_END_SESSION' })?.catch?.(() => {});
-        } catch {}
-      });
-    }
 
     document.getElementById('shortcutsDrillBtn')?.addEventListener('click', () => {
       pushSubview('shortcuts');
@@ -3897,11 +3546,6 @@
       const prevSettings = typeof structuredClone === 'function'
         ? structuredClone(settings)
         : JSON.parse(JSON.stringify(settings));
-      let prevSessionOverride = null;
-      try {
-        prevSessionOverride = localStorage.getItem(SESSION_MODE_OVERRIDE_KEY);
-        localStorage.removeItem(SESSION_MODE_OVERRIDE_KEY);
-      } catch {}
       clearPresetSnapshot();
       // Reset to Defaults also forgets the saved My Setup snapshot, or the
       // custom-mode pill keeps restoring the pre-reset setup afterwards.
@@ -3914,13 +3558,6 @@
       showFeedback('Restored defaults', {
         actionLabel: 'Undo',
         onAction: () => {
-          try {
-            if (prevSessionOverride === 'balanced' || prevSessionOverride === 'bare') {
-              localStorage.setItem(SESSION_MODE_OVERRIDE_KEY, prevSessionOverride);
-            } else {
-              localStorage.removeItem(SESSION_MODE_OVERRIDE_KEY);
-            }
-          } catch {}
           settings = S.sanitizeSettings(prevSettings);
           persistPopupSettings(settings, true);
           syncUI();
@@ -4225,9 +3862,8 @@
       // Load saved state BEFORE wiring any control that can save. Wiring
       // first would let an early click persist DEFAULT_SETTINGS plus that
       // one change and silently wipe the user's saved preferences.
-      const [loadedSettings, loadedSession, loadedNav, loadedSidebar, noticeValue, loadedSpotlightAck] = await Promise.all([
+      const [loadedSettings, loadedNav, loadedSidebar, noticeValue, loadedSpotlightAck] = await Promise.all([
         S.getSettings(),
-        S.getSessionState(),
         S.getDetectedNav(),
         S.getDetectedSidebar(),
         S.getNewNavNotice(),
@@ -4235,7 +3871,6 @@
       ]);
       loadedNotice = noticeValue;
       settings = loadedSettings;
-      sessionState = loadedSession;
       detectedNav = loadedNav;
       detectedSidebar = loadedSidebar;
       spotlightAck = loadedSpotlightAck || {};
@@ -4246,7 +3881,6 @@
       applySubviewStack();
       detectCurrentTab();
       renderUI();
-      updateSessionCardUI();
     } catch {
       // Startup failed (e.g. a storage or manifest read threw). Never leave a
       // silently dead popup: if real settings loaded, still render them;
@@ -4295,11 +3929,6 @@
         };
       }
     }
-
-    S.onSessionStateChanged((nextState) => {
-      sessionState = nextState;
-      updateSessionCardUI();
-    });
 
     S.onSettingsChanged((next) => {
       if (pendingSaves > 0 || (Date.now() - lastLocalSaveAt) < 250) return;

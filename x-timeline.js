@@ -55,6 +55,7 @@ const USER_CONTENT_LINK_EXCLUDE_SEL = '[data-testid="tweetText"], [data-testid="
   let followingOnlyBounced = false;
   let autoSwitchClickAttempts = 0;
   let followingClickAttempts = 0;
+  let feedSwitchClearTimer = 0;
   let lastSkippedProfilePath = '';
 
   const promotedCellCache = new WeakMap();
@@ -87,7 +88,7 @@ const USER_CONTENT_LINK_EXCLUDE_SEL = '[data-testid="tweetText"], [data-testid="
       autoSwitchClickAttempts = 0;
       followingClickAttempts = 0;
       // Returning Home fresh: a manual For You peek on a previous visit
-      // must not disable auto-Following for the rest of the session (L24).
+      // must not disable auto-Following for the rest of the visit (L24).
       manualForYouSelected = false;
     }
   }
@@ -435,6 +436,28 @@ const USER_CONTENT_LINK_EXCLUDE_SEL = '[data-testid="tweetText"], [data-testid="
     };
   }
 
+  // Barefeed-initiated tab clicks (auto-Following, Following-only bounce,
+  // restore to For You) must land instantly: X dims the old timeline panel
+  // to a greyed "inactive" state and holds it frozen while the incoming
+  // feed loads, then snaps to the new panel — a grey flash plus freeze
+  // when we click on the user's behalf (measured in screen recordings:
+  // instant dim, ~0.5s frozen hold, hard swap). Dropping CSS transitions
+  // alone does not help because the dim is a held state, not a transition.
+  // Flag the root around our click so styles.css keeps the panels at full
+  // opacity with no transitions until the swap has had time to land;
+  // manual tab taps keep X's native behavior. The flag lasts a fixed
+  // window (refreshed by retry clicks) and always self-cleans.
+  function clickFeedTab(tab) {
+    const root = document.documentElement;
+    root.dataset.bfFeedSwitching = 'true';
+    if (feedSwitchClearTimer) clearTimeout(feedSwitchClearTimer);
+    feedSwitchClearTimer = setTimeout(() => {
+      feedSwitchClearTimer = 0;
+      delete root.dataset.bfFeedSwitching;
+    }, 2000);
+    tab.click();
+  }
+
   function maybeSwitchToFollowing() {
     const active = getSettings();
     if (!active.enabled || !HOME_ROUTE_RE.test(location.pathname)) return;
@@ -465,7 +488,7 @@ const USER_CONTENT_LINK_EXCLUDE_SEL = '[data-testid="tweetText"], [data-testid="
         if (followingClickAttempts < 3) {
           followingClickAttempts += 1;
           followingOnlyBounced = true;
-          followingTab.click();
+          clickFeedTab(followingTab);
         }
       } else {
         followingClickAttempts = 0;
@@ -482,7 +505,7 @@ const USER_CONTENT_LINK_EXCLUDE_SEL = '[data-testid="tweetText"], [data-testid="
         autoSwitchedThisVisit = true;
       } else if (autoSwitchClickAttempts < 3) {
         autoSwitchClickAttempts += 1;
-        followingTab.click();
+        clickFeedTab(followingTab);
       }
     }
   }
@@ -504,7 +527,7 @@ const USER_CONTENT_LINK_EXCLUDE_SEL = '[data-testid="tweetText"], [data-testid="
     autoSwitchClickAttempts = 0;
     followingClickAttempts = 0;
     if (!ownsSwitch) return;
-    forYouTab.click();
+    clickFeedTab(forYouTab);
     // Our own click fires the document handler that records a manual pick;
     // clear it so re-enabling later this visit can auto-switch again.
     manualForYouSelected = false;
