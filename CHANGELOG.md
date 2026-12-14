@@ -20,6 +20,8 @@ All notable user-facing changes to Barefeed will be documented in this file.
 - Added an `xweb` Selector Health Check to Layout Diagnostics (`=== SELECTOR HEALTH ===`): counts-only `OK (count)` / `MISSING` lines for the core anchors (primary nav, main, sidebar, search input, feed rows, articles, engagement groups, account menu, Post button, dock launchers, shell landmarks), with no usernames, handles, or post text.
 
 ### Changed
+- Removed the helper subtitle under the Custom session counter; an error line still appears there only for invalid minutes.
+- Made the Custom session pill morph into the squircle rolling-counter box (other pills hide, Start and Cancel below it) with the Bencho bounce roll; the box border now shows only for keyboard Tab focus.
 - Replaced the Custom session minutes field with a rolling-counter stepper (− / rolling number / + with hold-to-repeat and drag-to-scrub, still typeable) in the same 1–480 range.
 - Matched the Timeline Width and Post Font Size sliders to the Bencho wake-slider animation: bars crossed by a fast drag now spring up in a sharp wake behind the hand and settle back, with no React and the existing rolling-number readout kept.
 - Removed the Restore X "Dim" Theme toggle (`restoreDimTheme`) with all its settings, icon, root attribute, and CSS surface overrides; X's own dark themes now show as-is, and saved settings upgrade automatically (schema v3 drops the old key and any pinned quick toggle).

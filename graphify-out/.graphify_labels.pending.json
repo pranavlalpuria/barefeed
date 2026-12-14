@@ -14,10 +14,10 @@
   "12": "initAboutFooter",
   "13": "PRIVACY.md",
   "14": "clipboard-main.js",
-  "15": "saveSetting",
-  "16": "renderGlobalSearch",
-  "17": "renderCustomizedView",
+  "15": "initStaticControls",
+  "16": "applySubviewStack",
+  "17": "renderGlobalSearch",
   "18": "createRollingCounter",
   "19": "syncUI",
-  "20": "syncHeaderAndChrome"
+  "20": "closeCustomSessionEditor"
 }
