@@ -20,7 +20,6 @@ All notable user-facing changes to Barefeed will be documented in this file.
 
 ### Changed
 - Made the popup open faster and smoother: the saved theme now paints instantly (no white flash for dark users), row icons are parsed once and reused instead of re-parsed on every render, the hidden Navigation Items list is built only when that view opens, the header blur stack dropped from two layers to one, and first content fades in with one short 160ms rise instead of popping.
-- Retuned the Settings footer wake to Bencho's ASCII wake Dots style: round dots now grow thick under the pointer, lean toward it, and cool back over about a second; clicking still sends a ring outward.
 - Hovering or keyboard-focusing a preset (Modes) pill now temporarily swaps the subtitle to that preset's summary, restoring the active preset's line on mouseleave, blur, or click.
 - Extended the footer eyes wake-dot animation to cover the whole about footer (corners and bottom included) with a soft, gradual fade at its top edge instead of a hard oval cutoff.
 - Removed the Session Timer, the daily screen-time ("today") counter, the "During a session" mode setting, and the end-of-session curtain, along with the `alarms` permission they needed; saved settings and older backup files that still carry the old keys upgrade silently (the keys are ignored).

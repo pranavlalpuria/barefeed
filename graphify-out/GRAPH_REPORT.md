@@ -1,7 +1,7 @@
-# Graph Report - porto  (2026-12-14)
+# Graph Report - honolulu  (2026-12-14)
 
 ## Corpus Check
-- 17 files · ~61,356 words
+- 17 files · ~61,005 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 3 file(s) not represented in the graph (top: (none) 2, .woff2 1)
 
@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `efc860fb`
+- Built from commit: `1fe2dfcd`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -44,20 +44,20 @@
 6. `renderGlobalSearch()` - 15 edges
 7. `classifyTimelineCells()` - 15 edges
 8. `zoomAt()` - 14 edges
-9. `createWakeSlider()` - 13 edges
-10. `renderItemRow()` - 13 edges
+9. `renderItemRow()` - 13 edges
+10. `resetViewportZoom()` - 13 edges
 
 ## Surprising Connections (you probably didn't know these)
-- `8. Code Simplicity, Conciseness & Pre-Finish Self-Check` --references--> `replaceSvgContent()`  [INFERRED]
-  AGENTS.md → popup.js
-- `Fixed` --references--> `cleanTrackingUrl()`  [INFERRED]
-  CHANGELOG.md → url-cleaner.js
+- `6. Language-Agnostic & Future-Resilient Engine` --references--> `runSafe()`  [INFERRED]
+  AGENTS.md → content.js
 - `0. Project File Map (Read Only What You Need)` --references--> `onDomTick()`  [INFERRED]
   AGENTS.md → content.js
 - `4. X.com Performance & Zero-Jank Engineering` --references--> `onDomTick()`  [INFERRED]
   AGENTS.md → content.js
-- `6. Language-Agnostic & Future-Resilient Engine` --references--> `runSafe()`  [INFERRED]
-  AGENTS.md → content.js
+- `8. Code Simplicity, Conciseness & Pre-Finish Self-Check` --references--> `replaceSvgContent()`  [INFERRED]
+  AGENTS.md → popup.js
+- `Fixed` --references--> `cleanTrackingUrl()`  [INFERRED]
+  CHANGELOG.md → url-cleaner.js
 
 ## Import Cycles
 - None detected.
@@ -65,8 +65,8 @@
 ## Communities (19 total, 2 thin omitted)
 
 ### Community 0 - "popup.js"
-Cohesion: 0.20
-Nodes (18): applyTheme(), computeOrderedSpotlights(), createDropdownControl(), detectCurrentTab(), getQuickStateLabel(), getSpotlightRouteBucket(), notifyToolbarOsDark(), renderDropdownRow() (+10 more)
+Cohesion: 0.18
+Nodes (21): applyTheme(), attachNavDragReorder(), computeOrderedSpotlights(), createDropdownControl(), detectCurrentTab(), getQuickStateLabel(), getSpotlightRouteBucket(), notifyToolbarOsDark() (+13 more)
 
 ### Community 1 - "content.js"
 Cohesion: 0.06
@@ -129,8 +129,8 @@ Cohesion: 0.43
 Nodes (7): clearActiveTabBindings(), clearBindingList(), clearCustomizedBindings(), clearDynamicPillGroups(), renderActiveTab(), setMainViewMode(), snapAllPills()
 
 ### Community 18 - "applySubviewStack"
-Cohesion: 0.25
-Nodes (8): applySubviewStack(), attachNavDragReorder(), cancelShortcutRecording(), popSubview(), renderNavItemsDrilldown(), closeSearch(), syncNavItemsDrilldown(), updateScrolledHeaderTitle()
+Cohesion: 0.40
+Nodes (5): applySubviewStack(), cancelShortcutRecording(), popSubview(), closeSearch(), updateScrolledHeaderTitle()
 
 ## Knowledge Gaps
 - **2 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.

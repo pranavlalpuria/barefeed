@@ -2577,8 +2577,7 @@
     const aboutEyes = document.getElementById('aboutEyes');
     if (aboutWrap && aboutWake && aboutEyes) {
       const ctx = aboutWake.getContext('2d');
-      const STEP = 10;
-      const TAU = Math.PI * 2;
+      const STEP = 9;
       let W = 400;
       let H = 240;
       let dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -2627,29 +2626,22 @@
 
       syncWakeCanvasSize(true);
 
-      // Bencho "Dots" wake: round dots rest small, grow thick under the
-      // pointer, lean toward it, then cool back over roughly 1.2 seconds.
-      const WAKE_REACH = 68;
+      const RAMP = ['·', ':', '-', '=', '+', '*', '#', '@'];
       let ptrX = -999;
       let ptrY = -999;
       let hoverActive = false;
       const ripples = [];
       let raf = 0;
-      let lastFrameT = 0;
       let cachedInkColor = getComputedStyle(document.documentElement).getPropertyValue('--bw-ink').trim() || '#ffffff';
 
-      function renderSolidIconWake(frameT) {
+      function renderSolidIconWake() {
         raf = 0;
-        // Frame-rate independent cooling, so the trail lasts about the
-        // same time on 60Hz and 120Hz screens.
-        const now = typeof frameT === 'number' ? frameT : performance.now();
-        const dtScale = Math.min(50, Math.max(1, lastFrameT ? now - lastFrameT : 16.7)) / 16.667;
-        lastFrameT = now;
-        const heatDecay = Math.pow(0.94, dtScale);
-        const velDecay = Math.pow(0.9, dtScale);
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         ctx.clearRect(0, 0, W, H);
         ctx.fillStyle = cachedInkColor;
+        ctx.font = '600 9px ui-monospace, "SF Mono", Consolas, Menlo, monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
 
         let stillActive = false;
         const maxRippleRadius = Math.hypot(W, H);
@@ -2659,8 +2651,8 @@
         };
 
         for (let r = ripples.length - 1; r >= 0; r--) {
-          ripples[r].radius += 3.6 * dtScale;
-          ripples[r].strength *= heatDecay;
+          ripples[r].radius += 3.6;
+          ripples[r].strength *= 0.94;
           if (ripples[r].strength < 0.04 || ripples[r].radius > maxRippleRadius) {
             ripples.splice(r, 1);
           } else {
@@ -2674,13 +2666,12 @@
             const dx = c.x - ptrX;
             const dy = c.y - ptrY;
             const dist = Math.hypot(dx, dy);
-            if (dist < WAKE_REACH) {
-              const boost = 1 - dist / WAKE_REACH;
+            if (dist < 56) {
+              const boost = 1 - dist / 56;
               if (boost > c.heat) c.heat = boost;
               if (dist > 0.5) {
-                // Lean toward the pointer (Bencho "pull"), not away.
-                c.vx = (-dx / dist) * boost;
-                c.vy = (-dy / dist) * boost;
+                c.vx = (dx / dist) * boost;
+                c.vy = (dy / dist) * boost;
               }
             }
           }
@@ -2695,9 +2686,9 @@
           }
 
           const energy = Math.min(1, Math.max(c.heat, rippleEnergy));
-          c.heat *= heatDecay;
-          c.vx *= velDecay;
-          c.vy *= velDecay;
+          c.heat *= 0.905;
+          c.vx *= 0.89;
+          c.vy *= 0.89;
           if (c.heat > 0.02) stillActive = true;
 
           const inIconCore = Math.abs(c.x - CX) <= 44 && Math.abs(c.y - CY) <= 44;
@@ -2721,15 +2712,20 @@
           const topFade = smooth01(c.y / 88);
           const edgeFade = semiFade * topFade * textFade;
 
-          const restAlpha = 0.22 * edgeFade;
-          const alpha = Math.max(restAlpha, energy * 0.88 * edgeFade);
+          const restAlpha = 0.095 * edgeFade;
+          const alpha = Math.max(restAlpha, energy * 0.82 * edgeFade);
           if (alpha < 0.015) continue;
 
-          const radius = 1.25 + energy * 2.6;
+          const ch = energy > 0.08
+            ? RAMP[Math.min(RAMP.length - 1, Math.floor(energy * RAMP.length))]
+            : '·';
+
+          ctx.save();
           ctx.globalAlpha = alpha;
-          ctx.beginPath();
-          ctx.arc(c.x + c.vx * 2.4, c.y + c.vy * 2.4, radius, 0, TAU);
-          ctx.fill();
+          ctx.translate(c.x + c.vx * 2, c.y + c.vy * 2);
+          if (energy > 0.06) ctx.rotate(c.vx * 0.38 + c.vy * 0.16);
+          ctx.fillText(ch, 0, 0);
+          ctx.restore();
         }
 
         if (stillActive && !prefersReducedMotion()) {
