@@ -36,6 +36,7 @@
     verifiedOrgs: 'data-bf-hide-nav-verified-orgs',
     jobs: 'data-bf-hide-nav-jobs',
     creatorStudio: 'data-bf-hide-nav-creator-studio',
+    articles: 'data-bf-hide-nav-articles',
     profile: 'data-bf-hide-nav-profile'
   });
 
@@ -830,6 +831,13 @@
     if (!active.enabled || !active.hidePostGrok) {
       clearAttrs('[data-bf-post-grok]', ['data-bf-post-grok']);
     }
+    // Auto-Expand stamps only: X unmounts the "Show more" button after a
+    // successful expand, so an opened post cannot be re-collapsed by a
+    // click back. Clearing the stamp keeps OFF state honest; expanded
+    // posts re-collapse when X recycles the row on scroll/navigation.
+    if (!active.enabled || !active.autoExpandPosts) {
+      clearAttrs('[data-bf-auto-expanded]', ['data-bf-auto-expanded']);
+    }
     if (!active.enabled || active.feedMode !== 'following-only' || !onHome) {
       clearAttrs('[data-bf-for-you-tab]', ['data-bf-for-you-tab']);
     }
@@ -1273,6 +1281,9 @@
         anchor.setAttribute('href', anchor.dataset.bfOrigHref);
         delete anchor.dataset.bfOrigHref;
       }
+      // Clear the resolved marker too, or the restored t.co signature
+      // matches it and toggling back ON never re-resolves the link.
+      tcoResolvedSignatures.delete(anchor);
     }
   }
 
@@ -1703,12 +1714,15 @@
     if (wasEnabled && !next.enabled) {
       globalThis.BarefeedSession?.flushDailySeconds(true);
       globalThis.BarefeedSession?.dismissSessionCurtain();
+      TL.restoreAutoSwitchedTab();
     }
     settings = next;
     if (!wasEnabled && next.enabled && document.visibilityState === 'visible') {
       globalThis.BarefeedSession?.noteTickStarted();
     }
     if (prev.feedMode !== next.feedMode) {
+      // Leaving auto-switching undoes our tab click before the latch reset.
+      if (next.feedMode === 'default' || !next.enabled) TL.restoreAutoSwitchedTab();
       TL.resetAutoSwitch();
     }
     writeLocalCache(settings);

@@ -3713,6 +3713,9 @@
         localStorage.removeItem(SESSION_MODE_OVERRIDE_KEY);
       } catch {}
       clearPresetSnapshot();
+      // Reset to Defaults also forgets the saved My Setup snapshot, or the
+      // custom-mode pill keeps restoring the pre-reset setup afterwards.
+      try { localStorage.removeItem(CUSTOM_MODE_SNAPSHOT_KEY); } catch {}
       clearAllTipDismissals();
       settings = S.sanitizeSettings(null);
       persistPopupSettings(settings, true);
@@ -3798,12 +3801,20 @@
     const downloadDiagBtn = document.getElementById('downloadDiagBtn');
     const copyDiagDetailsBtn = document.getElementById('copyDiagDetailsBtn');
 
-    async function populateDiagPreview() {
-      if (!diagPreview) return '';
-      diagPreview.value = 'Collecting diagnostics...';
-      const { text } = await collectDiagnosticsReport();
-      diagPreview.value = text;
-      return text;
+    let diagPopulatePromise = null;
+
+    function populateDiagPreview() {
+      if (!diagPreview) return Promise.resolve('');
+      // One collection at a time: concurrent callers (open, refresh, Save)
+      // all await the same in-flight report instead of racing placeholders.
+      if (diagPopulatePromise) return diagPopulatePromise;
+      diagPopulatePromise = (async () => {
+        diagPreview.value = 'Collecting diagnostics...';
+        const { text } = await collectDiagnosticsReport();
+        diagPreview.value = text;
+        return text;
+      })().finally(() => { diagPopulatePromise = null; });
+      return diagPopulatePromise;
     }
     onOpenDiagnostics = () => {
       populateDiagPreview();
@@ -3818,7 +3829,13 @@
 
     if (downloadDiagBtn) {
       downloadDiagBtn.addEventListener('click', async () => {
-        const text = diagPreview?.value?.trim() ? diagPreview.value : (await populateDiagPreview());
+        // Never save the "Collecting..." placeholder: while a collection is
+        // in flight (or the preview still only holds the placeholder), wait
+        // for the real report before downloading.
+        const currentText = diagPreview?.value?.trim() || '';
+        const text = currentText && currentText !== 'Collecting diagnostics...'
+          ? diagPreview.value
+          : await populateDiagPreview();
         const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
@@ -4087,21 +4104,6 @@
           noticeEl.hidden = true;
         };
       }
-    }
-
-    if (new URLSearchParams(location.search).get('previewNotifications') === '1') {
-      if (noticeEl && noticeTitleEl) {
-        if (noticeIconEl) noticeIconEl.replaceChildren(createSvg(null, 'communities'));
-        noticeTitleEl.textContent = 'New in X sidebar: "Communities"';
-        noticeEl.hidden = false;
-        if (hideNoticeBtn) hideNoticeBtn.onclick = () => { noticeEl.hidden = true; showFeedback('Hidden from sidebar'); };
-        if (dismissNoticeBtn) dismissNoticeBtn.onclick = () => { noticeEl.hidden = true; };
-      }
-      showFeedback('Reader active', {
-        actionLabel: 'Undo',
-        duration: 600000,
-        onAction: () => showFeedback('Restored previous setup')
-      });
     }
 
     S.onSessionStateChanged((nextState) => {

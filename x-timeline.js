@@ -35,7 +35,11 @@
   // inside a tweet article must never mark that tweet as promoted. Tweet
   // scope uses the rocket-free signal set and keeps label/twclid detection.
   const PROMOTED_SIGNAL_SEL = 'svg[data-icon*="rocket" i], use[href*="rocket" i], a[href*="twclid="], a[href*="/paid-partnerships-policy"], a[href*="business.x.com"], a[href*="ads.x.com"]';
-  const TWEET_PROMOTED_SIGNAL_SEL = 'a[href*="twclid="], a[href*="/paid-partnerships-policy"], a[href*="business.x.com"], a[href*="ads.x.com"]';
+  const TWEET_PROMOTED_SIGNAL_SEL = 'a[href*="twclid="], a[href*="/paid-partnerships-policy"]';
+const PROMOTED_BUSINESS_LINK_SEL = 'a[href*="business.x.com"], a[href*="ads.x.com"]';
+// Links inside the author's own text, a link-preview card, or a quoted
+// embedded tweet are user content — they never mark the outer post promoted.
+const USER_CONTENT_LINK_EXCLUDE_SEL = '[data-testid="tweetText"], [data-testid="card.wrapper"], [data-slot="embedded-tweet-frame"]';
   const UPGRADE_CELL_SEL = 'a[href*="/i/premium"], a[href*="/i/verified"]';
   const ANALYTICS_CELL_SEL = 'a[href*="/quick_promote"], a[href*="/i/account_analytics"]';
   const CREATOR_SUB_SEL = '[data-testid="superFollowsUpsell"], [data-testid$="-subscribe"], a[href*="/creator-subscriptions"]';
@@ -48,6 +52,7 @@
   // route changes, and feedMode setting changes).
   let manualForYouSelected = false;
   let autoSwitchedThisVisit = false;
+  let followingOnlyBounced = false;
   let autoSwitchClickAttempts = 0;
   let lastSkippedProfilePath = '';
 
@@ -65,13 +70,18 @@
 
   function resetAutoSwitch() {
     autoSwitchedThisVisit = false;
+    followingOnlyBounced = false;
     autoSwitchClickAttempts = 0;
+    // A feedMode change is a fresh user choice: forget any earlier manual
+    // For You peek so the new mode can auto-switch on this visit.
+    manualForYouSelected = false;
   }
 
   function handleRouteChange(prevPathname) {
     lastSkippedProfilePath = '';
     if (prevPathname && !HOME_ROUTE_RE.test(prevPathname) && HOME_ROUTE_RE.test(location.pathname)) {
       autoSwitchedThisVisit = false;
+      followingOnlyBounced = false;
       autoSwitchClickAttempts = 0;
       // Returning Home fresh: a manual For You peek on a previous visit
       // must not disable auto-Following for the rest of the session (L24).
@@ -276,7 +286,15 @@
 
     // Fast targeted checks for tweet / trend / notification ad disclosures before scanning leaf text nodes.
     // Tweet scope excludes the rocket icon (own-tweet Promote button, see above).
-    if (scope.querySelector(tweet ? TWEET_PROMOTED_SIGNAL_SEL : PROMOTED_SIGNAL_SEL)) return true;
+    if (tweet) {
+      if (scope.querySelector(TWEET_PROMOTED_SIGNAL_SEL)) return true;
+      // A business.x.com / ads.x.com link counts as a promoted signal only
+      // outside user content (post text, link card, quoted tweet): an
+      // ordinary post linking those domains in its own text stays visible.
+      for (const link of scope.querySelectorAll(PROMOTED_BUSINESS_LINK_SEL)) {
+        if (!link.closest(USER_CONTENT_LINK_EXCLUDE_SEL)) return true;
+      }
+    } else if (scope.querySelector(PROMOTED_SIGNAL_SEL)) return true;
     if (notif) {
       const pt = notif.querySelector(SELECTORS.placementTracking);
       if (pt && !pt.querySelector('video, [data-testid="videoPlayer"]')) return true;
@@ -317,8 +335,15 @@
   }
 
   function isRepostTweet(tweet) {
-    const ctxIcon = getSvgIconName(getSocialContextSvg(tweet));
-    const sig = `${tweet.getElementsByTagName('svg').length}|${ctxIcon}`;
+    const ctxSvg = getSocialContextSvg(tweet);
+    const ctxIcon = getSvgIconName(ctxSvg);
+    // Path-only icons (repost/pinned) share an empty icon name, so hash the
+    // path itself: a recycled row switching pinned<->repost must not reuse
+    // the previous tweet's cached verdict.
+    const pathD = ctxSvg?.querySelector('path')?.getAttribute('d') || '';
+    let pathHash = 0;
+    for (let i = 0; i < pathD.length; i++) pathHash = ((pathHash << 5) - pathHash + pathD.charCodeAt(i)) | 0;
+    const sig = `${tweet.getElementsByTagName('svg').length}|${ctxIcon}|${pathD.length}:${pathHash}`;
     const cached = repostTweetCache.get(tweet);
     if (cached && cached.sig === sig) return cached.result;
 
@@ -381,21 +406,35 @@
     return false;
   }
 
+  // End condition for Discover / More-from-author runs: a separator-only
+  // cell or a real thread reply (avatar connector line) means the thread
+  // resumes below the block — never hide it as part of Discover More.
+  function isDiscoverEndCell(cell) {
+    const tweet = cell.querySelector(SELECTORS.tweet);
+    if (tweet) return isReplyToPreviousTweet(tweet);
+    return Boolean(cell.querySelector('[role="separator"]')) && !(cell.textContent || '').trim();
+  }
+
   // === SECTION: Feed Mode (For You / Following) ===
+
+  function findFeedTabs() {
+    const primary = document.querySelector(SELECTORS.primaryCol);
+    if (!primary) return { forYouTab: null, followingTab: null };
+    const primaryTablist = primary.querySelector('[role="tablist"]');
+    const tabs = primaryTablist ? Array.from(primaryTablist.querySelectorAll('[role="tab"]')) : [];
+    // Identify tabs by the xweb pinned-timeline attribute only. Index-based
+    // guessing breaks with the "Sort by" menu or extra pinned tabs.
+    return {
+      forYouTab: tabs.find((t) => t.getAttribute('data-pinned-timeline') === 'for-you') || null,
+      followingTab: tabs.find((t) => t.getAttribute('data-pinned-timeline') === 'following') || null
+    };
+  }
 
   function maybeSwitchToFollowing() {
     const active = getSettings();
     if (!active.enabled || !HOME_ROUTE_RE.test(location.pathname)) return;
 
-    const primary = document.querySelector(SELECTORS.primaryCol);
-    if (!primary) return;
-
-    const primaryTablist = primary.querySelector('[role="tablist"]');
-    const tabs = primaryTablist ? Array.from(primaryTablist.querySelectorAll('[role="tab"]')) : [];
-    // Identify tabs by the xweb pinned-timeline attribute only. Index-based
-    // guessing breaks with the "Sort by" menu or extra pinned tabs.
-    const forYouTab = tabs.find((t) => t.getAttribute('data-pinned-timeline') === 'for-you') || null;
-    const followingTab = tabs.find((t) => t.getAttribute('data-pinned-timeline') === 'following') || null;
+    const { forYouTab, followingTab } = findFeedTabs();
 
     const isFollowingOnly = active.feedMode === 'following-only';
     if (forYouTab) {
@@ -415,6 +454,7 @@
         followingTab &&
         followingTab.getAttribute('aria-selected') !== 'true'
       ) {
+        followingOnlyBounced = true;
         followingTab.click();
       }
       return;
@@ -432,6 +472,28 @@
         followingTab.click();
       }
     }
+  }
+
+  // OFF undo for the auto clicks above: switch back to For You only when
+  // Barefeed caused the Following selection this visit and the user has
+  // not since picked a tab themselves. Called by content.js when feedMode
+  // returns to 'default' or Barefeed is paused; never during mode preview.
+  function restoreAutoSwitchedTab() {
+    if (!autoSwitchedThisVisit && !followingOnlyBounced) return;
+    if (!HOME_ROUTE_RE.test(location.pathname)) return;
+    const { forYouTab, followingTab } = findFeedTabs();
+    if (!forYouTab || !followingTab) return;
+    const ownsSwitch = !manualForYouSelected &&
+      followingTab.getAttribute('aria-selected') === 'true' &&
+      forYouTab.getAttribute('aria-selected') !== 'true';
+    autoSwitchedThisVisit = false;
+    followingOnlyBounced = false;
+    autoSwitchClickAttempts = 0;
+    if (!ownsSwitch) return;
+    forYouTab.click();
+    // Our own click fires the document handler that records a manual pick;
+    // clear it so re-enabling later this visit can auto-switch again.
+    manualForYouSelected = false;
   }
 
   // === SECTION: Sensitive Profile Gate (xweb only) ===
@@ -686,15 +748,17 @@
 
       if (incremental && !hasSequential) {
         cells = changedCells.filter((c) => c.isConnected && primary.contains(c));
-      } else {
-        cells = Array.from(primary.querySelectorAll(SELECTORS.cell));
-        // Sequential detectors (repost threads, suggestions, Discover
-        // More) depend on neighbor order — sort recycled rows by their
-        // numeric index instead of trusting DOM order.
-        if (hasSequential) cells = sortCellsVisualOrder(cells);
-        if (incremental) {
-          const baseDirty = new Set(changedCells);
-          dirtySet = new Set(changedCells);
+      } else if (incremental) {
+        // Sequential detectors need neighbor order, but the column only
+        // needs walking when a timeline cell actually changed this tick.
+        // Ticks from unrelated mutations (hover, counters, DM dock) skip
+        // the full-column scan; inside a walk, unchanged cells still hit
+        // the stamp fast path below without DOM queries.
+        const changedInPrimary = changedCells.filter((c) => c.isConnected && primary.contains(c));
+        if (changedInPrimary.length) {
+          cells = sortCellsVisualOrder(Array.from(primary.querySelectorAll(SELECTORS.cell)));
+          const baseDirty = new Set(changedInPrimary);
+          dirtySet = new Set(changedInPrimary);
           for (let i = 0; i < cells.length; i++) {
             if (baseDirty.has(cells[i])) {
               if (i > 0) dirtySet.add(cells[i - 1]);
@@ -702,7 +766,15 @@
               if (i + 1 < cells.length) dirtySet.add(cells[i + 1]);
             }
           }
+        } else {
+          cells = [];
         }
+      } else {
+        cells = Array.from(primary.querySelectorAll(SELECTORS.cell));
+        // Sequential detectors (repost threads, suggestions, Discover
+        // More) depend on neighbor order — sort recycled rows by their
+        // numeric index instead of trusting DOM order.
+        if (hasSequential) cells = sortCellsVisualOrder(cells);
       }
 
       const allowStructuralSuggestions = !NON_SUGGESTION_ROUTE_RE.test(location.pathname);
@@ -732,8 +804,12 @@
         if (!isDirty && alreadyChecked) {
           const prevHidden = cell.dataset.bfHidden;
           if (inDiscover) {
-            if (prevHidden !== 'discover') cell.dataset.bfHidden = 'discover';
-            continue;
+            if (isDiscoverEndCell(cell)) {
+              inDiscover = false;
+            } else {
+              if (prevHidden !== 'discover') cell.dataset.bfHidden = 'discover';
+              continue;
+            }
           }
           if (inSuggestion && prevHidden === 'suggestion') {
             if (cell.dataset.bfSugEnd === '1') inSuggestion = false;
@@ -760,7 +836,15 @@
         let sig = statusHref;
         if (!sig) {
           const t = getTxt();
-          if (!getHasTweet() && !t) continue;
+          if (!getHasTweet() && !t) {
+            // Empty separator cells exit here, before the Discover block:
+            // they still end a Discover run so replies below stay visible.
+            if (isDiscoverEndCell(cell)) {
+              inDiscover = false;
+              inAuthorMore = false;
+            }
+            continue;
+          }
           sig = `${t.slice(0, 40)}|${t.length}`;
         }
 
@@ -826,9 +910,13 @@
 
         if (needDiscover) {
           if (inDiscover) {
-            cell.dataset.bfHidden = 'discover';
-            cell.dataset.bfDiscoverMode = 'discover';
-            continue;
+            if (isDiscoverEndCell(cell)) {
+              inDiscover = false;
+            } else {
+              cell.dataset.bfHidden = 'discover';
+              cell.dataset.bfDiscoverMode = 'discover';
+              continue;
+            }
           }
 
           if (!getHasTweet() && cell.querySelector('a[href^="/i/user/"]')) {
@@ -854,9 +942,13 @@
 
           if (inAuthorMore) {
             if (getHasTweet()) {
-              cell.dataset.bfHidden = 'discover';
-              cell.dataset.bfDiscoverMode = 'author-start';
-              continue;
+              if (isDiscoverEndCell(cell)) {
+                inAuthorMore = false;
+              } else {
+                cell.dataset.bfHidden = 'discover';
+                cell.dataset.bfDiscoverMode = 'author-start';
+                continue;
+              }
             }
             if (cell.querySelector('a[href^="/i/user/"]')) {
               cell.dataset.bfHidden = 'discover';
@@ -1010,6 +1102,7 @@
     setManualForYouSelected,
     handleRouteChange,
     resetAutoSwitch,
+    restoreAutoSwitchedTab,
     tagFollowerMetricCounts,
     tagSensitiveMediaInScope
   });

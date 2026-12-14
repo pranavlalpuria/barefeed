@@ -176,12 +176,20 @@ try {
     mode ??= settings.sessionMode;
 
     if (mode !== 'none' && S.PRESETS?.[mode]) {
+      let snapshotBuilt = false;
       if (!preSessionSnapshot && S.PRESET_BASE) {
         preSessionSnapshot = {};
         for (const k of Object.keys(S.PRESET_BASE)) {
           preSessionSnapshot[k] = settings[k];
         }
         preSessionSnapshot.activeMode = settings.activeMode || 'bare';
+        snapshotBuilt = true;
+      }
+      // Persist the snapshot BEFORE applying the preset: if the worker
+      // dies between the two writes, the user's own settings are still
+      // recoverable instead of being overwritten by the preset.
+      if (snapshotBuilt) {
+        await S.setSessionState({ ...sessionState, preSessionSnapshot });
       }
       await S.setSettings({ ...settings, ...S.PRESETS[mode], activeMode: mode });
     }
@@ -200,6 +208,11 @@ try {
 
   async function extendSession(minutes) {
     const [settings, sessionState] = await Promise.all([S.getSettings(), S.getSessionState(true)]);
+    // Never invent a session: extending requires a live or curtain-pending
+    // session. The message handler turns this throw into { ok: false }.
+    if (!(sessionState.sessionEndsAt > 0) || sessionState.sessionEndedByUser) {
+      throw new Error('no active session to extend');
+    }
     const wasCurtainPending = sessionState.curtainPendingAt > 0;
     const base = Math.max(Date.now(), sessionState.sessionEndsAt || 0);
     const sessionEndsAt = base + minutes * 60_000;
@@ -233,19 +246,23 @@ try {
     try {
       await api.alarms?.clear?.(SESSION_ALARM_NAME);
     } catch {}
+    let restoreOk = !sessionState.preSessionSnapshot;
     if (sessionState.preSessionSnapshot) {
       try {
         await S.setSettings({ ...settings, ...sessionState.preSessionSnapshot });
+        restoreOk = true;
       } catch {}
-      // Continue clearing session state below even if the restore write
-      // failed, so an expired session never gets stuck re-finalizing.
+      // Continue clearing the rest of the session state below even if the
+      // restore write failed, so an expired session never gets stuck
+      // re-finalizing — but keep the snapshot itself until a restore
+      // write has actually succeeded.
     }
     await S.setSessionState({
       ...sessionState,
       sessionEndsAt: 0,
       sessionDurationMin: 0,
       curtainPendingAt: 0,
-      preSessionSnapshot: null,
+      preSessionSnapshot: restoreOk ? null : sessionState.preSessionSnapshot,
       sessionEndedByUser: Boolean(endedByUser)
     });
     refreshToolbarState().catch(() => {});

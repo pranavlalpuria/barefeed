@@ -34,7 +34,9 @@ html[data-bf-enabled="true"]:is([data-bf-hide-upgrade-nags="true"], [data-bf-hid
 html[data-bf-enabled="true"]:is([data-bf-hide-upgrade-nags="true"], [data-bf-hide-verified-nags="true"])
   main :is(
     nav + div:has(a[href*="/i/premium"]):not(:has(article, section)),
-    div:has(a[href*="/i/premium"]):not(:has(article, [role="tablist"], section, [data-testid="UserName"]))
+    /* Sidebar-scoped only: an unscoped div:has(premium link) matches every
+       ancestor wrapper of the link and can hide a real page section. */
+    [data-bf-shell="sidebar"] div:has(a[href*="/i/premium"]):not(:has(article, section, [data-testid="tweetText"]))
   ),
 html[data-bf-enabled="true"]:is([data-bf-hide-upgrade-nags="true"], [data-bf-hide-verified-nags="true"])
   [aria-live="polite"][role="status"]:has(a[href*="/i/premium"]),
@@ -1390,6 +1392,7 @@ html[data-bf-enabled="true"][data-bf-hide-nav-premium="true"] :is(nav[data-bf-pr
 html[data-bf-enabled="true"][data-bf-hide-nav-verified-orgs="true"] :is(nav[data-bf-primary-nav="true"], nav:has(a[href="/home"], a[href="/explore"])) :is([data-bf-nav-item="verifiedOrgs"], a[href*="verified-orgs"], a[href^="/i/premium-business"]),
 html[data-bf-enabled="true"][data-bf-hide-nav-jobs="true"] :is(nav[data-bf-primary-nav="true"], nav:has(a[href="/home"], a[href="/explore"])) :is([data-bf-nav-item="jobs"], a[href^="/jobs"]),
 html[data-bf-enabled="true"][data-bf-hide-nav-creator-studio="true"] :is(nav[data-bf-primary-nav="true"], nav:has(a[href="/home"], a[href="/explore"])) :is([data-bf-nav-item="creatorStudio"], a[href*="creator"]),
+html[data-bf-enabled="true"][data-bf-hide-nav-articles="true"] :is(nav[data-bf-primary-nav="true"], nav:has(a[href="/home"], a[href="/explore"])) :is([data-bf-nav-item="articles"], a[href="/articles"], a[href^="/i/articles"]),
 html[data-bf-enabled="true"][data-bf-hide-nav-profile="true"] :is(nav[data-bf-primary-nav="true"], nav:has(a[href="/home"], a[href="/explore"])) :is([data-bf-nav-item="profile"], a:has([data-icon*="person" i], [data-icon*="profile" i], [data-icon*="user" i], use[href*="person" i], use[href*="profile" i])) {
   display: none !important;
 }
@@ -1413,12 +1416,20 @@ html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-show-right-si
 }
 
 /* Dynamic Feed Filters, Follower Counts, Upgrade Sub-Toggles, Edit Image & Photo Zoom (xweb) */
+/* Hidden feed rows use the same 1px collapse as promoted rows below —
+   display:none on virtualized li rows breaks X's scroll-height math. */
 html[data-bf-enabled="true"][data-bf-route="home"][data-bf-hide-home-reposts="true"]
   main [data-navigation-stop][data-href][data-bf-hidden="repost"],
 html[data-bf-enabled="true"][data-bf-hide-suggestions="true"]
   main [data-navigation-stop][data-href][data-bf-hidden="suggestion"],
 html[data-bf-enabled="true"][data-bf-hide-discover-more="true"]
-  main [data-navigation-stop][data-href][data-bf-hidden="discover"],
+  main [data-navigation-stop][data-href][data-bf-hidden="discover"] {
+  height: 1px !important;
+  min-height: 0 !important;
+  overflow: hidden !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
 html[data-bf-enabled="true"][data-bf-route="profile"][data-bf-hide-suggestions="true"]
   main section:has([data-who-to-follow]),
 html[data-bf-enabled="true"]:is([data-bf-hide-upgrade-nags="true"], [data-bf-hide-creator-subs="true"])

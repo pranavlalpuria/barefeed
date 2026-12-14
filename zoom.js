@@ -325,10 +325,46 @@
     return state.lastRect;
   }
 
+  // Photo-box rect in viewport coordinates (layout offsets are
+  // transform-independent, same walk as syncHdOverlayBox). Falls back to
+  // the whole viewport rect when the img is not a viewport descendant.
+  function getPhotoBoxRect(viewportEl, state, viewportRect) {
+    const img = state.imgEl;
+    if (!img || !img.isConnected) return viewportRect;
+    let x = 0;
+    let y = 0;
+    let el = img;
+    while (el && el !== viewportEl) {
+      x += el.offsetLeft || 0;
+      y += el.offsetTop || 0;
+      el = el.offsetParent;
+    }
+    if (el !== viewportEl || !img.offsetWidth || !img.offsetHeight) return viewportRect;
+    return {
+      left: viewportRect.left + x,
+      top: viewportRect.top + y,
+      width: img.offsetWidth,
+      height: img.offsetHeight
+    };
+  }
+
   function onZoomResize() {
     for (const vp of activeZoomedViewports) {
       const st = imageZoomState.get(vp);
-      if (st) st.lastRect = null;
+      if (!st) continue;
+      st.lastRect = null;
+      // Re-clamp against the fresh size and re-render, or the zoomed photo
+      // keeps stale geometry (off-center / pannable past the new edges).
+      const rect = getViewportRect(vp, st);
+      if (!rect.width || !rect.height) continue;
+      const clampedTarget = clampPan(st.targetTx, st.targetTy, st.targetScale, rect);
+      st.targetTx = clampedTarget.tx;
+      st.targetTy = clampedTarget.ty;
+      const clampedNow = clampPan(st.tx, st.ty, st.scale, rect);
+      st.tx = clampedNow.tx;
+      st.ty = clampedNow.ty;
+      if (st.hdEl) syncHdOverlayBox(vp, st);
+      scheduleZoomFrame(vp, st, false);
     }
   }
 
@@ -420,7 +456,9 @@
 
   function showZoomBadge(viewportEl, state) {
     if (state.targetScale <= 1.05 || prefersReducedMotion()) return;
-    if (!state.badgeEl) {
+    // X re-renders can drop our badge node; a detached cached badge would
+    // be invisible forever, so recreate it when it is not connected.
+    if (!state.badgeEl || !state.badgeEl.isConnected) {
       const badge = document.createElement('button');
       badge.type = 'button';
       badge.className = 'bf-zoom-badge';
@@ -525,9 +563,21 @@
       const loadVariant = (url, allowFallback) => {
         const loader = new Image();
         loader.decoding = 'async';
+        // Same-generation loads that finish after the photo scrolled away
+        // (disconnected viewport/img) must not stay stuck in 'loading':
+        // maybeUpgradeHighRes only runs from 'idle'. A newer generation's
+        // load, if any, owns the state and is left untouched.
+        const bailStaleLoad = () => {
+          if (state.upgradeGen === gen && state.highResState === 'loading') {
+            state.highResState = 'idle';
+          }
+        };
         loader.onload = () => {
           const finish = () => {
-            if (!viewportEl.isConnected || state.upgradeGen !== gen) return;
+            if (!viewportEl.isConnected || !state.imgEl?.isConnected || state.upgradeGen !== gen) {
+              bailStaleLoad();
+              return;
+            }
             cacheUpgradedUrl(baseUrl, url);
             state.highResState = 'done';
             applyUpgradedMediaUrl(viewportEl, state, url);
@@ -536,7 +586,10 @@
           else finish();
         };
         loader.onerror = () => {
-          if (!viewportEl.isConnected || state.upgradeGen !== gen) return;
+          if (!viewportEl.isConnected || !state.imgEl?.isConnected || state.upgradeGen !== gen) {
+            bailStaleLoad();
+            return;
+          }
           if (allowFallback) {
             const u2 = new URL(baseUrl);
             u2.searchParams.set('name', '4096x4096');
@@ -623,7 +676,10 @@
   }
 
   function zoomAt(viewportEl, state, nextScale, clientX, clientY, immediate = false) {
-    const rect = getViewportRect(viewportEl, state);
+    // Measure pointer/clamp math from the photo box inside the viewer, not
+    // the whole viewer: a tall portrait letterboxed in a lightbox would
+    // otherwise drift because its box is offset and smaller than the viewer.
+    const rect = getPhotoBoxRect(viewportEl, state, getViewportRect(viewportEl, state));
     if (!rect.width || !rect.height) return;
 
     if (nextScale < 1.04 && nextScale <= state.targetScale) {

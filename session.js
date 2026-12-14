@@ -15,9 +15,11 @@
   let activeTickStartedAt = 0;
   let sessionStateCache = null;
   let sessionEndTimer = 0;
+  let dailyFlushTimer = 0;
   let deferredCurtain = false;
   let activeCurtainDuration = 0;
   let curtainActionInFlight = false;
+  let sessionExpiryInFlight = false;
   let curtainDismissedForEndsAt = 0;
   let lastFocusBeforeCurtain = null;
   let flushInFlight = null;
@@ -40,9 +42,16 @@
   }
 
   async function flushDailySeconds(stop = false) {
+    if (stop && dailyFlushTimer) {
+      clearInterval(dailyFlushTimer);
+      dailyFlushTimer = 0;
+    }
     const now = Date.now();
     if (activeTickStartedAt) {
-      if (now > activeTickStartedAt) pendingRanges.push([activeTickStartedAt, now]);
+      // Cap a single range at 5 minutes: flushes run every 30s while
+      // visible, so a longer gap means sleep/idle, not active time.
+      const cappedEnd = Math.min(now, activeTickStartedAt + 5 * 60_000);
+      if (cappedEnd > activeTickStartedAt) pendingRanges.push([activeTickStartedAt, cappedEnd]);
       activeTickStartedAt = (!stop && document.visibilityState === 'visible' && getSettings().enabled) ? now : 0;
     }
     if (!flushInFlight && pendingRanges.length) {
@@ -184,19 +193,30 @@
   }
 
   async function handleSessionExpired(durationMin) {
-    if (!getSettings().enabled) return;
-    activeCurtainDuration = durationMin || 10;
-    const st = (await flushDailySeconds()) || (await S.getSessionState());
-    const today = S.getLocalDateString();
-    const todaySecs = st?.todayDate === today ? (st.todaySeconds || 0) : 0;
+    if (!getSettings().enabled || sessionExpiryInFlight) return;
+    sessionExpiryInFlight = true;
+    try {
+      activeCurtainDuration = durationMin || 10;
+      const endsAtAtEntry = sessionStateCache?.sessionEndsAt || 0;
+      const st = (await flushDailySeconds()) || (await S.getSessionState());
+      // Re-check after the waits: the user may have extended/ended the
+      // session (or paused Barefeed) while the flushes were in flight, in
+      // which case this expiry is stale and must not show the curtain.
+      if (!getSettings().enabled || sessionStateCache?.sessionEndedByUser) return;
+      if (endsAtAtEntry && sessionStateCache?.sessionEndsAt !== endsAtAtEntry) return;
+      const today = S.getLocalDateString();
+      const todaySecs = st?.todayDate === today ? (st.todaySeconds || 0) : 0;
 
-    if (isComposerFocused()) {
-      deferredCurtain = true;
-      showToast("Session ended — wrap up when you're ready");
-      return;
+      if (isComposerFocused()) {
+        deferredCurtain = true;
+        showToast("Session ended — wrap up when you're ready");
+        return;
+      }
+      deferredCurtain = false;
+      showSessionCurtain(activeCurtainDuration, todaySecs);
+    } finally {
+      sessionExpiryInFlight = false;
     }
-    deferredCurtain = false;
-    showSessionCurtain(activeCurtainDuration, todaySecs);
   }
 
   function syncSessionWatcher(nextState) {
@@ -229,6 +249,26 @@
     }
   }
 
+  // The 30s daily-time flush runs only while Barefeed is on. Turning
+  // Barefeed off clears it instead of waking every 30s for the page life;
+  // noteTickStarted / visibility / pageshow restart it on re-enable.
+  function syncDailyFlushTimer() {
+    if (getSettings().enabled) {
+      if (!dailyFlushTimer) dailyFlushTimer = setInterval(tickDailyFlush, 30_000);
+    } else if (dailyFlushTimer) {
+      clearInterval(dailyFlushTimer);
+      dailyFlushTimer = 0;
+    }
+  }
+
+  function tickDailyFlush() {
+    if (!getSettings().enabled) {
+      syncDailyFlushTimer();
+      return;
+    }
+    if (document.visibilityState === 'visible') flushDailySeconds();
+  }
+
   function init(deps = {}) {
     if (initialized) return;
     initialized = true;
@@ -237,19 +277,30 @@
 
     activeTickStartedAt = (document.visibilityState === 'visible' && getSettings().enabled) ? Date.now() : 0;
 
-    setInterval(() => {
-      if (document.visibilityState === 'visible' && getSettings().enabled) {
-        flushDailySeconds();
-      }
-    }, 30_000);
+    syncDailyFlushTimer();
 
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible') {
         if (getSettings().enabled && !activeTickStartedAt) {
           activeTickStartedAt = Date.now();
+          syncDailyFlushTimer();
         }
       } else {
         flushDailySeconds();
+      }
+    });
+
+    // Window blur is not a visibility change: an unfocused but visible tab
+    // (second monitor, split screen) must not keep accruing active time.
+    // Flush up to the blur moment (capped), then pause until focus returns.
+    window.addEventListener('blur', () => {
+      flushDailySeconds();
+      activeTickStartedAt = 0;
+    });
+    window.addEventListener('focus', () => {
+      if (getSettings().enabled && !activeTickStartedAt) {
+        activeTickStartedAt = Date.now();
+        syncDailyFlushTimer();
       }
     });
 
@@ -259,6 +310,7 @@
     window.addEventListener('pageshow', () => {
       if (document.visibilityState === 'visible' && getSettings().enabled && !activeTickStartedAt) {
         activeTickStartedAt = Date.now();
+        syncDailyFlushTimer();
       }
     });
 
@@ -284,6 +336,7 @@
     dismissSessionCurtain,
     noteTickStarted() {
       if (document.visibilityState === 'visible') activeTickStartedAt = Date.now();
+      syncDailyFlushTimer();
     }
   });
 })();
