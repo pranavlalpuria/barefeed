@@ -55,6 +55,7 @@ const USER_CONTENT_LINK_EXCLUDE_SEL = '[data-testid="tweetText"], [data-testid="
   let followingOnlyBounced = false;
   let autoSwitchClickAttempts = 0;
   let followingClickAttempts = 0;
+  let feedSwitchClearTimer = 0;
   let lastSkippedProfilePath = '';
 
   const promotedCellCache = new WeakMap();
@@ -435,6 +436,32 @@ const USER_CONTENT_LINK_EXCLUDE_SEL = '[data-testid="tweetText"], [data-testid="
     };
   }
 
+  // Barefeed-initiated tab clicks (auto-Following, Following-only bounce,
+  // restore to For You) must land instantly: X cross-fades the old timeline
+  // to a dimmed "inactive" panel and slides the tab underline, which reads
+  // as a grey flash plus freeze when we click on the user's behalf. Flag
+  // the root around our click so styles.css drops those transitions for
+  // this switch only; manual tab taps keep X's native animation. The flag
+  // self-cleans after the switch has painted (double rAF), with a timeout
+  // fallback if rAF stalls in a background tab.
+  function clickFeedTab(tab) {
+    const root = document.documentElement;
+    root.dataset.bfFeedSwitching = 'true';
+    if (feedSwitchClearTimer) clearTimeout(feedSwitchClearTimer);
+    feedSwitchClearTimer = setTimeout(() => {
+      feedSwitchClearTimer = 0;
+      delete root.dataset.bfFeedSwitching;
+    }, 400);
+    tab.click();
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (feedSwitchClearTimer) {
+        clearTimeout(feedSwitchClearTimer);
+        feedSwitchClearTimer = 0;
+        delete root.dataset.bfFeedSwitching;
+      }
+    }));
+  }
+
   function maybeSwitchToFollowing() {
     const active = getSettings();
     if (!active.enabled || !HOME_ROUTE_RE.test(location.pathname)) return;
@@ -465,7 +492,7 @@ const USER_CONTENT_LINK_EXCLUDE_SEL = '[data-testid="tweetText"], [data-testid="
         if (followingClickAttempts < 3) {
           followingClickAttempts += 1;
           followingOnlyBounced = true;
-          followingTab.click();
+          clickFeedTab(followingTab);
         }
       } else {
         followingClickAttempts = 0;
@@ -482,7 +509,7 @@ const USER_CONTENT_LINK_EXCLUDE_SEL = '[data-testid="tweetText"], [data-testid="
         autoSwitchedThisVisit = true;
       } else if (autoSwitchClickAttempts < 3) {
         autoSwitchClickAttempts += 1;
-        followingTab.click();
+        clickFeedTab(followingTab);
       }
     }
   }
@@ -504,7 +531,7 @@ const USER_CONTENT_LINK_EXCLUDE_SEL = '[data-testid="tweetText"], [data-testid="
     autoSwitchClickAttempts = 0;
     followingClickAttempts = 0;
     if (!ownsSwitch) return;
-    forYouTab.click();
+    clickFeedTab(forYouTab);
     // Our own click fires the document handler that records a manual pick;
     // clear it so re-enabling later this visit can auto-switch again.
     manualForYouSelected = false;

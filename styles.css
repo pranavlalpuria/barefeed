@@ -905,6 +905,20 @@ html[data-bf-enabled="true"][data-bf-route="home"][data-bf-feed-mode="following-
   display: none !important;
 }
 
+/* Barefeed-initiated feed-tab switches (x-timeline.js clickFeedTab sets
+   data-bf-feed-switching around its own click): drop X's panel cross-fade
+   and tab-underline slide so auto-Following, the Following-only bounce,
+   and the restore click land instantly instead of flashing a dimmed,
+   frozen timeline. Manual tab taps are untouched. The flag clears within
+   a frame or two, so this only ever covers the switch itself. */
+html[data-bf-feed-switching="true"] main header [role="tablist"] [role="tab"],
+html[data-bf-feed-switching="true"] main header [role="tablist"] [role="tab"] *,
+html[data-bf-feed-switching="true"] main [role="tabpanel"],
+html[data-bf-feed-switching="true"] main section {
+  transition: none !important;
+  animation: none !important;
+}
+
 /* Timeline & Post Borders */
 html[data-bf-enabled="true"][data-bf-hide-timeline-borders="true"]
   main {

@@ -1,17 +1,17 @@
-# Graph Report - el-paso  (2026-12-14)
+# Graph Report - honolulu  (2026-12-14)
 
 ## Corpus Check
-- 18 files · ~67,484 words
+- 18 files · ~67,793 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 3 file(s) not represented in the graph (top: (none) 2, .woff2 1)
 
 ## Summary
-- 413 nodes · 910 edges · 14 communities (12 shown, 2 thin omitted)
+- 414 nodes · 913 edges · 15 communities (13 shown, 2 thin omitted)
 - Extraction: 87% EXTRACTED · 13% INFERRED · 0% AMBIGUOUS · INFERRED: 120 edges (avg confidence: 0.86)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `8779b4e9`
+- Built from commit: `72ecaaf3`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -23,6 +23,7 @@
 - x-timeline.js
 - createWakeSlider
 - schema.js
+- createRollingCounter
 - x-landmarks.js
 - background.js
 - session.js
@@ -36,17 +37,17 @@
 3. `syncZoomListeners()` - 19 edges
 4. `onDomTick()` - 18 edges
 5. `initStaticControls()` - 17 edges
-6. `renderGlobalSearch()` - 15 edges
-7. `classifyTimelineCells()` - 15 edges
+6. `classifyTimelineCells()` - 15 edges
+7. `renderGlobalSearch()` - 15 edges
 8. `zoomAt()` - 14 edges
 9. `renderItemRow()` - 13 edges
 10. `resetViewportZoom()` - 13 edges
 
 ## Surprising Connections (you probably didn't know these)
-- `8. Code Simplicity, Conciseness & Pre-Finish Self-Check` --references--> `replaceSvgContent()`  [INFERRED]
-  AGENTS.md → popup.js
 - `Fixed` --references--> `cleanTrackingUrl()`  [INFERRED]
   CHANGELOG.md → url-cleaner.js
+- `8. Code Simplicity, Conciseness & Pre-Finish Self-Check` --references--> `replaceSvgContent()`  [INFERRED]
+  AGENTS.md → popup.js
 - `0. Project File Map (Read Only What You Need)` --references--> `onDomTick()`  [INFERRED]
   AGENTS.md → content.js
 - `4. X.com Performance & Zero-Jank Engineering` --references--> `onDomTick()`  [INFERRED]
@@ -57,7 +58,7 @@
 ## Import Cycles
 - None detected.
 
-## Communities (14 total, 2 thin omitted)
+## Communities (15 total, 2 thin omitted)
 
 ### Community 0 - "popup.js"
 Cohesion: 0.06
@@ -77,15 +78,19 @@ Nodes (31): action, default_icon, default_popup, default_title, background, serv
 
 ### Community 4 - "x-timeline.js"
 Cohesion: 0.11
-Nodes (25): blurKindOf(), classifyNonTweetCell(), classifyTimelineCells(), computeIsPromotedCell(), computeIsRepostTweet(), findFeedTabs(), getSocialContextSvg(), getSvgIconName() (+17 more)
+Nodes (26): blurKindOf(), classifyNonTweetCell(), classifyTimelineCells(), clickFeedTab(), computeIsPromotedCell(), computeIsRepostTweet(), findFeedTabs(), getSocialContextSvg() (+18 more)
 
 ### Community 5 - "createWakeSlider"
-Cohesion: 0.10
-Nodes (33): 0. Project File Map (Read Only What You Need), createBeuiTabs(), animateIndicator(), applyIndicatorRect(), setValue(), syncIndicator(), createNumberFlow(), createRollingCounter() (+25 more)
+Cohesion: 0.13
+Nodes (23): 0. Project File Map (Read Only What You Need), createBeuiTabs(), animateIndicator(), applyIndicatorRect(), setValue(), syncIndicator(), createNumberFlow(), createToggle() (+15 more)
 
 ### Community 6 - "schema.js"
 Cohesion: 0.13
 Nodes (16): getSessionState(), getSettings(), migrateModeName(), onSessionStateChanged(), onSettingsChanged(), parseMessage(), parseSessionMinutes(), sanitizeBoolMap() (+8 more)
+
+### Community 7 - "createRollingCounter"
+Cohesion: 0.40
+Nodes (10): createRollingCounter(), armHold(), endDrag(), parseTyped(), setValue(), stepBy(), steppedBase(), stopHold() (+2 more)
 
 ### Community 8 - "x-landmarks.js"
 Cohesion: 0.19
