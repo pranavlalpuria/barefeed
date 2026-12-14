@@ -113,6 +113,8 @@
   let observedRoot = null;
   let rafScheduled = false;
   let rafId = 0;
+  // True after one pre-paint timeline stamp this frame (see observer).
+  let earlyStampDone = false;
   let toastTimer = null;
 
   const dirty = {
@@ -961,6 +963,7 @@
   function onDomTick() {
     rafScheduled = false;
     rafId = 0;
+    earlyStampDone = false;
     if (!settings.enabled) return;
     runSafe(attachTitleObserver);
 
@@ -1049,6 +1052,7 @@
     }
     rafScheduled = false;
     rafId = 0;
+    earlyStampDone = false;
   }
 
   function isBarefeedNode(node) {
@@ -1194,6 +1198,20 @@
         if (!matchedShellChild && m.addedNodes.length === 0) {
           markAllDirty(true);
         }
+      }
+
+      // Pre-paint stamp for changed timeline cells. This callback runs as a
+      // microtask before the next paint, unlike the rAF tick. Without it, a
+      // hidden row X mounts above the viewport paints at full height for one
+      // frame, then collapses to 1px — the height change above the viewport
+      // yanks the scroll position by one row for a frame (scroll-up jump).
+      // Stamping here means only the 1px height ever draws. One pass per
+      // frame caps the cost; the rAF tick still handles everything else.
+      if (hasWork && settings.enabled && !earlyStampDone && dirty.timeline && dirtyCells.size > 0) {
+        earlyStampDone = true;
+        const cells = Array.from(dirtyCells);
+        runSafe(() => TL.classifyTimelineCells(cells, dirty.dm));
+        for (const cell of cells) dirtyCells.delete(cell);
       }
 
       if (hasWork) scheduleDomTick();

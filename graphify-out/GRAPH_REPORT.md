@@ -1,17 +1,17 @@
-# Graph Report - vienna  (2026-12-14)
+# Graph Report - Barefeed_Conductor  (2026-12-14)
 
 ## Corpus Check
-- 17 files · ~60,717 words
+- 17 files · ~60,936 words
 - Verdict: corpus is large enough that graph structure adds value.
-- Unclassified: 3 file(s) not represented in the graph (top: (none) 2, .woff2 1)
+- Unclassified: 2 file(s) not represented in the graph (top: (none) 1, .woff2 1)
 
 ## Summary
-- 369 nodes · 810 edges · 19 communities (17 shown, 2 thin omitted)
+- 369 nodes · 811 edges · 19 communities (17 shown, 2 thin omitted)
 - Extraction: 87% EXTRACTED · 13% INFERRED · 0% AMBIGUOUS · INFERRED: 107 edges (avg confidence: 0.87)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `32d99721`
+- Built from commit: `4ec8568d`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -48,16 +48,16 @@
 10. `resetViewportZoom()` - 13 edges
 
 ## Surprising Connections (you probably didn't know these)
-- `8. Code Simplicity, Conciseness & Pre-Finish Self-Check` --references--> `replaceSvgContent()`  [INFERRED]
-  AGENTS.md → popup.js
-- `Fixed` --references--> `cleanTrackingUrl()`  [INFERRED]
-  CHANGELOG.md → url-cleaner.js
+- `6. Language-Agnostic & Future-Resilient Engine` --references--> `runSafe()`  [INFERRED]
+  AGENTS.md → content.js
 - `0. Project File Map (Read Only What You Need)` --references--> `onDomTick()`  [INFERRED]
   AGENTS.md → content.js
 - `4. X.com Performance & Zero-Jank Engineering` --references--> `onDomTick()`  [INFERRED]
   AGENTS.md → content.js
-- `0. Project File Map (Read Only What You Need)` --references--> `parseMessage()`  [INFERRED]
-  AGENTS.md → schema.js
+- `8. Code Simplicity, Conciseness & Pre-Finish Self-Check` --references--> `replaceSvgContent()`  [INFERRED]
+  AGENTS.md → popup.js
+- `Fixed` --references--> `cleanTrackingUrl()`  [INFERRED]
+  CHANGELOG.md → url-cleaner.js
 
 ## Import Cycles
 - None detected.
@@ -143,7 +143,7 @@ _Questions this graph is uniquely positioned to answer:_
 - **Are the 18 inferred relationships involving `syncZoomListeners()` (e.g. with `zoom.js` and `endMouseDrag()`) actually correct?**
   _`syncZoomListeners()` has 18 INFERRED edges - model-reasoned connections that need verification._
 - **Should `content.js` be split into smaller, more focused modules?**
-  _Cohesion score 0.06196291270918137 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.06241519674355495 - nodes in this community are weakly interconnected._
 - **Why does `replaceSvgContent()` connect `renderGlobalSearch` to `popup.js`, `content.js`, `saveSetting`?**
   _High betweenness centrality (0.144) - this node is a cross-community bridge._
 - **Are the 12 inferred relationships involving `onDomTick()` (e.g. with `0. Project File Map (Read Only What You Need)` and `4. X.com Performance & Zero-Jank Engineering`) actually correct?**
