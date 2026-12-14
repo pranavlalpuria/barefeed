@@ -19,6 +19,7 @@ All notable user-facing changes to Barefeed will be documented in this file.
 - Added an `xweb` Selector Health Check to Layout Diagnostics (`=== SELECTOR HEALTH ===`): counts-only `OK (count)` / `MISSING` lines for the core anchors (primary nav, main, sidebar, search input, feed rows, articles, engagement groups, account menu, Post button, dock launchers, shell landmarks), with no usernames, handles, or post text.
 
 ### Changed
+- Remaining popup and X page corners now use smooth iPhone-style rounding, keeping the same roundness amounts as before.
 - Search now opens flush to the left with a round X button on the right to close it (no back arrow), popup focus rings appear only during keyboard navigation, and the search field's keyboard ring is one smooth squircle instead of a clipped double outline.
 - Made the popup open faster and smoother: the saved theme now paints instantly (no white flash for dark users), row icons are parsed once and reused instead of re-parsed on every render, the hidden Navigation Items list is built only when that view opens, the header blur stack dropped from two layers to one, and first content fades in with one short 160ms rise instead of popping.
 - Hovering or keyboard-focusing a preset (Modes) pill now temporarily swaps the subtitle to that preset's summary, restoring the active preset's line on mouseleave, blur, or click.

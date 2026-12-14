@@ -476,6 +476,7 @@ body[data-paused="true"] #brandMark {
   width: 28px;
   height: 28px;
   border-radius: 9px;
+  corner-shape: squircle;
   background: var(--bw-surface-alt);
   color: var(--bw-ink);
   display: inline-flex;
@@ -755,7 +756,7 @@ body[data-paused="true"] #tabBarWrap { opacity: 0.55; }
 }
 
 .section-action:active { transform: scale(0.95); }
-.section-action:focus-visible { border-radius: 6px; }
+.section-action:focus-visible { border-radius: 6px; corner-shape: squircle; }
 
 /* === SECTION: Quick Toggles === */
 /* ========================================================================
@@ -915,6 +916,7 @@ body[data-paused="true"] #tabBarWrap { opacity: 0.55; }
   z-index: 10;
   background: var(--bw-surface);
   border-radius: 10px;
+  corner-shape: squircle;
   border-bottom-color: transparent;
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.14);
   transition: none;
@@ -948,6 +950,7 @@ html[data-theme="dark"] .nav-item-row.is-dragging {
   justify-content: center;
   flex-shrink: 0;
   border-radius: 6px;
+  corner-shape: squircle;
   transition: color 140ms var(--ease-out), background-color 140ms var(--ease-out);
 }
 
@@ -986,6 +989,7 @@ html[data-theme="dark"] .nav-item-row.is-dragging {
   width: 26px;
   height: 26px;
   border-radius: 8px;
+  corner-shape: squircle;
   border: 1px solid var(--bw-hairline);
   background: var(--bw-surface-alt);
   color: var(--bw-ink);
@@ -1239,6 +1243,7 @@ body[data-search] .search-drawer-inner {
   flex-shrink: 0;
   padding: 2px 6px;
   border-radius: 5px;
+  corner-shape: squircle;
   background: var(--bw-surface-alt);
   color: var(--bw-ink);
   font-family: inherit;
@@ -1298,6 +1303,7 @@ body[data-search] .search-drawer-inner {
   gap: 6px;
   border: none;
   border-radius: 6px;
+  corner-shape: squircle;
   background: transparent;
   color: var(--bw-ink);
   font: inherit;
@@ -1611,6 +1617,7 @@ html[data-theme="dark"] .beui-tabs[data-variant="segment"] .beui-tablist {
   top: 3px;
   bottom: 3px;
   border-radius: 7px;
+  corner-shape: squircle;
 }
 
 .beui-tab {
@@ -1640,6 +1647,7 @@ html[data-theme="dark"] .beui-tabs[data-variant="segment"] .beui-tablist {
 
 .beui-tabs[data-variant="segment"] .beui-tab {
   border-radius: 7px;
+  corner-shape: squircle;
 }
 
 .beui-tabs-divider {
@@ -1742,6 +1750,7 @@ html[data-theme="dark"] .beui-tabs[data-variant="segment"] .beui-tablist {
   -webkit-user-select: none;
   -webkit-tap-highlight-color: transparent;
   border-radius: 6px;
+  corner-shape: squircle;
   padding: 4px 0;
 }
 
@@ -2173,6 +2182,7 @@ html.bf-kbd .diag-textarea:focus {
   font-weight: 500;
   padding: 2px 4px;
   border-radius: 4px;
+  corner-shape: squircle;
   cursor: pointer;
   transition: color 140ms var(--ease-out), opacity 140ms var(--ease-out);
 }
@@ -2210,6 +2220,7 @@ html.bf-kbd .diag-textarea:focus {
   width: 84px;
   height: 84px;
   border-radius: 24px;
+  corner-shape: squircle;
   margin-bottom: 6px;
 }
 
@@ -2274,6 +2285,7 @@ html.bf-kbd .diag-textarea:focus {
   cursor: pointer;
   padding: 2px 4px;
   border-radius: 4px;
+  corner-shape: squircle;
   transition: opacity 120ms var(--ease-out), transform 120ms var(--ease-out);
 }
 
@@ -2383,6 +2395,7 @@ html.bf-kbd .diag-textarea:focus {
   min-width: 136px;
   padding: 4px;
   border-radius: 12px;
+  corner-shape: squircle;
   border: 1px solid var(--bw-hairline);
   background: var(--bw-surface);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
@@ -2421,6 +2434,7 @@ html.bf-kbd .diag-textarea:focus {
   padding: 7px 10px;
   border: none;
   border-radius: 8px;
+  corner-shape: squircle;
   background: transparent;
   color: var(--bw-ink);
   font-family: inherit;
@@ -2462,6 +2476,7 @@ html.bf-kbd .diag-textarea:focus {
   border: 0;
   padding: 2px 6px;
   border-radius: 6px;
+  corner-shape: squircle;
   background: transparent;
   color: var(--bw-ink);
   font: inherit;
@@ -2543,6 +2558,7 @@ html.bf-kbd .diag-textarea:focus {
   height: 20px;
   border: 0;
   border-radius: 6px;
+  corner-shape: squircle;
   background: transparent;
   color: var(--bw-ink-muted);
   font: inherit;
@@ -2605,6 +2621,7 @@ html.bf-kbd .diag-textarea:focus {
   border: 0;
   padding: 1px 4px;
   border-radius: 5px;
+  corner-shape: squircle;
   background: transparent;
   color: var(--bw-ink);
   font: inherit;
