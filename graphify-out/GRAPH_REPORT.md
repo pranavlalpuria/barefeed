@@ -1,17 +1,17 @@
-# Graph Report - el-paso  (2026-12-14)
+# Graph Report - lansing  (2026-12-14)
 
 ## Corpus Check
-- 18 files · ~67,484 words
+- 18 files · ~67,679 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 3 file(s) not represented in the graph (top: (none) 2, .woff2 1)
 
 ## Summary
-- 413 nodes · 910 edges · 14 communities (12 shown, 2 thin omitted)
+- 413 nodes · 911 edges · 14 communities (12 shown, 2 thin omitted)
 - Extraction: 87% EXTRACTED · 13% INFERRED · 0% AMBIGUOUS · INFERRED: 120 edges (avg confidence: 0.86)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `8779b4e9`
+- Built from commit: `72ecaaf3`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -43,16 +43,16 @@
 10. `resetViewportZoom()` - 13 edges
 
 ## Surprising Connections (you probably didn't know these)
-- `8. Code Simplicity, Conciseness & Pre-Finish Self-Check` --references--> `replaceSvgContent()`  [INFERRED]
-  AGENTS.md → popup.js
-- `Fixed` --references--> `cleanTrackingUrl()`  [INFERRED]
-  CHANGELOG.md → url-cleaner.js
+- `6. Language-Agnostic & Future-Resilient Engine` --references--> `runSafe()`  [INFERRED]
+  AGENTS.md → content.js
 - `0. Project File Map (Read Only What You Need)` --references--> `onDomTick()`  [INFERRED]
   AGENTS.md → content.js
 - `4. X.com Performance & Zero-Jank Engineering` --references--> `onDomTick()`  [INFERRED]
   AGENTS.md → content.js
-- `0. Project File Map (Read Only What You Need)` --references--> `parseMessage()`  [INFERRED]
-  AGENTS.md → schema.js
+- `Fixed` --references--> `cleanTrackingUrl()`  [INFERRED]
+  CHANGELOG.md → url-cleaner.js
+- `8. Code Simplicity, Conciseness & Pre-Finish Self-Check` --references--> `replaceSvgContent()`  [INFERRED]
+  AGENTS.md → popup.js
 
 ## Import Cycles
 - None detected.
@@ -124,6 +124,6 @@ _Questions this graph is uniquely positioned to answer:_
 - **Are the 12 inferred relationships involving `onDomTick()` (e.g. with `0. Project File Map (Read Only What You Need)` and `4. X.com Performance & Zero-Jank Engineering`) actually correct?**
   _`onDomTick()` has 12 INFERRED edges - model-reasoned connections that need verification._
 - **Should `content.js` be split into smaller, more focused modules?**
-  _Cohesion score 0.06196291270918137 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.06241519674355495 - nodes in this community are weakly interconnected._
 - **Why does `replaceSvgContent()` connect `popup.js` to `content.js`?**
   _High betweenness centrality (0.122) - this node is a cross-community bridge._
