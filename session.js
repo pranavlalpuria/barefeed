@@ -171,6 +171,28 @@
 
     card.append(title, sub, actions, continueBtn);
     curtain.appendChild(card);
+
+    // Focus trap: aria-modal promises the page behind stays unreachable.
+    // Tab cycles within the curtain buttons; Escape acts as Continue.
+    curtain.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        continueBtn.click();
+        return;
+      }
+      if (event.key !== 'Tab') return;
+      const btns = [closeBtn, extendBtn, continueBtn].filter((b) => b.isConnected);
+      if (!btns.length) return;
+      const first = btns[0];
+      const last = btns[btns.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        try { last.focus({ preventScroll: true }); } catch {}
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        try { first.focus({ preventScroll: true }); } catch {}
+      }
+    });
     const activeEl = document.activeElement;
     lastFocusBeforeCurtain = activeEl && activeEl !== document.body && typeof activeEl.focus === 'function'
       ? activeEl : null;

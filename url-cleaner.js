@@ -26,7 +26,7 @@
     [/^(www\.|vm\.|vt\.)?tiktok\.com$/i, new Set(['_t', '_r', 'is_from_webapp', 'sender_device', 'sender_web_id'])],
     [/^(www\.|old\.)?reddit\.com$/i, new Set(['share_id'])],
     [/^(www\.)?threads\.(net|com)$/i, new Set(['xmt', 'slof'])],
-    [/^(www\.)?amazon\.[a-z.]+$/i, new Set(['tag', 'linkCode', 'linkId', 'ref_', 'ascsubtag', 'dib', 'dib_tag', 'sp_csd'])],
+    [/^(www\.)?amazon\.(com|in|ca|de|fr|es|it|nl|be|sg|ae|sa|se|pl|eg|tr|cn|ie|co\.uk|co\.jp|co\.za|com\.au|com\.br|com\.mx)$/i, new Set(['tag', 'linkCode', 'linkId', 'ref_', 'ascsubtag', 'dib', 'dib_tag', 'sp_csd'])],
   ];
 
   // === SECTION: URL Cleaner ===
@@ -49,10 +49,14 @@
       }
       let removed = false;
       for (const key of Array.from(u.searchParams.keys())) {
+        // Match case-insensitively too (UTM_SOURCE, GCLID, SI): some senders
+        // uppercase tracking names. Exact match stays for mixed-case entries.
+        const lowerKey = key.toLowerCase();
         if (
           UNIVERSAL_TRACKING_PARAMS.has(key) ||
-          UNIVERSAL_TRACKING_PREFIXES.some((p) => key.startsWith(p)) ||
-          (domainSet && domainSet.has(key))
+          UNIVERSAL_TRACKING_PARAMS.has(lowerKey) ||
+          UNIVERSAL_TRACKING_PREFIXES.some((p) => lowerKey.startsWith(p)) ||
+          (domainSet && (domainSet.has(key) || domainSet.has(lowerKey)))
         ) {
           u.searchParams.delete(key);
           removed = true;

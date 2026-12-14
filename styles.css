@@ -1056,7 +1056,11 @@ html[data-bf-enabled="true"][data-bf-hide-promoted="true"]
 
 html[data-bf-enabled="true"][data-bf-hide-promoted="true"]
   main [data-navigation-stop][data-href][data-bf-hidden="promoted"] {
-  display: none !important;
+  height: 1px !important;
+  min-height: 0 !important;
+  overflow: hidden !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
 }
 
 html[data-bf-enabled="true"][data-bf-hide-promoted="true"]

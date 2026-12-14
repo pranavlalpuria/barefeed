@@ -3608,7 +3608,9 @@
       const prevSettings = typeof structuredClone === 'function'
         ? structuredClone(settings)
         : JSON.parse(JSON.stringify(settings));
-      settings = S.sanitizeSettings(parsed);
+      // Merge over current settings so a partial backup cannot reset every
+      // other setting to defaults (sanitize fills missing keys with defaults).
+      settings = S.sanitizeSettings({ ...settings, ...parsed });
       clearPresetSnapshot();
       persistPopupSettings(settings, true);
       syncUI();

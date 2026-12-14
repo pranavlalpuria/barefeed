@@ -49,6 +49,7 @@
   let manualForYouSelected = false;
   let autoSwitchedThisVisit = false;
   let autoSwitchClickAttempts = 0;
+  let followingClickAttempts = 0;
   let lastSkippedProfilePath = '';
 
   const promotedCellCache = new WeakMap();
@@ -66,6 +67,7 @@
   function resetAutoSwitch() {
     autoSwitchedThisVisit = false;
     autoSwitchClickAttempts = 0;
+    followingClickAttempts = 0;
   }
 
   function handleRouteChange(prevPathname) {
@@ -73,6 +75,7 @@
     if (prevPathname && !HOME_ROUTE_RE.test(prevPathname) && HOME_ROUTE_RE.test(location.pathname)) {
       autoSwitchedThisVisit = false;
       autoSwitchClickAttempts = 0;
+      followingClickAttempts = 0;
       // Returning Home fresh: a manual For You peek on a previous visit
       // must not disable auto-Following for the rest of the session (L24).
       manualForYouSelected = false;
@@ -169,13 +172,15 @@
   // xweb sometimes injects the ad label / twclid link a beat after mount,
   // without changing tag counts. One-shot deferred re-check (~350ms) per
   // newly inspected cell, forcing a fresh computation past the cache.
+  // The cell stays in adRecheckScheduled after firing (cleared only when
+  // its cell signature changes) so full passes cannot re-arm the timer
+  // for every clean cell on every tick.
   // Attribute-only writes: the shared observer watches childList only,
   // so this can never loop.
   function scheduleAdRecheck(cell) {
     if (!cell || adRecheckScheduled.has(cell)) return;
     adRecheckScheduled.add(cell);
     setTimeout(() => {
-      adRecheckScheduled.delete(cell);
       if (!cell.isConnected) return;
       const active = getSettings();
       if (!active.enabled || !active.hidePromotedPosts) return;
@@ -409,13 +414,21 @@
     if (isFollowingOnly) {
       // Only bounce off For You while it is actually selected, so users on
       // a pinned List/Community tab are never yanked into Following.
+      // Cap attempts per episode (same 3 as auto mode): if X ignores the
+      // click, later ticks must not click forever. Attempts reset as soon
+      // as For You is no longer selected (switch landed or user moved).
       if (
         forYouTab &&
         forYouTab.getAttribute('aria-selected') === 'true' &&
         followingTab &&
         followingTab.getAttribute('aria-selected') !== 'true'
       ) {
-        followingTab.click();
+        if (followingClickAttempts < 3) {
+          followingClickAttempts += 1;
+          followingTab.click();
+        }
+      } else {
+        followingClickAttempts = 0;
       }
       return;
     }
@@ -458,8 +471,10 @@
         !b.closest('a, [role="tablist"]') &&
         !/-(follow|unfollow|unblock)$/.test(b.getAttribute('data-testid') || '')
       );
-      if (btns.length !== 1 || btns[0].dataset.bfAutoSkipped === '1') continue;
-      btns[0].dataset.bfAutoSkipped = '1';
+      // Stamp the pathname, not a permanent '1': X recycles button nodes
+      // across profiles, and a stale '1' would block the skip forever.
+      if (btns.length !== 1 || btns[0].dataset.bfAutoSkipped === location.pathname) continue;
+      btns[0].dataset.bfAutoSkipped = location.pathname;
       lastSkippedProfilePath = location.pathname;
       btns[0].click();
       return;
@@ -607,10 +622,19 @@
   // Stamp the numeric span inside /following, /followers, and
   // /verified_followers links so CSS never needs fragile child-depth
   // selectors. New markup depth just works; styles.css hides the stamp.
-  function tagFollowerMetricCounts() {
+  function tagFollowerMetricCounts(changedCells = null) {
     const roots = new Set();
-    const main = document.querySelector(SELECTORS.primaryCol);
-    if (main) roots.add(main);
+    if (Array.isArray(changedCells)) {
+      // Incremental tick: scan only changed cells in main, not all of it.
+      for (const cell of changedCells) {
+        if (cell?.isConnected) roots.add(cell);
+      }
+    } else {
+      const main = document.querySelector(SELECTORS.primaryCol);
+      if (main) roots.add(main);
+    }
+    // Portals/#layers are always scanned (small subtrees): profile hover
+    // cards render there, outside the changed timeline cells.
     const layers = document.getElementById('layers');
     if (layers) roots.add(layers);
     for (const portal of document.querySelectorAll('[data-base-ui-portal]')) roots.add(portal);
@@ -677,7 +701,7 @@
         : (primary ? [primary] : []);
       if (roots.length) tagSensitiveMediaInScope(roots);
     }
-    if (needFollowerCounts) tagFollowerMetricCounts();
+    if (needFollowerCounts) tagFollowerMetricCounts(incremental ? changedCells : null);
 
     if (primary) {
       const hasSequential = needReposts || needDiscover || needSuggestions;
@@ -773,6 +797,8 @@
           delete cell.dataset.bfRepostOpen;
           delete cell.dataset.bfDiscoverMode;
           sweepInnerStamps(cell);
+          // New tweet in this recycled cell: allow one fresh ad re-check.
+          adRecheckScheduled.delete(cell);
         }
 
         if (cell.dataset.bfChecked !== '1') {

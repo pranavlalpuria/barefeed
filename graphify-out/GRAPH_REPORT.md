@@ -1,7 +1,7 @@
-# Graph Report - ljubljana  (2026-12-14)
+# Graph Report - raleigh  (2026-12-14)
 
 ## Corpus Check
-- 18 files · ~62,187 words
+- 18 files · ~62,811 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 3 file(s) not represented in the graph (top: (none) 2, .woff2 1)
 
@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `3433c466`
+- Built from commit: `fa12a7b6`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -38,10 +38,10 @@
 4. `onDomTick()` - 18 edges
 5. `initStaticControls()` - 18 edges
 6. `renderGlobalSearch()` - 15 edges
-7. `createWakeSlider()` - 14 edges
-8. `classifyTimelineCells()` - 14 edges
+7. `classifyTimelineCells()` - 14 edges
+8. `createWakeSlider()` - 14 edges
 9. `renderItemRow()` - 13 edges
-10. `zoomAt()` - 13 edges
+10. `resetViewportZoom()` - 13 edges
 
 ## Surprising Connections (you probably didn't know these)
 - `0. Project File Map (Read Only What You Need)` --references--> `onDomTick()`  [INFERRED]
