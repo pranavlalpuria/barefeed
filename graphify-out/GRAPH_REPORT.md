@@ -1,17 +1,17 @@
-# Graph Report - port-au-prince  (2026-12-14)
+# Graph Report - el-paso  (2026-12-14)
 
 ## Corpus Check
-- 18 files · ~67,224 words
+- 18 files · ~67,484 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 3 file(s) not represented in the graph (top: (none) 2, .woff2 1)
 
 ## Summary
-- 411 nodes · 902 edges · 15 communities (13 shown, 2 thin omitted)
+- 413 nodes · 910 edges · 14 communities (12 shown, 2 thin omitted)
 - Extraction: 87% EXTRACTED · 13% INFERRED · 0% AMBIGUOUS · INFERRED: 120 edges (avg confidence: 0.86)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `baa9c522`
+- Built from commit: `8779b4e9`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -23,7 +23,6 @@
 - x-timeline.js
 - createWakeSlider
 - schema.js
-- createRollingCounter
 - x-landmarks.js
 - background.js
 - session.js
@@ -40,25 +39,25 @@
 6. `renderGlobalSearch()` - 15 edges
 7. `classifyTimelineCells()` - 15 edges
 8. `zoomAt()` - 14 edges
-9. `createWakeSlider()` - 13 edges
-10. `renderItemRow()` - 13 edges
+9. `renderItemRow()` - 13 edges
+10. `resetViewportZoom()` - 13 edges
 
 ## Surprising Connections (you probably didn't know these)
+- `8. Code Simplicity, Conciseness & Pre-Finish Self-Check` --references--> `replaceSvgContent()`  [INFERRED]
+  AGENTS.md → popup.js
+- `Fixed` --references--> `cleanTrackingUrl()`  [INFERRED]
+  CHANGELOG.md → url-cleaner.js
 - `0. Project File Map (Read Only What You Need)` --references--> `onDomTick()`  [INFERRED]
   AGENTS.md → content.js
 - `4. X.com Performance & Zero-Jank Engineering` --references--> `onDomTick()`  [INFERRED]
   AGENTS.md → content.js
-- `8. Code Simplicity, Conciseness & Pre-Finish Self-Check` --references--> `replaceSvgContent()`  [INFERRED]
-  AGENTS.md → popup.js
 - `0. Project File Map (Read Only What You Need)` --references--> `parseMessage()`  [INFERRED]
   AGENTS.md → schema.js
-- `Fixed` --references--> `cleanTrackingUrl()`  [INFERRED]
-  CHANGELOG.md → url-cleaner.js
 
 ## Import Cycles
 - None detected.
 
-## Communities (15 total, 2 thin omitted)
+## Communities (14 total, 2 thin omitted)
 
 ### Community 0 - "popup.js"
 Cohesion: 0.06
@@ -69,8 +68,8 @@ Cohesion: 0.06
 Nodes (62): 10. Hard Prohibitions (Never Do), 1. How to Communicate With the User, 2. Token Efficiency (Smart Context, Zero Quality Loss), 3. Tech-Stack Decision Ladder (CSS First, JS Second), 4. X.com Performance & Zero-Jank Engineering, 5. Instant Live Updates (Zero Page Reloads), 6. Language-Agnostic & Future-Resilient Engine, 7. Safari & Cross-Browser MV3 Compatibility (+54 more)
 
 ### Community 2 - "zoom.js"
-Cohesion: 0.12
-Nodes (47): applyUpgradedMediaUrl(), cacheUpgradedUrl(), canonicalMediaUrl(), clampPan(), climbToSlideViewport(), collectMediaEls(), endMouseDrag(), endTouchGesture() (+39 more)
+Cohesion: 0.11
+Nodes (49): applyUpgradedMediaUrl(), cacheUpgradedUrl(), canonicalMediaUrl(), clampPan(), climbToSlideViewport(), collectMediaEls(), countOutletMedia(), endMouseDrag() (+41 more)
 
 ### Community 3 - "manifest.json"
 Cohesion: 0.06
@@ -81,16 +80,12 @@ Cohesion: 0.11
 Nodes (25): blurKindOf(), classifyNonTweetCell(), classifyTimelineCells(), computeIsPromotedCell(), computeIsRepostTweet(), findFeedTabs(), getSocialContextSvg(), getSvgIconName() (+17 more)
 
 ### Community 5 - "createWakeSlider"
-Cohesion: 0.13
-Nodes (23): 0. Project File Map (Read Only What You Need), createBeuiTabs(), animateIndicator(), applyIndicatorRect(), setValue(), syncIndicator(), createNumberFlow(), createToggle() (+15 more)
+Cohesion: 0.10
+Nodes (33): 0. Project File Map (Read Only What You Need), createBeuiTabs(), animateIndicator(), applyIndicatorRect(), setValue(), syncIndicator(), createNumberFlow(), createRollingCounter() (+25 more)
 
 ### Community 6 - "schema.js"
 Cohesion: 0.13
 Nodes (16): getSessionState(), getSettings(), migrateModeName(), onSessionStateChanged(), onSettingsChanged(), parseMessage(), parseSessionMinutes(), sanitizeBoolMap() (+8 more)
-
-### Community 7 - "createRollingCounter"
-Cohesion: 0.40
-Nodes (10): createRollingCounter(), armHold(), endDrag(), parseTyped(), setValue(), stepBy(), steppedBase(), stopHold() (+2 more)
 
 ### Community 8 - "x-landmarks.js"
 Cohesion: 0.19
@@ -119,16 +114,16 @@ Nodes (11): createEyeWatcher(), aim(), draw(), refreshRects(), rest(), scheduleB
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `0. Project File Map (Read Only What You Need)` connect `createWakeSlider` to `content.js`, `schema.js`?**
-  _High betweenness centrality (0.150) - this node is a cross-community bridge._
+  _High betweenness centrality (0.149) - this node is a cross-community bridge._
 - **Are the 18 inferred relationships involving `syncZoomListeners()` (e.g. with `zoom.js` and `endMouseDrag()`) actually correct?**
   _`syncZoomListeners()` has 18 INFERRED edges - model-reasoned connections that need verification._
 - **Should `popup.js` be split into smaller, more focused modules?**
   _Cohesion score 0.06198019801980198 - nodes in this community are weakly interconnected._
 - **Why does `8. Code Simplicity, Conciseness & Pre-Finish Self-Check` connect `content.js` to `popup.js`?**
-  _High betweenness centrality (0.124) - this node is a cross-community bridge._
+  _High betweenness centrality (0.123) - this node is a cross-community bridge._
 - **Are the 12 inferred relationships involving `onDomTick()` (e.g. with `0. Project File Map (Read Only What You Need)` and `4. X.com Performance & Zero-Jank Engineering`) actually correct?**
   _`onDomTick()` has 12 INFERRED edges - model-reasoned connections that need verification._
 - **Should `content.js` be split into smaller, more focused modules?**
   _Cohesion score 0.06196291270918137 - nodes in this community are weakly interconnected._
 - **Why does `replaceSvgContent()` connect `popup.js` to `content.js`?**
-  _High betweenness centrality (0.123) - this node is a cross-community bridge._
+  _High betweenness centrality (0.122) - this node is a cross-community bridge._

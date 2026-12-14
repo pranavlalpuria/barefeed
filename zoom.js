@@ -71,6 +71,18 @@
     return Array.from(scope.querySelectorAll('img')).filter((el) => !isAvatarOrEmojiImg(el));
   }
 
+  // Media count for viewport climbs: the HD overlay shares the source
+  // photo's media URL pattern, so counting it as a second photo stops the
+  // climb at the img's small parent and resolves later drags to a fresh
+  // 1x state on the wrong viewport.
+  function countOutletMedia(scope) {
+    let n = 0;
+    for (const el of scope.querySelectorAll('img[src*="pbs.twimg.com/media"]')) {
+      if (!el.hasAttribute('data-bf-zoom-hd')) n += 1;
+    }
+    return n;
+  }
+
   // Language-proof sensitive-media guard: computed blur filter on the image
   // or an ancestor, or (auto-show OFF) a sibling backdrop-blur cover sitting
   // over the media. When auto-show is ON, x-timeline stamps filter:none /
@@ -155,7 +167,7 @@
     while (viewportEl && hops < 4) {
       const parent = viewportEl.parentElement;
       if (!parent || parent === boundary) break;
-      if (parent.querySelectorAll('img[src*="pbs.twimg.com/media"]').length !== 1) break;
+      if (countOutletMedia(parent) !== 1) break;
       if (parent.scrollWidth > parent.clientWidth + 1) break;
       viewportEl = parent;
       hops += 1;
@@ -219,7 +231,7 @@
         let hops = 0;
         while (viewportEl && viewportEl.parentElement && viewportEl.parentElement !== modal && hops < 6) {
           const parent = viewportEl.parentElement;
-          if (parent.querySelectorAll('img[src*="pbs.twimg.com/media"]').length !== 1) break;
+          if (countOutletMedia(parent) !== 1) break;
           if (parent.querySelector('img[src*="profile_images"], [data-slot*="avatar" i], article, main, aside, [role="complementary"]')) break;
           viewportEl = parent;
           hops += 1;
@@ -267,6 +279,25 @@
     const target = resolveZoomTarget(node, clientX, clientY);
     wheelTargetCache = target ? { node, viewportEl: target.viewportEl, target } : null;
     return target;
+  }
+
+  // Hold-drag fast path (same idea as the wheel cache): once a viewport is
+  // zoomed, reuse its stamped viewport + stored state instead of resolving
+  // fresh. A fresh resolve after the HD overlay lands can stop the climb
+  // at the img's small parent (two media imgs now match), handing back a
+  // new 1x state whose targetScale<=1 guard silently kills mouse/touch
+  // drags while cached wheel-pan keeps working. Falls back to a fresh
+  // resolve when nothing is zoomed under the pointer or the photo changed.
+  function resolveActiveZoomTarget(node) {
+    if (!(node instanceof Element) || node.closest('.bf-zoom-badge')) return null;
+    const viewportEl = node.closest('[data-bf-zoom-viewport="true"]');
+    if (!viewportEl || !viewportEl.isConnected) return null;
+    const state = imageZoomState.get(viewportEl);
+    if (!state || state.targetScale <= 1.01 || !state.imgEl?.isConnected) return null;
+    const nowCanon = canonicalMediaUrl(state.imgEl.src || '');
+    const srcCanon = canonicalMediaUrl(state.sourceSrc || state.lastSrc || '');
+    if (nowCanon && srcCanon && nowCanon !== srcCanon) return null;
+    return { viewportEl, mediaEls: state.mediaEls, imgEl: state.imgEl, isLightbox: state.isLightbox };
   }
 
   function getZoomState(target) {
@@ -856,7 +887,7 @@
   function onZoomPointerDown(event) {
     if (!isZoomEnabled() || activeZoomedViewports.size === 0) return;
     if (event.pointerType !== 'mouse' || event.button !== 0) return;
-    const target = resolveZoomTarget(event.target, event.clientX, event.clientY);
+    const target = resolveActiveZoomTarget(event.target) || resolveZoomTarget(event.target, event.clientX, event.clientY);
     if (!target) return;
     const state = getZoomState(target);
     if (state.targetScale <= 1) return;
@@ -941,7 +972,7 @@
       const t2 = event.touches[1];
       const midX = (t1.clientX + t2.clientX) / 2;
       const midY = (t1.clientY + t2.clientY) / 2;
-      const target = resolveZoomTarget(event.target, midX, midY);
+      const target = resolveActiveZoomTarget(event.target) || resolveZoomTarget(event.target, midX, midY);
       if (!target) return;
       event.preventDefault();
       const state = getZoomState(target);
@@ -957,7 +988,7 @@
     } else if (event.touches.length === 1) {
       if (activeZoomedViewports.size === 0) return;
       const t = event.touches[0];
-      const target = resolveZoomTarget(event.target, t.clientX, t.clientY);
+      const target = resolveActiveZoomTarget(event.target) || resolveZoomTarget(event.target, t.clientX, t.clientY);
       if (!target) return;
       const state = getZoomState(target);
       if (state.targetScale <= 1) return; // Native vertical scroll at 1x
@@ -1046,7 +1077,7 @@
     const modalSel = getSelectorsFn().modal || '[aria-modal="true"]';
     const inModal = event.target instanceof Element && Boolean(event.target.closest(modalSel));
     if (activeZoomedViewports.size === 0 && !inModal) return;
-    const target = resolveZoomTarget(event.target, event.clientX, event.clientY);
+    const target = resolveActiveZoomTarget(event.target) || resolveZoomTarget(event.target, event.clientX, event.clientY);
     if (!target) return;
     const state = getZoomState(target);
     if (state.targetScale > 1) {
