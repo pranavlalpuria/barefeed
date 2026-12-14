@@ -432,7 +432,7 @@ body[data-paused="true"] #brandMark {
   font-size: 12px;
   font-weight: 600;
   letter-spacing: -0.12px;
-  padding: 5px 14px;
+  padding: 5px 12px;
   cursor: pointer;
   transition: transform 140ms var(--ease-out), opacity 140ms var(--ease-out);
 }
@@ -448,7 +448,7 @@ body[data-paused="true"] #brandMark {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 10px 12px 10px 14px;
+  padding: 8px 12px;
   margin-bottom: 16px;
   border-radius: 14px;
   corner-shape: squircle;
@@ -732,7 +732,8 @@ body[data-paused="true"] #tabBarWrap { opacity: 0.55; }
   font-weight: 600;
   letter-spacing: 0.04em;
   color: var(--bw-ink-muted);
-  margin: 0 0 6px 8px;
+  margin-block-end: 6px;
+  margin-inline-start: 8px;
   text-transform: uppercase;
 }
 
@@ -1219,7 +1220,8 @@ body[data-search] .search-drawer-inner {
 
 .shortcut-cheatsheet {
   margin-top: 10px;
-  padding: 8px 0 0 28px;
+  padding: 8px 0 0;
+  padding-inline-start: 30px;
   border-top: 1px solid var(--bw-divider);
   display: flex;
   flex-direction: column;
@@ -1329,7 +1331,7 @@ body[data-search] .search-drawer-inner {
   display: grid;
   grid-template-rows: 0fr;
   opacity: 0;
-  padding-left: 30px;
+  padding-inline-start: 30px;
   border-bottom: 1px solid transparent;
   pointer-events: none;
   transition:
@@ -1412,7 +1414,7 @@ body[data-search] .search-drawer-inner {
   justify-content: space-between;
   gap: 10px;
   margin: 2px 0 10px;
-  padding: 8px 8px 8px 11px;
+  padding: 8px 12px;
   border-radius: 10px;
   corner-shape: squircle;
   background: var(--bw-surface-recessed);
@@ -1618,7 +1620,7 @@ html[data-theme="dark"] .beui-tabs[data-variant="segment"] .beui-tablist {
   z-index: 1;
   flex: 0 0 auto;
   height: 26px;
-  padding: 0 10px;
+  padding: 0 8px;
   border: 0;
   border-radius: 9999px;
   background: transparent;
@@ -1664,7 +1666,7 @@ html[data-theme="dark"] .beui-tabs[data-variant="segment"] .beui-tablist {
   min-width: 0;
   height: 28px;
   font-size: 13px;
-  padding: 0 10px;
+  padding: 0 8px;
 }
 
 .beui-tabs[data-full-width] .beui-tab.is-icon-only {
@@ -1673,12 +1675,12 @@ html[data-theme="dark"] .beui-tabs[data-variant="segment"] .beui-tablist {
 }
 
 .beui-tabs[data-variant="segment"][data-full-width] .beui-tab {
-  padding: 0 6px;
+  padding: 0 8px;
   font-size: 12px;
 }
 
 .beui-tabs.is-compact .beui-tab {
-  padding: 0 7px;
+  padding: 0 8px;
   font-size: 11px;
   gap: 3px;
 }
@@ -1726,7 +1728,7 @@ html[data-theme="dark"] .beui-tabs[data-variant="segment"] .beui-tablist {
   justify-content: space-between;
   gap: 14px;
   width: 100%;
-  padding-left: 6px;
+  padding-inline-start: 8px;
   color: var(--fill-on, #17181a);
 }
 
@@ -1847,14 +1849,12 @@ html[data-theme="dark"] .beui-tabs[data-variant="segment"] .beui-tablist {
    BUTTONS, SHORTCUTS, NAV ITEMS & JSON DRAWER
    ======================================================================== */
 .btn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 12px 0 8px; }
-.btn-grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 12px 14px 8px; }
+.btn-grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 12px 0 8px; }
 .btn-grid-3 .btn-pearl { padding: 0 8px; font-size: 12.5px; }
-.backup-reset-row { padding: 0 14px 12px; }
-.backup-reset-row .btn-pearl { width: 100%; }
 
 .btn-pill {
   height: 34px;
-  padding: 0 14px;
+  padding: 0 12px;
   border-radius: 10px;
   corner-shape: squircle;
   border: none;
@@ -1941,38 +1941,10 @@ html[data-theme="dark"] .btn-pearl.btn-danger.confirming {
 
 .shortcut-pill.recording { border-color: var(--bw-focus); }
 .shortcut-pill:active { transform: scale(0.95); }
-.shortcut-actions { display: flex; gap: 8px; margin-top: 8px; padding-left: 28px; }
+.shortcut-actions { display: flex; gap: 8px; margin-top: 8px; padding-inline-start: 30px; }
 
 .nav-actions-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
 .nav-actions-left { display: flex; gap: 8px; }
-
-.json-drawer {
-  display: grid;
-  grid-template-rows: 0fr;
-  opacity: 0;
-  padding: 0;
-  pointer-events: none;
-  transition:
-    grid-template-rows 160ms var(--ease-out),
-    opacity 120ms var(--ease-out),
-    padding 160ms var(--ease-out);
-}
-.json-drawer.open {
-  grid-template-rows: 1fr;
-  opacity: 1;
-  padding: 4px 0 12px;
-  pointer-events: auto;
-  transition:
-    grid-template-rows 220ms var(--ease-out),
-    opacity 160ms var(--ease-out),
-    padding 220ms var(--ease-out);
-}
-.json-drawer-inner {
-  min-height: 0;
-  overflow: hidden;
-  padding: 2px;
-  margin: -2px;
-}
 
 .json-textarea {
   width: 100%;
@@ -2014,8 +1986,6 @@ html.bf-kbd .json-textarea:focus {
 
 .empty-note { padding: 20px 12px; font-size: 13px; color: var(--bw-ink-muted); text-align: center; }
 .tweak-badge { font-size: 11px; font-weight: 400; color: var(--bw-ink-muted); text-transform: none; letter-spacing: 0; }
-.diag-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
-.diag-actions .btn-sm { padding: 0 8px; }
 #diagSourceDesc { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .diag-textarea {
   width: 100%;
@@ -2038,8 +2008,6 @@ html.bf-kbd .diag-textarea:focus {
   border-color: var(--bw-focus);
   box-shadow: 0 0 0 2px var(--bw-focus);
 }
-.diag-drawer { padding: 0 14px; }
-.diag-drawer.open { padding: 4px 14px 12px; }
 .tweak-badge-btn {
   background: none;
   border: none;
@@ -2086,17 +2054,6 @@ html.bf-kbd .diag-textarea:focus {
   color: var(--bw-ink-muted);
   letter-spacing: 0;
 }
-.undo-preset-btn {
-  flex-shrink: 0;
-  transition: opacity 160ms var(--ease-out), transform 180ms var(--ease-out);
-}
-@starting-style {
-  .undo-preset-btn:not([hidden]) {
-    opacity: 0;
-    transform: scale(0.95);
-  }
-}
-
 .settings-about-footer {
   position: relative;
   z-index: 0;
@@ -2118,7 +2075,7 @@ html.bf-kbd .diag-textarea:focus {
 }
 
 #viewBackup .drill-btn:has(.row-copy) {
-  padding: 10px 0;
+  padding: 8px 0;
 }
 
 .settings-destructive-card {
@@ -2276,7 +2233,7 @@ html.bf-kbd .diag-textarea:focus {
   text-decoration: underline;
   text-underline-offset: 2px;
   cursor: pointer;
-  padding: 2px 4px;
+  padding: 2px 6px;
   border-radius: 4px;
   transition: opacity 120ms var(--ease-out), transform 120ms var(--ease-out);
 }
@@ -2368,7 +2325,7 @@ html.bf-kbd .diag-textarea:focus {
   align-items: center;
   gap: 6px;
   height: 28px;
-  padding: 0 10px 0 12px;
+  padding: 0 10px;
   border-radius: 999px;
   border: 1px solid var(--bw-hairline);
   background: var(--bw-pill-bg);
@@ -2443,7 +2400,7 @@ html.bf-kbd .diag-textarea:focus {
   justify-content: space-between;
   gap: 8px;
   width: 100%;
-  padding: 7px 10px;
+  padding: 8px 12px;
   border: none;
   border-radius: 8px;
   background: transparent;
@@ -2509,7 +2466,7 @@ html.bf-kbd .diag-textarea:focus {
   background: var(--bw-surface-alt);
   border-radius: 14px;
   corner-shape: squircle;
-  padding: 11px 12px;
+  padding: 8px 12px;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -2603,7 +2560,7 @@ html.bf-kbd .diag-textarea:focus {
   flex-shrink: 0;
   border: 0;
   border-radius: 9999px;
-  padding: 5px 11px;
+  padding: 5px 12px;
   font: inherit;
   font-size: 11.5px;
   font-weight: 600;
@@ -2631,7 +2588,7 @@ html.bf-kbd .diag-textarea:focus {
 }
 .spotlight-view-btn {
   border: 0;
-  padding: 1px 4px;
+  padding: 2px 6px;
   border-radius: 5px;
   background: transparent;
   color: var(--bw-ink);
