@@ -3133,7 +3133,6 @@
     });
 
     document.getElementById('diagnosticsDrillBtn')?.addEventListener('click', () => pushSubview('diagnostics'));
-    document.getElementById('diagnosticsDrillArrowBtn')?.addEventListener('click', () => pushSubview('diagnostics'));
 
     document.getElementById('communityGithubBtn')?.addEventListener('click', () => {
       openExternalLink(LINKS.github, 'GitHub');
@@ -3715,11 +3714,6 @@
         showFeedback('Clipboard unavailable — save .txt instead');
       }
     }
-
-    document.getElementById('copyDiagBtn')?.addEventListener('click', async (e) => {
-      e.stopPropagation();
-      await copyDiagnosticsToClipboard();
-    });
 
     if (copyDiagDetailsBtn) {
       copyDiagDetailsBtn.addEventListener('click', async () => {
