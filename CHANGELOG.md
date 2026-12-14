@@ -19,6 +19,7 @@ All notable user-facing changes to Barefeed will be documented in this file.
 - Added an `xweb` Selector Health Check to Layout Diagnostics (`=== SELECTOR HEALTH ===`): counts-only `OK (count)` / `MISSING` lines for the core anchors (primary nav, main, sidebar, search input, feed rows, articles, engagement groups, account menu, Post button, dock launchers, shell landmarks), with no usernames, handles, or post text.
 
 ### Changed
+- Popup theme switching (Auto/Light/Dark) now cross-fades with a soft blur (the old theme blurs out while the new theme sharpens in, over 320ms) instead of a plain fade; reduced-motion users still get an instant switch.
 - Made the popup open faster and smoother: the saved theme now paints instantly (no white flash for dark users), row icons are parsed once and reused instead of re-parsed on every render, the hidden Navigation Items list is built only when that view opens, the header blur stack dropped from two layers to one, and first content fades in with one short 160ms rise instead of popping.
 - Hovering or keyboard-focusing a preset (Modes) pill now temporarily swaps the subtitle to that preset's summary, restoring the active preset's line on mouseleave, blur, or click.
 - Extended the footer eyes wake-dot animation to cover the whole about footer (corners and bottom included) with a soft, gradual fade at its top edge instead of a hard oval cutoff.
