@@ -554,7 +554,9 @@
 
   // === SECTION: Wake Slider ===
 
-  /* Wake slider: GPU scale3d transforms, Gaussian neighbor envelope, throttled writes during drag */
+  /* Wake slider (bencho.dev/blocks/wake-slider, MIT): each bar holds energy
+     from the drag speed when crossed; energy decays every frame so the wake
+     tails off behind the hand. Heights go straight to transforms. */
   function createWakeSlider({ label, iconHtml, min, max, step = 1, value, defaultVal, unit = '', bars, wake = 60, onChange }) {
     const H = 20;
     const totalSteps = Math.max(1, Math.round((max - min) / step));
@@ -593,7 +595,7 @@
     track.setAttribute('aria-label', label);
     track.setAttribute('aria-valuemin', String(min));
     track.setAttribute('aria-valuemax', String(max));
-    track.style.height = `${Math.round(H * 2.5)}px`;
+    track.style.height = `${Math.round(H * 2.6)}px`;
 
     const barEls = [];
     const energy = new Float32Array(barCount);
@@ -689,13 +691,13 @@
       if (raf || host.prefersReducedMotion()) return;
       let prev = performance.now();
       const run = (now) => {
-        const dt = Math.min(0.033, Math.max(0.001, (now - prev) / 1000));
+        const dt = Math.min(0.05, (now - prev) / 1000);
         prev = now;
         let live = false;
-        const fall = Math.exp(-dt * 7.4);
+        const fall = Math.exp(-dt * 6.5);
         for (let i = 0; i < energy.length; i++) {
           energy[i] *= fall;
-          if (energy[i] < 0.0015) energy[i] = 0;
+          if (energy[i] < 0.002) energy[i] = 0;
           else live = true;
           const b = barEls[i];
           if (b) {
@@ -707,7 +709,8 @@
               }
             } else {
               barAtRest[i] = 0;
-              const sy = (1 + e * 1.45).toFixed(3);
+              /* up to 2.6 times as tall at full energy */
+              const sy = (1 + e * 1.6).toFixed(3);
               b.style.transform = `translateZ(0) scale3d(1, ${sy}, 1)`;
             }
           }
@@ -717,35 +720,17 @@
       raf = requestAnimationFrame(run);
     }
 
-    function injectWave(centerPos, strength) {
-      if (host.prefersReducedMotion()) return;
-      const radius = 2.5;
-      const lo = Math.max(0, Math.floor(centerPos - radius * 2));
-      const hi = Math.min(barCount - 1, Math.ceil(centerPos + radius * 2));
-      for (let i = lo; i <= hi; i++) {
-        const d = (i - centerPos) / radius;
-        const gaussian = Math.exp(-0.5 * d * d);
-        const val = strength * gaussian;
-        if (val > energy[i]) energy[i] = val;
-      }
-    }
-
-    function to(f, pxPerSec, immediateEmit = false) {
+    /* move the value to a fraction, waking every bar it passes */
+    function to(f, speed, immediateEmit = false) {
       f = clamp(f, 0, 1);
-      const fromPos = at * (barCount - 1);
+      const fromBar = Math.round(at * (barCount - 1));
       at = f;
-      const toPos = at * (barCount - 1);
+      const toBar = Math.round(at * (barCount - 1));
 
-      const speedNorm = 1 - Math.exp(-pxPerSec / 700);
-      const push = Math.min(1.05, (0.36 + speedNorm * 0.69) * (wake / 60));
-
-      const steps = Math.max(1, Math.ceil(Math.abs(toPos - fromPos)));
-      for (let s = 0; s <= steps; s++) {
-        const t = s / steps;
-        const pos = fromPos + (toPos - fromPos) * t;
-        const trailFactor = 0.72 + 0.28 * t;
-        injectWave(pos, push * trailFactor);
-      }
+      /* how hard: drag speed through a saturating curve, scaled by the knob */
+      const push = (1 - Math.exp(-speed / 900)) * (wake / 60);
+      const lo = Math.min(fromBar, toBar), hi = Math.max(fromBar, toBar);
+      for (let i = lo; i <= hi; i++) energy[i] = Math.max(energy[i], push);
 
       const rawVal = min + f * (max - min);
       const snapped = Math.round(rawVal / step) * step;
@@ -767,38 +752,23 @@
       pointerId = e.pointerId;
       down = true;
       host.onSliderSweepChange(true);
-      track.classList.add('is-sweeping');
       lastX = e.clientX;
       lastT = performance.now();
       speed = 0;
 
-      const f = frac(e.clientX);
-      to(f, 520, false);
-      injectWave(f * (barCount - 1), Math.min(1.0, 0.85 * (wake / 60)));
+      to(frac(e.clientX), 0, false);
       loop();
     });
 
     track.addEventListener('pointermove', (e) => {
       if (!down || pointerId !== e.pointerId) return;
       const now = performance.now();
-      const dt = Math.max(0.004, (now - lastT) / 1000);
+      const dt = Math.max(0.008, (now - lastT) / 1000);
+      /* speed smoothed so one jittery frame cannot fake a fling */
       const v = Math.abs(e.clientX - lastX) / dt;
-      speed = speed * 0.65 + v * 0.35;
+      speed = speed * 0.5 + v * 0.5;
       lastX = e.clientX;
       lastT = now;
-
-      if (!host.prefersReducedMotion()) {
-        const r = trackRect || track.getBoundingClientRect();
-        const overPx = e.clientX < r.left ? e.clientX - r.left : (e.clientX > r.right ? e.clientX - r.right : 0);
-        if (overPx !== 0) {
-          const shift = Math.sign(overPx) * 5 * (1 - Math.exp(-Math.abs(overPx) / 70));
-          track.classList.add('is-overshooting');
-          track.style.transform = `translate3d(${shift.toFixed(2)}px, 0, 0)`;
-        } else if (track.classList.contains('is-overshooting')) {
-          track.classList.remove('is-overshooting');
-          track.style.transform = '';
-        }
-      }
 
       to(frac(e.clientX), speed, false);
     });
@@ -809,8 +779,6 @@
       host.onSliderSweepChange(false);
       pointerId = null;
       trackRect = null;
-      track.classList.remove('is-sweeping', 'is-overshooting');
-      track.style.transform = '';
       if (e && typeof e.pointerId === 'number') {
         try { track.releasePointerCapture(e.pointerId); } catch {}
       }
@@ -822,7 +790,7 @@
     track.addEventListener('pointercancel', stopSweep);
 
     track.addEventListener('keydown', (e) => {
-      const mult = e.shiftKey ? 5 : 1;
+      const mult = e.shiftKey ? 10 : 1;
       const delta = step * mult;
       let next = null;
       if (e.key === 'ArrowRight' || e.key === 'ArrowUp') next = current + delta;
@@ -832,13 +800,14 @@
       if (next === null) return;
       e.preventDefault();
       const clampedNext = Number(clamp(next, min, max).toFixed(2));
-      to((clampedNext - min) / Math.max(1e-9, max - min), 650, true);
+      /* a key press is a small, quick step: a little wake */
+      to((clampedNext - min) / Math.max(1e-9, max - min), 600, true);
     });
 
     valBtn.addEventListener('click', () => {
       if (current === resetTarget) return;
       const clampedReset = Number(clamp(resetTarget, min, max).toFixed(2));
-      to((clampedReset - min) / Math.max(1e-9, max - min), 520, true);
+      to((clampedReset - min) / Math.max(1e-9, max - min), 600, true);
       valBtn.classList.add('just-reset');
       clearTimeout(resetPulseTimer);
       resetPulseTimer = setTimeout(() => valBtn.classList.remove('just-reset'), 240);
@@ -862,8 +831,6 @@
           current = nextVal;
           lastEmitted = nextVal;
           paintBars();
-          injectWave(at * (barCount - 1), 0.55);
-          loop();
         }
       },
       destroy() {
