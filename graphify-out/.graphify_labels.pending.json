@@ -6,10 +6,16 @@
   "4": "x-timeline.js",
   "5": "createWakeSlider",
   "6": "schema.js",
+  "7": "saveSetting",
   "8": "x-landmarks.js",
   "9": "background.js",
+  "10": "setupListeners",
   "11": "Barefeed Design Rules",
   "12": "createEyeWatcher",
   "13": "PRIVACY.md",
-  "14": "clipboard-main.js"
+  "14": "clipboard-main.js",
+  "15": "renderGlobalSearch",
+  "16": "createInlineSuggestion",
+  "17": "renderActiveTab",
+  "18": "applySubviewStack"
 }

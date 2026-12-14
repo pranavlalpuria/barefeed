@@ -572,9 +572,31 @@
     }
   }
 
+  // Preset (Modes) subtitle preview: while hovering or focusing a preset
+  // pill, #presetDesc temporarily shows that preset's summary. Restored to
+  // the active preset on mouseleave, blur-out, or click (clearModePreview).
+  let presetPreviewKey = null;
+
+  function setPresetDesc(key) {
+    const descEl = document.getElementById('presetDesc');
+    if (descEl) descEl.textContent = buildPresetSummary(key);
+  }
+
+  function showPresetPreviewDesc(key) {
+    if (!key) return;
+    presetPreviewKey = key;
+    setPresetDesc(key);
+  }
+
+  function restorePresetDesc() {
+    presetPreviewKey = null;
+    setPresetDesc(detectActivePreset());
+  }
+
   function clearModePreview() {
     clearTimeout(previewHoverTimer);
     previewHoverTimer = 0;
+    restorePresetDesc();
     sendPreviewMessage({ type: 'BF_CLEAR_PREVIEW' });
   }
 
@@ -2402,10 +2424,8 @@
 
     const activePreset = detectActivePreset();
     if (presetPillApi) presetPillApi.setValue(activePreset);
-    const descEl = document.getElementById('presetDesc');
-    if (descEl) {
-      descEl.textContent = buildPresetSummary(activePreset);
-    }
+    // Keep a hover/focus subtitle preview alive across settings syncs.
+    setPresetDesc(presetPreviewKey || activePreset);
     const nudgeEl = document.getElementById('presetTempNudge');
     if (nudgeEl) {
       nudgeEl.hidden = !hasTempPresetTweak();
@@ -2559,16 +2579,19 @@
       }
 
       function syncWakeCanvasSize(force = false) {
-        const wrapRect = aboutWrap.getBoundingClientRect();
-        const nextW = Math.max(1, Math.round(wrapRect.width || aboutWrap.clientWidth || 400));
-        const nextH = Math.max(1, Math.round(wrapRect.height || aboutWrap.clientHeight || 240));
+        // Canvas extends past the footer top and bottom (see
+        // .settings-about-wake), so size and icon center are measured
+        // against the canvas, not the wrap.
+        const wakeRect = aboutWake.getBoundingClientRect();
+        const nextW = Math.max(1, Math.round(wakeRect.width || aboutWake.clientWidth || 400));
+        const nextH = Math.max(1, Math.round(wakeRect.height || aboutWake.clientHeight || 240));
         const nextDpr = Math.min(2, window.devicePixelRatio || 1);
         const eyesRect = aboutEyes.getBoundingClientRect();
-        const nextCX = eyesRect.width && wrapRect.width
-          ? (eyesRect.left - wrapRect.left) + eyesRect.width / 2
+        const nextCX = eyesRect.width && wakeRect.width
+          ? (eyesRect.left - wakeRect.left) + eyesRect.width / 2
           : nextW / 2;
-        const nextCY = eyesRect.height && wrapRect.height
-          ? (eyesRect.top - wrapRect.top) + eyesRect.height / 2
+        const nextCY = eyesRect.height && wakeRect.height
+          ? (eyesRect.top - wakeRect.top) + eyesRect.height / 2
           : nextH * 0.3;
 
         const sizeChanged = force || nextW !== W || nextH !== H || nextDpr !== dpr;
@@ -2606,6 +2629,10 @@
 
         let stillActive = false;
         const maxRippleRadius = Math.hypot(W, H);
+        const smooth01 = (t) => {
+          const v = Math.min(1, Math.max(0, t));
+          return v * v * (3 - 2 * v);
+        };
 
         for (let r = ripples.length - 1; r >= 0; r--) {
           ripples[r].radius += 3.6;
@@ -2653,14 +2680,21 @@
           const textDist = Math.hypot((c.x - CX) / 86, (c.y - (CY + 78)) / 36);
           const textFade = textDist < 1 ? (0.24 + 0.76 * textDist * textDist) : 1;
 
-          const rx = (c.x - CX) / (W * 0.54);
-          const ry = (c.y - H * 0.52) / (H * 0.54);
+          // Wide, soft falloff so the dots cover the whole footer (corners
+          // included) instead of ending in a hard oval line. The space is
+          // the same above the icon and below the text: the canvas extends
+          // 40px past the footer on both sides (64px from icon top to canvas
+          // top, 64px from text bottom to canvas bottom, counting the 24px
+          // footer padding on each side). Only the top edge is soft (88px
+          // fade reaching 0 above the footer). There is deliberately no
+          // bottom fade: the dots run at full strength below the text right
+          // to the canvas bottom at the page edge, which clips them.
+          const rx = (c.x - CX) / (W * 0.72);
+          const ry = (c.y - (CY + 48)) / (H * 0.68);
           const radialDist = Math.hypot(rx, ry);
-          if (radialDist >= 1) continue;
-          const topFade = Math.min(1, Math.max(0, (c.y - 4) / 22));
-          const bottomFade = Math.min(1, Math.max(0, (H - 4 - c.y) / 22));
-          const semiFade = Math.min(1, Math.max(0, (1 - radialDist) / 0.28));
-          const edgeFade = semiFade * topFade * bottomFade * textFade;
+          const semiFade = smooth01((1.45 - radialDist) / 0.85);
+          const topFade = smooth01(c.y / 88);
+          const edgeFade = semiFade * topFade * textFade;
 
           const restAlpha = 0.095 * edgeFade;
           const alpha = Math.max(restAlpha, energy * 0.82 * edgeFade);
@@ -2725,7 +2759,7 @@
       wakeHitTarget.addEventListener('pointermove', (e) => {
         if (prefersReducedMotion()) return;
         if (!cachedWrapRect || !cachedWakeRect) refreshAboutRects();
-        if (e.clientY < cachedWrapRect.top - 8) {
+        if (e.clientY < cachedWakeRect.top - 8) {
           hoverActive = false;
           return;
         }
@@ -3005,6 +3039,7 @@
         btn.addEventListener('mouseenter', () => {
           const mode = btn.dataset.val;
           if (!mode) return;
+          showPresetPreviewDesc(mode);
           clearTimeout(previewHoverTimer);
           previewHoverTimer = setTimeout(() => {
             sendPreviewMessage({
@@ -3014,8 +3049,14 @@
             });
           }, 120);
         });
+        btn.addEventListener('focus', () => {
+          showPresetPreviewDesc(btn.dataset.val);
+        });
       });
       presetPillApi.element.addEventListener('mouseleave', clearModePreview);
+      presetPillApi.element.addEventListener('focusout', (e) => {
+        if (!presetPillApi.element.contains(e.relatedTarget)) restorePresetDesc();
+      });
       presetMount.appendChild(presetPillApi.element);
     }
 
