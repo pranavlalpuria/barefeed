@@ -1,17 +1,17 @@
-# Graph Report - honolulu  (2026-12-14)
+# Graph Report - munich  (2026-12-14)
 
 ## Corpus Check
-- 17 files · ~61,005 words
+- 17 files · ~61,629 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 3 file(s) not represented in the graph (top: (none) 2, .woff2 1)
 
 ## Summary
-- 369 nodes · 811 edges · 19 communities (17 shown, 2 thin omitted)
+- 370 nodes · 815 edges · 19 communities (17 shown, 2 thin omitted)
 - Extraction: 87% EXTRACTED · 13% INFERRED · 0% AMBIGUOUS · INFERRED: 107 edges (avg confidence: 0.87)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `1fe2dfcd`
+- Built from commit: `efc860fb`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -36,28 +36,28 @@
 - applySubviewStack
 
 ## God Nodes (most connected - your core abstractions)
-1. `setupListeners()` - 28 edges
+1. `setupListeners()` - 29 edges
 2. `saveSetting()` - 22 edges
 3. `syncZoomListeners()` - 19 edges
-4. `onDomTick()` - 18 edges
-5. `initStaticControls()` - 17 edges
+4. `initStaticControls()` - 18 edges
+5. `onDomTick()` - 18 edges
 6. `renderGlobalSearch()` - 15 edges
 7. `classifyTimelineCells()` - 15 edges
 8. `zoomAt()` - 14 edges
-9. `renderItemRow()` - 13 edges
-10. `resetViewportZoom()` - 13 edges
+9. `createWakeSlider()` - 13 edges
+10. `renderItemRow()` - 13 edges
 
 ## Surprising Connections (you probably didn't know these)
-- `6. Language-Agnostic & Future-Resilient Engine` --references--> `runSafe()`  [INFERRED]
-  AGENTS.md → content.js
-- `0. Project File Map (Read Only What You Need)` --references--> `onDomTick()`  [INFERRED]
-  AGENTS.md → content.js
-- `4. X.com Performance & Zero-Jank Engineering` --references--> `onDomTick()`  [INFERRED]
-  AGENTS.md → content.js
 - `8. Code Simplicity, Conciseness & Pre-Finish Self-Check` --references--> `replaceSvgContent()`  [INFERRED]
   AGENTS.md → popup.js
 - `Fixed` --references--> `cleanTrackingUrl()`  [INFERRED]
   CHANGELOG.md → url-cleaner.js
+- `0. Project File Map (Read Only What You Need)` --references--> `onDomTick()`  [INFERRED]
+  AGENTS.md → content.js
+- `4. X.com Performance & Zero-Jank Engineering` --references--> `onDomTick()`  [INFERRED]
+  AGENTS.md → content.js
+- `6. Language-Agnostic & Future-Resilient Engine` --references--> `runSafe()`  [INFERRED]
+  AGENTS.md → content.js
 
 ## Import Cycles
 - None detected.
@@ -65,8 +65,8 @@
 ## Communities (19 total, 2 thin omitted)
 
 ### Community 0 - "popup.js"
-Cohesion: 0.18
-Nodes (21): applyTheme(), attachNavDragReorder(), computeOrderedSpotlights(), createDropdownControl(), detectCurrentTab(), getQuickStateLabel(), getSpotlightRouteBucket(), notifyToolbarOsDark() (+13 more)
+Cohesion: 0.20
+Nodes (12): computeOrderedSpotlights(), detectCurrentTab(), getQuickStateLabel(), getSpotlightRouteBucket(), renderQuickToggles(), renderSpotlightCard(), renderUI(), syncActiveTabControls() (+4 more)
 
 ### Community 1 - "content.js"
 Cohesion: 0.06
@@ -93,8 +93,8 @@ Cohesion: 0.16
 Nodes (10): getSettings(), migrateModeName(), onSettingsChanged(), parseMessage(), sanitizeBoolMap(), sanitizeQuickToggles(), sanitizeSettings(), sanitizeShortcut() (+2 more)
 
 ### Community 7 - "saveSetting"
-Cohesion: 0.19
-Nodes (17): buildPresetSummary(), clearModePreview(), clearPresetSnapshot(), detectActivePreset(), extractPresetSlice(), hasTempPresetTweak(), initStaticControls(), readCustomModeSnapshot() (+9 more)
+Cohesion: 0.20
+Nodes (22): applyTheme(), buildPresetSummary(), clearModePreview(), createDropdownControl(), detectActivePreset(), extractPresetSlice(), hasTempPresetTweak(), initStaticControls() (+14 more)
 
 ### Community 8 - "x-landmarks.js"
 Cohesion: 0.19
@@ -105,8 +105,8 @@ Cohesion: 0.83
 Nodes (3): refreshToolbarState(), syncInitialBadge(), updateToolbarState()
 
 ### Community 10 - "setupListeners"
-Cohesion: 0.24
-Nodes (17): clearAllTipDismissals(), clearSubviews(), getActiveNavKeySet(), openExternalLink(), openShareOnX(), persistPopupSettings(), setupListeners(), buildOfflineDiagnostics() (+9 more)
+Cohesion: 0.21
+Nodes (19): clearAllTipDismissals(), clearPresetSnapshot(), clearSubviews(), getActiveNavKeySet(), openExternalLink(), openShareOnX(), persistPopupSettings(), setKeyboardMode() (+11 more)
 
 ### Community 11 - "Barefeed Design Rules"
 Cohesion: 0.29
@@ -129,8 +129,8 @@ Cohesion: 0.43
 Nodes (7): clearActiveTabBindings(), clearBindingList(), clearCustomizedBindings(), clearDynamicPillGroups(), renderActiveTab(), setMainViewMode(), snapAllPills()
 
 ### Community 18 - "applySubviewStack"
-Cohesion: 0.40
-Nodes (5): applySubviewStack(), cancelShortcutRecording(), popSubview(), closeSearch(), updateScrolledHeaderTitle()
+Cohesion: 0.25
+Nodes (8): applySubviewStack(), attachNavDragReorder(), cancelShortcutRecording(), popSubview(), renderNavItemsDrilldown(), closeSearch(), syncNavItemsDrilldown(), updateScrolledHeaderTitle()
 
 ## Knowledge Gaps
 - **2 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
@@ -145,7 +145,7 @@ _Questions this graph is uniquely positioned to answer:_
 - **Should `content.js` be split into smaller, more focused modules?**
   _Cohesion score 0.06241519674355495 - nodes in this community are weakly interconnected._
 - **Why does `replaceSvgContent()` connect `renderGlobalSearch` to `popup.js`, `content.js`, `saveSetting`?**
-  _High betweenness centrality (0.144) - this node is a cross-community bridge._
+  _High betweenness centrality (0.145) - this node is a cross-community bridge._
 - **Are the 12 inferred relationships involving `onDomTick()` (e.g. with `0. Project File Map (Read Only What You Need)` and `4. X.com Performance & Zero-Jank Engineering`) actually correct?**
   _`onDomTick()` has 12 INFERRED edges - model-reasoned connections that need verification._
 - **Should `zoom.js` be split into smaller, more focused modules?**

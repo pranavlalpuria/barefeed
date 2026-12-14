@@ -2904,7 +2904,28 @@
 
   // === SECTION: Static Controls & Event Listeners ===
 
+  // Focus rings show only during keyboard navigation (see the .bf-kbd
+  // rules in popup.css): Tab and arrow keys switch keyboard mode on, any
+  // pointer press switches it back off. Arrow keys inside a text field
+  // only move the caret, so they do not switch it on.
+  function setKeyboardMode(on) {
+    document.documentElement.classList.toggle('bf-kbd', on);
+  }
+
   function initStaticControls() {
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Tab') {
+        setKeyboardMode(true);
+        return;
+      }
+      const tag = document.activeElement?.tagName;
+      const inTextField = tag === 'INPUT' || tag === 'TEXTAREA';
+      if (!inTextField && (e.key.startsWith('Arrow') || e.key === 'Enter' || e.key === ' ')) {
+        setKeyboardMode(true);
+      }
+    }, true);
+    document.addEventListener('pointerdown', () => setKeyboardMode(false), true);
+
     const masterMount = document.getElementById('masterToggleMount');
     if (masterMount) {
       const powerBtn = document.createElement('button');
@@ -3234,12 +3255,11 @@
     const searchClear = document.getElementById('searchClear');
     let searchDebounceTimer = 0;
 
-    function openSearch() {
+    function openSearch(fromKeyboard = false) {
+      if (fromKeyboard) setKeyboardMode(true);
       clearSubviews();
       document.body.removeAttribute('data-scrolled-tab');
       document.body.setAttribute('data-search', 'open');
-      const headerBackBtn = document.getElementById('headerBackBtn');
-      if (headerBackBtn) headerBackBtn.hidden = false;
       searchDrawer.inert = false;
       searchDrawer.classList.add('open');
       searchToggle.setAttribute('aria-expanded', 'true');
@@ -3251,8 +3271,6 @@
       clearTimeout(searchDebounceTimer);
       searchDebounceTimer = 0;
       document.body.removeAttribute('data-search');
-      const headerBackBtn = document.getElementById('headerBackBtn');
-      if (headerBackBtn) headerBackBtn.hidden = !document.body.hasAttribute('data-subview');
       searchDrawer.classList.remove('open');
       searchDrawer.inert = true;
       searchToggle.setAttribute('aria-expanded', 'false');
@@ -3263,10 +3281,12 @@
     }
     closeSearchDrawer = closeSearch;
 
-    const headerBackBtn = document.getElementById('headerBackBtn');
-    if (headerBackBtn) {
-      headerBackBtn.addEventListener('click', () => {
-        if (document.body.hasAttribute('data-search')) closeSearch();
+    const searchCloseBtn = document.getElementById('searchCloseBtn');
+    if (searchCloseBtn) {
+      searchCloseBtn.addEventListener('click', () => {
+        const keyboardMode = document.documentElement.classList.contains('bf-kbd');
+        closeSearch();
+        if (keyboardMode) searchToggle.focus();
       });
     }
 
@@ -3337,12 +3357,12 @@
 
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'f') {
         e.preventDefault();
-        openSearch();
+        openSearch(true);
         return;
       }
       if (e.key === '/' && !inInput) {
         e.preventDefault();
-        openSearch();
+        openSearch(true);
         return;
       }
       if (e.key === 'Escape') {
@@ -3353,6 +3373,7 @@
           const pill = openDropdown.querySelector('.bf-dropdown-pill');
           if (pill) {
             pill.setAttribute('aria-expanded', 'false');
+            setKeyboardMode(true);
             pill.focus();
           }
           return;
@@ -3362,7 +3383,9 @@
           popSubview();
         } else if (searchDrawer.classList.contains('open')) {
           e.preventDefault();
+          setKeyboardMode(true);
           closeSearch();
+          searchToggle.focus();
         } else if (mainViewMode.kind !== 'tabs') {
           e.preventDefault();
           setMainViewMode({ kind: 'tabs' });
