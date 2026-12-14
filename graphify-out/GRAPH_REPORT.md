@@ -1,17 +1,17 @@
-# Graph Report - singapore  (2026-12-14)
+# Graph Report - khartoum  (2026-12-14)
 
 ## Corpus Check
-- 18 files · ~65,015 words
+- 18 files · ~65,664 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 3 file(s) not represented in the graph (top: (none) 2, .woff2 1)
 
 ## Summary
-- 404 nodes · 880 edges · 15 communities (13 shown, 2 thin omitted)
-- Extraction: 86% EXTRACTED · 14% INFERRED · 0% AMBIGUOUS · INFERRED: 119 edges (avg confidence: 0.87)
+- 405 nodes · 883 edges · 15 communities (13 shown, 2 thin omitted)
+- Extraction: 87% EXTRACTED · 13% INFERRED · 0% AMBIGUOUS · INFERRED: 119 edges (avg confidence: 0.87)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `18e96fea`
+- Built from commit: `740a42bf`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -39,9 +39,9 @@
 5. `initStaticControls()` - 17 edges
 6. `renderGlobalSearch()` - 15 edges
 7. `classifyTimelineCells()` - 14 edges
-8. `renderItemRow()` - 13 edges
-9. `resetViewportZoom()` - 13 edges
-10. `zoomAt()` - 13 edges
+8. `createWakeSlider()` - 13 edges
+9. `renderItemRow()` - 13 edges
+10. `resetViewportZoom()` - 13 edges
 
 ## Surprising Connections (you probably didn't know these)
 - `8. Code Simplicity, Conciseness & Pre-Finish Self-Check` --references--> `replaceSvgContent()`  [INFERRED]
@@ -62,7 +62,7 @@
 
 ### Community 0 - "popup.js"
 Cohesion: 0.06
-Nodes (98): applySubviewStack(), applyTheme(), attachNavDragReorder(), buildPresetSummary(), cancelShortcutRecording(), clearActiveTabBindings(), clearAllTipDismissals(), clearBindingList() (+90 more)
+Nodes (99): applySubviewStack(), applyTheme(), attachNavDragReorder(), buildPresetSummary(), cancelShortcutRecording(), clearActiveTabBindings(), clearAllTipDismissals(), clearBindingList() (+91 more)
 
 ### Community 1 - "content.js"
 Cohesion: 0.06
@@ -123,7 +123,7 @@ _Questions this graph is uniquely positioned to answer:_
 - **Are the 18 inferred relationships involving `syncZoomListeners()` (e.g. with `zoom.js` and `endMouseDrag()`) actually correct?**
   _`syncZoomListeners()` has 18 INFERRED edges - model-reasoned connections that need verification._
 - **Should `popup.js` be split into smaller, more focused modules?**
-  _Cohesion score 0.06262626262626263 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.06198019801980198 - nodes in this community are weakly interconnected._
 - **Why does `8. Code Simplicity, Conciseness & Pre-Finish Self-Check` connect `content.js` to `popup.js`?**
   _High betweenness centrality (0.123) - this node is a cross-community bridge._
 - **Are the 12 inferred relationships involving `onDomTick()` (e.g. with `0. Project File Map (Read Only What You Need)` and `4. X.com Performance & Zero-Jank Engineering`) actually correct?**

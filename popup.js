@@ -1918,6 +1918,9 @@
   const CUSTOM_SESSION_MAX = S.SESSION_MINUTES_MAX ?? 480;
   const CUSTOM_SESSION_HINT = `Type ${CUSTOM_SESSION_MIN} to ${CUSTOM_SESSION_MAX} minutes, tap + / −, or drag the number — then Start or Enter.`;
   let sessionCounter = null;
+  let morphTimer = 0;
+  let morphPillRect = null;
+  let morphing = false;
 
   function getCustomSessionEls() {
     return {
@@ -1925,7 +1928,8 @@
       row: document.getElementById('sessionCustomRow'),
       input: document.getElementById('sessionCustomInput'),
       hint: document.getElementById('sessionCustomHint'),
-      startBtn: document.getElementById('sessionCustomStartBtn')
+      startBtn: document.getElementById('sessionCustomStartBtn'),
+      idleRow: document.getElementById('sessionIdleRow')
     };
   }
 
@@ -1942,20 +1946,71 @@
     }
   }
 
+  function clearSessionMorph() {
+    clearTimeout(morphTimer);
+    morphTimer = 0;
+    morphing = false;
+    const el = sessionCounter?.element;
+    if (!el) return;
+    el.classList.remove('is-morphing');
+    el.style.transition = '';
+    el.style.transform = '';
+    el.style.opacity = '';
+  }
+
+  // The Custom pill morphs in place into the rolling counter (FLIP: the
+  // counter starts at the pill's rect and springs to its own), the other
+  // pills hide, and Start/Cancel sit in the row below. Closing reverses
+  // it back into the pill. Reduced motion skips straight to the end state.
   function closeCustomSessionEditor({ focusBtn = false } = {}) {
-    const { btn, row } = getCustomSessionEls();
-    if (!row || row.hidden) return;
-    row.hidden = true;
-    if (btn) btn.setAttribute('aria-expanded', 'false');
-    setCustomSessionError(null);
-    if (focusBtn && btn) {
-      try { btn.focus({ preventScroll: true }); } catch {}
+    const { btn, row, idleRow } = getCustomSessionEls();
+    if (!row || !idleRow) return;
+    const isOpen = idleRow.classList.contains('is-custom-open');
+    if (row.hidden && !isOpen) return;
+    const counterEl = sessionCounter?.element;
+    const finishClose = () => {
+      row.hidden = true;
+      idleRow.classList.remove('is-custom-open');
+      if (btn) btn.setAttribute('aria-expanded', 'false');
+      setCustomSessionError(null);
+      if (focusBtn && btn) {
+        try { btn.focus({ preventScroll: true }); } catch {}
+      }
+    };
+    if (morphing) {
+      clearSessionMorph();
+      finishClose();
+      return;
     }
+    if (!counterEl || !morphPillRect || prefersReducedMotion() || idleRow.hidden || !isOpen) {
+      finishClose();
+      return;
+    }
+    const from = counterEl.getBoundingClientRect();
+    if (!from.width) {
+      finishClose();
+      return;
+    }
+    const to = morphPillRect;
+    row.hidden = true;
+    morphing = true;
+    const dx = (to.left + to.width / 2) - (from.left + from.width / 2);
+    const dy = (to.top + to.height / 2) - (from.top + from.height / 2);
+    counterEl.classList.add('is-morphing');
+    counterEl.style.transition = 'none';
+    counterEl.style.transform = 'none';
+    counterEl.style.opacity = '';
+    void counterEl.offsetWidth;
+    counterEl.style.transition = '';
+    counterEl.style.transform = `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0) scale(${(to.width / from.width).toFixed(3)}, ${(to.height / from.height).toFixed(3)})`;
+    counterEl.style.opacity = '0.3';
+    clearTimeout(morphTimer);
+    morphTimer = setTimeout(() => { clearSessionMorph(); finishClose(); }, 240);
   }
 
   function openCustomSessionEditor() {
-    const { btn, row, input } = getCustomSessionEls();
-    if (!row || !input) return;
+    const { btn, row, input, idleRow } = getCustomSessionEls();
+    if (!row || !input || !idleRow) return;
     if (!input.value.trim()) {
       try {
         const remembered = S.parseSessionMinutes?.(localStorage.getItem(CUSTOM_SESSION_KEY));
@@ -1966,9 +2021,44 @@
       } catch {}
     }
     setCustomSessionError(null);
-    row.hidden = false;
     if (btn) btn.setAttribute('aria-expanded', 'true');
-    try { input.focus({ preventScroll: true }); input.select(); } catch {}
+    const focusInput = () => {
+      if (!idleRow.classList.contains('is-custom-open')) return;
+      try { input.focus({ preventScroll: true }); input.select(); } catch {}
+    };
+    clearSessionMorph();
+    const counterEl = sessionCounter?.element;
+    let fromRect = null;
+    if (counterEl && btn && !prefersReducedMotion() && !idleRow.hidden) {
+      const r = btn.getBoundingClientRect();
+      if (r.width > 0) fromRect = r;
+    }
+    idleRow.classList.add('is-custom-open');
+    row.hidden = false;
+    if (!fromRect || !counterEl) {
+      focusInput();
+      return;
+    }
+    morphPillRect = fromRect;
+    const to = counterEl.getBoundingClientRect();
+    if (!to.width) {
+      focusInput();
+      return;
+    }
+    morphing = true;
+    const dx = (fromRect.left + fromRect.width / 2) - (to.left + to.width / 2);
+    const dy = (fromRect.top + fromRect.height / 2) - (to.top + to.height / 2);
+    counterEl.classList.add('is-morphing');
+    counterEl.style.transition = 'none';
+    counterEl.style.transform = `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0) scale(${(fromRect.width / to.width).toFixed(3)}, ${(fromRect.height / to.height).toFixed(3)})`;
+    counterEl.style.opacity = '0.35';
+    void counterEl.offsetWidth;
+    counterEl.style.transition = '';
+    counterEl.style.transform = '';
+    counterEl.style.opacity = '';
+    clearTimeout(morphTimer);
+    morphTimer = setTimeout(() => clearSessionMorph(), 320);
+    setTimeout(focusInput, 300);
   }
 
   async function startCustomSession() {

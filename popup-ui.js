@@ -786,6 +786,7 @@
       if (!drag.moved && Math.abs(dy) > 7) {
         drag.moved = true;
         scrubbing = true;
+        root.classList.add('is-scrubbing');
         if (document.activeElement === input) input.blur();
       }
       if (!drag.moved) return;
@@ -802,6 +803,7 @@
       const vel = drag.vel;
       drag = null;
       scrubbing = false;
+      root.classList.remove('is-scrubbing');
       if (wasScrub && Math.abs(vel) > 0.35) {
         const extra = clamp(Math.round(vel * 9), -40, 40);
         if (extra) stepBy(extra);
@@ -848,6 +850,24 @@
     }
     updateButtons();
 
+    // Keyboard-only focus border: Tab anywhere arms keyboard modality and
+    // any pointer press disarms it, so mouse clicks never show the border
+    // while Tabbing into the box does (like :focus-visible, Safari-safe).
+    let kbdModality = false;
+    const onWindowKeyDown = (e) => { if (e.key === 'Tab') kbdModality = true; };
+    const onWindowPointerDown = () => {
+      kbdModality = false;
+      root.classList.remove('is-kbd');
+    };
+    window.addEventListener('keydown', onWindowKeyDown, true);
+    window.addEventListener('pointerdown', onWindowPointerDown, true);
+    root.addEventListener('focusin', () => {
+      if (kbdModality) root.classList.add('is-kbd');
+    });
+    root.addEventListener('focusout', (e) => {
+      if (!root.contains(e.relatedTarget)) root.classList.remove('is-kbd');
+    });
+
     return {
       element: root,
       input,
@@ -855,7 +875,11 @@
       stepBy,
       getValue: () => input.value,
       focus: () => { try { input.focus({ preventScroll: true }); } catch {} },
-      destroy: () => stopHold()
+      destroy: () => {
+        stopHold();
+        window.removeEventListener('keydown', onWindowKeyDown, true);
+        window.removeEventListener('pointerdown', onWindowPointerDown, true);
+      }
     };
   }
 
