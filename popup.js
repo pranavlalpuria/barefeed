@@ -422,6 +422,11 @@
   const SVG_NS = 'http://www.w3.org/2000/svg';
   const svgParser = new DOMParser();
 
+  // Each unique icon string is parsed once, then cloned per row. Rows are
+  // rebuilt on every tab switch, so re-parsing the same SVG markup each time
+  // was a visible chunk of popup-open and tab-switch work.
+  const svgTemplateCache = new Map();
+
   function replaceSvgContent(container, svgMarkup) {
     if (!container) return;
     if (!svgMarkup || typeof svgMarkup !== 'string') {
@@ -431,13 +436,18 @@
     const normalized = /\bxmlns\s*=/.test(svgMarkup)
       ? svgMarkup
       : svgMarkup.replace(/<svg\b/i, `<svg xmlns="${SVG_NS}"`);
-    const doc = svgParser.parseFromString(normalized, 'image/svg+xml');
-    const root = doc.documentElement;
-    if (!root || root.namespaceURI !== SVG_NS || doc.querySelector('parsererror')) {
-      container.replaceChildren();
-      return;
+    let template = svgTemplateCache.get(normalized);
+    if (!template) {
+      const doc = svgParser.parseFromString(normalized, 'image/svg+xml');
+      const root = doc.documentElement;
+      if (!root || root.namespaceURI !== SVG_NS || doc.querySelector('parsererror')) {
+        container.replaceChildren();
+        return;
+      }
+      template = root;
+      svgTemplateCache.set(normalized, template);
     }
-    container.replaceChildren(document.importNode(root, true));
+    container.replaceChildren(document.importNode(template, true));
   }
 
   try {
@@ -1840,6 +1850,9 @@
     if (resetOrderBtn) {
       resetOrderBtn.disabled = !(Array.isArray(settings.navOrder) && settings.navOrder.length > 0);
     }
+    // Rows are built lazily when the Navigation Items view opens; don't
+    // build them hidden just because settings changed elsewhere.
+    if (!navItemBindings.length && !subviewStack.includes('navItems')) return;
     const activeItems = getActiveNavItems();
     const orderChanged = activeItems.length !== navItemBindings.length ||
       activeItems.some((item, i) => navItemBindings[i]?.key !== item.key);
@@ -2215,8 +2228,11 @@
     renderQuickToggles();
     if (quickEditRendered) renderQuickEditView();
     renderActiveTab();
-    renderNavItemsDrilldown();
+    // Navigation Items list is built lazily in applySubviewStack when that
+    // view first opens; building its draggable rows on every popup open
+    // (hidden in a subview) wasted first-paint time.
     if (typeof renderSpotlightCard === 'function') renderSpotlightCard(true);
+    document.documentElement.classList.add('bf-entered');
 
     const searchInput = document.getElementById('searchInput');
     if (searchInput && searchInput.value.trim()) {
@@ -2837,6 +2853,8 @@
         }, 320);
       } else if (top === 'customized') {
         renderCustomizedView();
+      } else if (top === 'navItems') {
+        renderNavItemsDrilldown();
       } else if (top === 'diagnostics') {
         onOpenDiagnostics?.();
       }

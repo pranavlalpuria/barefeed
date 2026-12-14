@@ -5,6 +5,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="color-scheme" content="light dark" />
   <title>Barefeed</title>
+  <!-- Paint the saved theme before CSS/JS load so dark users never see a white flash. -->
+  <script>
+    try {
+      var t = localStorage.getItem('bf_popup_theme_v1') || 'auto';
+      var dark = t === 'dark' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+      document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+    } catch {}
+  </script>
+  <style>html{background:#f5f5f7}html[data-theme="dark"]{background:#000}</style>
   <link rel="stylesheet" href="popup.css" />
 </head>
 <body>

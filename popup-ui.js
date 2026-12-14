@@ -461,10 +461,9 @@
     }
 
     setValue(value, false, false);
-    requestAnimationFrame(() => {
-      syncIndicator(true);
-      requestAnimationFrame(() => syncIndicator(true));
-    });
+    // One frame is enough: widths are stable (local font, no swap) and the
+    // ResizeObserver above corrects any later shift.
+    requestAnimationFrame(() => syncIndicator(true));
 
     const ctrlApi = {
       element: root,
