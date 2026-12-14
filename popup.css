@@ -407,7 +407,6 @@ body[data-search] .paused-pill {
   height: 100%;
 }
 
-.bf-eye-body { fill: var(--bw-ink); }
 .bf-eye-rect { fill: var(--bw-on-ink); }
 
 #brandMark {

@@ -21,6 +21,7 @@ All notable user-facing changes to Barefeed will be documented in this file.
 
 ### Changed
 - Gave the header and about-footer eyes Bencho-style sphere motion on one shared spring (the far eye shrinks as the gaze turns away and the pair tilts on diagonal looks), scaled to the existing eye size; pressing the eyes blinks them, and colours and box sizes are unchanged.
+- Fixed the popup eyes showing a flat sliced edge with a dark strip at the box corners by clipping the eyes to the full box instead of Bencho's inset cube outline.
 - Replaced the Custom session minutes field with a rolling-counter stepper (− / rolling number / + with hold-to-repeat and drag-to-scrub, still typeable) in the same 1–480 range.
 - Matched the Timeline Width and Post Font Size sliders to the Bencho wake-slider animation: bars crossed by a fast drag now spring up in a sharp wake behind the hand and settle back, with no React and the existing rolling-number readout kept.
 - Removed the Restore X "Dim" Theme toggle (`restoreDimTheme`) with all its settings, icon, root attribute, and CSS surface overrides; X's own dark themes now show as-is, and saved settings upgrade automatically (schema v3 drops the old key and any pinned quick toggle).
