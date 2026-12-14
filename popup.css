@@ -282,6 +282,15 @@ body[data-search] .paused-pill {
 .paused-pill:focus-visible,
 .open-x-link:focus-visible { outline: 2px solid var(--bw-focus); outline-offset: 2px; }
 
+/* Focus rings are for keyboard users only. popup.js puts .bf-kbd on <html>
+   while the last input was Tab/arrow navigation and clears it on any pointer
+   press. Native :focus-visible alone still rings text fields on mouse click,
+   so suppress every ring outside keyboard mode. */
+html:not(.bf-kbd) *:focus { outline: none !important; }
+html:not(.bf-kbd) .beui-tab:focus-visible { box-shadow: none; }
+html:not(.bf-kbd) .beui-tab[aria-selected="true"]:focus-visible { box-shadow: none; }
+html:not(.bf-kbd) .bf-toggle input:focus-visible + .bf-toggle-track { outline: none; }
+
 .search-drawer {
   display: grid;
   grid-template-rows: 0fr;
@@ -314,17 +323,23 @@ body[data-search] .paused-pill {
   height: 36px;
   padding: 0 32px 0 34px;
   border-radius: 9999px;
+  corner-shape: squircle;
   border: 1px solid var(--bw-hairline);
   background: var(--bw-surface);
   color: var(--bw-ink);
   font: inherit;
   font-size: 14px;
-  transition: border-color 160ms var(--ease-out), background-color 160ms var(--ease-out);
+  transition: border-color 160ms var(--ease-out), background-color 160ms var(--ease-out), box-shadow 160ms var(--ease-out);
 }
 
 .search-input::placeholder { color: var(--bw-ink-muted); }
-.search-input:focus { outline: none; border-color: var(--bw-focus); }
-.search-input:focus-visible { outline: 2px solid var(--bw-focus); outline-offset: 1px; }
+.search-input:focus { outline: none; }
+/* One smooth ring hugging the pill: box-shadow follows corner-shape, unlike
+   a second offset outline on top of the border, which doubled up and clipped. */
+html.bf-kbd .search-input:focus {
+  border-color: var(--bw-focus);
+  box-shadow: 0 0 0 2px var(--bw-focus);
+}
 
 .search-icon {
   position: absolute;
@@ -370,6 +385,14 @@ body[data-search] .paused-pill {
   .search-clear:hover { background: var(--bw-chip-hover); color: var(--bw-ink); }
 }
 .search-clear:active { transform: translateY(-50%) scale(0.9); }
+
+/* Round X beside the search bar (same .icon-btn chrome as the back button);
+   only shown while search is open, when the header-right icons are hidden. */
+.search-close-btn {
+  display: none;
+  flex-shrink: 0;
+}
+body[data-search] .search-close-btn { display: inline-flex; }
 
 /* Paused header pill styling is handled by .paused-pill */
 
@@ -1084,6 +1107,7 @@ body[data-subview] .subview-bar {
   display: none;
 }
 
+body[data-search] .header-left,
 body[data-search] #brandMark,
 body[data-search] .brand-wrap,
 body[data-search] .header-right {
@@ -1116,6 +1140,9 @@ body[data-search] #searchDrawer {
 
 body[data-search] .search-drawer-inner {
   width: 100%;
+  /* Let the keyboard focus ring draw outside the field instead of clipping
+     it at the drawer's edge (the closed-state grid needs the hidden overflow). */
+  overflow: visible;
 }
 
 /* === SECTION: Cards & Rows === */
@@ -1960,11 +1987,14 @@ html[data-theme="dark"] .btn-pearl.btn-danger.confirming {
   font-size: 11.5px;
   resize: none;
   margin-bottom: 8px;
-  transition: border-color 140ms var(--ease-out), background-color 140ms var(--ease-out);
+  transition: border-color 140ms var(--ease-out), background-color 140ms var(--ease-out), box-shadow 140ms var(--ease-out);
 }
 
-.json-textarea:focus { outline: none; border-color: var(--bw-focus); }
-.json-textarea:focus-visible { outline: 2px solid var(--bw-focus); outline-offset: 1px; }
+.json-textarea:focus { outline: none; }
+html.bf-kbd .json-textarea:focus {
+  border-color: var(--bw-focus);
+  box-shadow: 0 0 0 2px var(--bw-focus);
+}
 .json-textarea.is-dragover { border-color: var(--bw-focus); background: var(--bw-chip-hover); }
 
 .inline-status {
@@ -2001,9 +2031,13 @@ html[data-theme="dark"] .btn-pearl.btn-danger.confirming {
   line-height: 1.4;
   resize: vertical;
   margin-bottom: 8px;
+  transition: border-color 140ms var(--ease-out), background-color 140ms var(--ease-out), box-shadow 140ms var(--ease-out);
 }
-.diag-textarea:focus { outline: none; border-color: var(--bw-focus); }
-.diag-textarea:focus-visible { outline: 2px solid var(--bw-focus); outline-offset: 1px; }
+.diag-textarea:focus { outline: none; }
+html.bf-kbd .diag-textarea:focus {
+  border-color: var(--bw-focus);
+  box-shadow: 0 0 0 2px var(--bw-focus);
+}
 .diag-drawer { padding: 0 14px; }
 .diag-drawer.open { padding: 4px 14px 12px; }
 .tweak-badge-btn {
