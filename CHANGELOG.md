@@ -20,6 +20,7 @@ All notable user-facing changes to Barefeed will be documented in this file.
 - Added an `xweb` Selector Health Check to Layout Diagnostics (`=== SELECTOR HEALTH ===`): counts-only `OK (count)` / `MISSING` lines for the core anchors (primary nav, main, sidebar, search input, feed rows, articles, engagement groups, account menu, Post button, dock launchers, shell landmarks), with no usernames, handles, or post text.
 
 ### Changed
+- Gave the header and about-footer eyes Bencho-style sphere motion on one shared spring (the far eye shrinks as the gaze turns away and the pair tilts on diagonal looks), scaled to the existing eye size; pressing the eyes blinks them, and colours and box sizes are unchanged.
 - Replaced the Custom session minutes field with a rolling-counter stepper (− / rolling number / + with hold-to-repeat and drag-to-scrub, still typeable) in the same 1–480 range.
 - Matched the Timeline Width and Post Font Size sliders to the Bencho wake-slider animation: bars crossed by a fast drag now spring up in a sharp wake behind the hand and settle back, with no React and the existing rolling-number readout kept.
 - Removed the Restore X "Dim" Theme toggle (`restoreDimTheme`) with all its settings, icon, root attribute, and CSS surface overrides; X's own dark themes now show as-is, and saved settings upgrade automatically (schema v3 drops the old key and any pinned quick toggle).
