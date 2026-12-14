@@ -2559,8 +2559,9 @@
       }
 
       function syncWakeCanvasSize(force = false) {
-        // Canvas extends 40px above the footer (see .settings-about-wake), so
-        // size and icon center are measured against the canvas, not the wrap.
+        // Canvas extends past the footer top and bottom (see
+        // .settings-about-wake), so size and icon center are measured
+        // against the canvas, not the wrap.
         const wakeRect = aboutWake.getBoundingClientRect();
         const nextW = Math.max(1, Math.round(wakeRect.width || aboutWake.clientWidth || 400));
         const nextH = Math.max(1, Math.round(wakeRect.height || aboutWake.clientHeight || 240));
@@ -2662,14 +2663,15 @@
           // Wide, soft falloff so the dots cover the whole footer (corners
           // included) and fade out gradually at every edge instead of
           // ending in a hard oval line. The top fade spans 88px and starts
-          // in the strip above the footer, so it crosses the footer edge
-          // softly with no visible cutoff row.
+          // in the strip above the footer, and the bottom fade spans 64px
+          // ending below the footer, so both cross their footer edge
+          // softly with no visible cutoff row or empty border band.
           const rx = (c.x - CX) / (W * 0.72);
           const ry = (c.y - (CY + 48)) / (H * 0.68);
           const radialDist = Math.hypot(rx, ry);
           const semiFade = smooth01((1.32 - radialDist) / 0.78);
           const topFade = smooth01(c.y / 88);
-          const bottomFade = smooth01((H - c.y) / 44);
+          const bottomFade = smooth01((H - c.y) / 64);
           const edgeFade = semiFade * topFade * bottomFade * textFade;
 
           const restAlpha = 0.095 * edgeFade;
