@@ -19,6 +19,7 @@ All notable user-facing changes to Barefeed will be documented in this file.
 - Added an `xweb` Selector Health Check to Layout Diagnostics (`=== SELECTOR HEALTH ===`): counts-only `OK (count)` / `MISSING` lines for the core anchors (primary nav, main, sidebar, search input, feed rows, articles, engagement groups, account menu, Post button, dock launchers, shell landmarks), with no usernames, handles, or post text.
 
 ### Changed
+- Hovering or keyboard-focusing a preset (Modes) pill now temporarily swaps the subtitle to that preset's summary, restoring the active preset's line on mouseleave, blur, or click.
 - Extended the footer eyes wake-dot animation to cover the whole about footer (corners and bottom included) with a soft, gradual fade at its top edge instead of a hard oval cutoff.
 - Removed the Session Timer, the daily screen-time ("today") counter, the "During a session" mode setting, and the end-of-session curtain, along with the `alarms` permission they needed; saved settings and older backup files that still carry the old keys upgrade silently (the keys are ignored).
 - Gave the header and about-footer eyes Bencho-style sphere motion on one shared spring (the far eye shrinks as the gaze turns away and the pair tilts on diagonal looks), scaled to the existing eye size; pressing the eyes blinks them, and colours and box sizes are unchanged.
