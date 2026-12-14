@@ -2661,18 +2661,20 @@
           const textFade = textDist < 1 ? (0.24 + 0.76 * textDist * textDist) : 1;
 
           // Wide, soft falloff so the dots cover the whole footer (corners
-          // included) instead of ending in a hard oval line. Only the top
-          // edge fades (88px, starting above the footer, so it crosses that
-          // edge softly). There is deliberately no bottom fade: the canvas
-          // runs past the footer bottom to the page edge, so the dots stay
-          // at full strength right up to the lower edge and the page edge
-          // itself clips them, with no empty border band.
+          // included) instead of ending in a hard oval line. The pattern
+          // depth is mirrored above the icon and below the text: the canvas
+          // extends 40px past the footer on both sides (64px from icon top
+          // to canvas top, 64px from text bottom to canvas bottom) and both
+          // fades span the same 88px, reaching 0 at the canvas edges beyond
+          // the footer, so the visible dot band is the same depth above
+          // the icon as below the text.
           const rx = (c.x - CX) / (W * 0.72);
           const ry = (c.y - (CY + 48)) / (H * 0.68);
           const radialDist = Math.hypot(rx, ry);
           const semiFade = smooth01((1.45 - radialDist) / 0.85);
           const topFade = smooth01(c.y / 88);
-          const edgeFade = semiFade * topFade * textFade;
+          const bottomFade = smooth01((H - c.y) / 88);
+          const edgeFade = semiFade * topFade * bottomFade * textFade;
 
           const restAlpha = 0.095 * edgeFade;
           const alpha = Math.max(restAlpha, energy * 0.82 * edgeFade);

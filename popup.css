@@ -2201,9 +2201,10 @@ html[data-theme="dark"] .btn-pearl.btn-danger.confirming {
   left: 0;
   right: 0;
   width: 100%;
-  /* 40px above the footer and 32px below it, so both fades cross the
-     footer edges instead of ending short of them (empty border band). */
-  height: calc(100% + 72px);
+  /* 40px above and 40px below the footer, so both fades cross their
+     footer edge and the pattern depth above the icon matches the depth
+     below the text. */
+  height: calc(100% + 80px);
   pointer-events: none;
   z-index: 1;
 }
