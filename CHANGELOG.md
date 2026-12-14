@@ -20,6 +20,7 @@ All notable user-facing changes to Barefeed will be documented in this file.
 - Added an `xweb` Selector Health Check to Layout Diagnostics (`=== SELECTOR HEALTH ===`): counts-only `OK (count)` / `MISSING` lines for the core anchors (primary nav, main, sidebar, search input, feed rows, articles, engagement groups, account menu, Post button, dock launchers, shell landmarks), with no usernames, handles, or post text.
 
 ### Changed
+- Extended the footer eyes wake-dot animation to cover the whole about footer (corners and bottom included) with a soft, gradual fade at its top edge instead of a hard oval cutoff.
 - Removed the helper subtitle under the Custom session counter; an error line still appears there only for invalid minutes.
 - Made the Custom session pill morph into the squircle rolling-counter box (other pills hide, Start and Cancel below it) with the Bencho bounce roll; the box border now shows only for keyboard Tab focus.
 - Gave the header and about-footer eyes Bencho-style sphere motion on one shared spring (the far eye shrinks as the gaze turns away and the pair tilts on diagonal looks), scaled to the existing eye size; pressing the eyes blinks them, and colours and box sizes are unchanged.
