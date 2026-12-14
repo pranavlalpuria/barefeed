@@ -515,155 +515,6 @@ html[data-bf-enabled="true"][data-bf-image-zoom="true"] [data-bf-zoom-viewport="
   transform: scale(1);
 }
 
-/* === SECTION: Session Gentle Curtain === */
-/* ============================================================================
-   11. CALM SESSION GENTLE CURTAIN
-   ============================================================================ */
-
-#bf-session-curtain {
-  position: fixed;
-  inset: 0;
-  z-index: 2147483646;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 24px;
-  background: rgba(255, 255, 255, 0.72);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
-  font-family: var(--bf-font-family, TwitterChirp, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
-  opacity: 0;
-  transition: opacity 220ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-html[data-bf-x-dark="true"] #bf-session-curtain {
-  background: rgba(10, 10, 12, 0.72);
-}
-
-#bf-session-curtain[data-visible="true"] {
-  opacity: 1;
-}
-
-.bf-curtain-card {
-  width: 100%;
-  max-width: 340px;
-  padding: 28px 24px 20px;
-  border-radius: 20px;
-  background: #ffffff;
-  color: #1d1d1f;
-  border: 1px solid rgba(0, 0, 0, 0.08);
-  text-align: center;
-  transform: translateY(8px) scale(0.97);
-  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-html[data-bf-x-dark="true"] .bf-curtain-card {
-  background: #1d1d1f;
-  color: #f5f5f7;
-  border-color: rgba(255, 255, 255, 0.14);
-}
-
-#bf-session-curtain[data-visible="true"] .bf-curtain-card {
-  transform: translateY(0) scale(1);
-}
-
-.bf-curtain-title {
-  margin: 0 0 6px;
-  font-size: 20px;
-  font-weight: 700;
-  letter-spacing: -0.3px;
-  line-height: 1.25;
-}
-
-.bf-curtain-sub {
-  margin: 0 0 22px;
-  font-size: 13.5px;
-  opacity: 0.65;
-  font-variant-numeric: tabular-nums;
-  line-height: 1.35;
-}
-
-.bf-curtain-actions {
-  display: flex;
-  gap: 8px;
-  justify-content: center;
-  margin-bottom: 12px;
-}
-
-.bf-curtain-btn-primary,
-.bf-curtain-btn-secondary {
-  height: 38px;
-  border-radius: 9999px;
-  font: inherit;
-  font-size: 13.5px;
-  font-weight: 600;
-  letter-spacing: -0.15px;
-  cursor: pointer;
-  transition: opacity 140ms var(--bf-ease-out), transform 120ms var(--bf-ease-out);
-}
-
-.bf-curtain-btn-primary {
-  flex: 1;
-  border: 0;
-  background: #1d1d1f;
-  color: #ffffff;
-}
-
-html[data-bf-x-dark="true"] .bf-curtain-btn-primary {
-  background: #f5f5f7;
-  color: #1d1d1f;
-}
-
-.bf-curtain-btn-secondary {
-  padding: 0 18px;
-  background: #f2f2f4;
-  color: #1d1d1f;
-  border: 1px solid rgba(0, 0, 0, 0.08);
-}
-
-html[data-bf-x-dark="true"] .bf-curtain-btn-secondary {
-  background: #2c2c2e;
-  color: #f5f5f7;
-  border-color: rgba(255, 255, 255, 0.12);
-}
-
-.bf-curtain-btn-primary:active,
-.bf-curtain-btn-secondary:active {
-  transform: scale(0.97);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .bf-curtain-btn-primary:hover {
-    opacity: 0.88;
-  }
-  .bf-curtain-btn-secondary:hover {
-    opacity: 0.85;
-  }
-}
-
-.bf-curtain-link {
-  background: none;
-  border: 0;
-  padding: 4px 10px;
-  font: inherit;
-  font-size: 12.5px;
-  font-weight: 500;
-  color: inherit;
-  opacity: 0.55;
-  cursor: pointer;
-  transition: opacity 140ms var(--bf-ease-out), transform 120ms var(--bf-ease-out);
-}
-
-.bf-curtain-link:active {
-  transform: scale(0.96);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .bf-curtain-link:hover {
-    opacity: 0.9;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   html[data-bf-enabled="true"] [data-bf-shell="sidebar"] form[role="search"],
   html[data-bf-enabled="true"] article [role="group"],
@@ -673,29 +524,15 @@ html[data-bf-x-dark="true"] .bf-curtain-btn-secondary {
   html[data-bf-enabled="true"] [data-bf-shell="nav-rail"] [data-bf-account-menu="true"] [data-bf-account-dots="true"],
   html[data-bf-enabled="true"] [data-bf-shell="nav-rail"] :is(a[href="/compose/post"], a[href^="/compose/post?"]),
   .bf-more-item,
-  #bf-toast,
-  #bf-session-curtain,
-  .bf-curtain-card {
+  #bf-toast {
     transition-duration: 0.01ms !important;
   }
-  #bf-exit-zen,
-  .bf-curtain-link {
+  #bf-exit-zen {
     transition-property: opacity !important;
     transition-duration: 150ms !important;
   }
   .bf-zoom-badge {
     transition: none !important;
-  }
-}
-
-@media (prefers-reduced-transparency: reduce) {
-  #bf-session-curtain {
-    background: #ffffff;
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
-  }
-  html[data-bf-x-dark="true"] #bf-session-curtain {
-    background: #0a0a0c;
   }
 }
 

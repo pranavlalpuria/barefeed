@@ -6,8 +6,7 @@
   "description": "Take control of X/Twitter with quick toggles like Zen Mode, custom feed width and fonts, sidebar controls, and noise/ad filters.",
   "permissions": [
     "storage",
-    "activeTab",
-    "alarms"
+    "activeTab"
   ],
   "host_permissions": [
     "https://x.com/*",
@@ -46,7 +45,6 @@
         "schema.js",
         "x-landmarks.js",
         "x-timeline.js",
-        "session.js",
         "zoom.js",
         "content.js"
       ],

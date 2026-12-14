@@ -114,51 +114,6 @@
           </div>
         </section>
 
-        <section id="sessionTimerSection" class="section-group cockpit-section">
-          <div class="session-card">
-            <div id="sessionIdleRow" class="session-row">
-              <div class="session-left">
-                <span class="session-icon" aria-hidden="true">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>
-                </span>
-                <span class="session-readout">Session · <span id="sessionTodayReadout">0m</span> today</span>
-              </div>
-              <div class="session-pills" role="group" aria-label="Start calm session">
-                <button class="session-pill" type="button" data-session-min="10">10m</button>
-                <button class="session-pill" type="button" data-session-min="15">15m</button>
-                <button class="session-pill" type="button" data-session-min="30">30m</button>
-                <button id="sessionCustomBtn" class="session-pill" type="button" aria-expanded="false" aria-controls="sessionCustomRow">Custom</button>
-              </div>
-              <div id="sessionCustomCounterMount"></div>
-            </div>
-
-            <div id="sessionCustomRow" class="session-custom-row" hidden>
-              <div class="session-pills">
-                <button id="sessionCustomStartBtn" class="session-pill is-primary" type="button">Start</button>
-                <button id="sessionCustomCancelBtn" class="session-pill" type="button">Cancel</button>
-              </div>
-              <p id="sessionCustomHint" class="session-custom-hint">Type 1 to 480 minutes, tap + / −, or drag the number — then Start or Enter.</p>
-            </div>
-
-            <div id="sessionActiveRow" class="session-row" hidden>
-              <div class="session-left">
-                <span class="session-icon" aria-hidden="true">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>
-                </span>
-                <span id="sessionCountdownReadout" class="session-readout">10:00 left</span>
-              </div>
-              <div class="session-pills">
-                <button id="sessionExtendBtn" class="session-pill" type="button">+5m</button>
-                <button id="sessionEndBtn" class="session-pill is-primary" type="button">End</button>
-              </div>
-            </div>
-
-            <div id="sessionProgressTrack" class="session-progress-track" hidden>
-              <div id="sessionProgressBar" class="session-progress-bar"></div>
-            </div>
-          </div>
-        </section>
-
         <section id="spotlightSection" class="section-group cockpit-section">
           <div id="spotlightCard" class="spotlight-card" data-collapsed="false">
             <div class="spotlight-expanded">
@@ -246,16 +201,6 @@
               <span class="row-label">Popup Theme</span>
             </div>
             <div id="themePillMount"></div>
-          </div>
-
-          <div class="row" id="sessionModeRow">
-            <div class="row-main">
-              <span class="row-icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>
-              </span>
-              <span class="row-label">During a session</span>
-            </div>
-            <div id="sessionModeMount"></div>
           </div>
 
           <button id="shortcutsDrillBtn" class="drill-btn" type="button">
