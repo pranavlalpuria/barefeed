@@ -2101,41 +2101,6 @@ html[data-theme="dark"] .btn-pearl.btn-danger.confirming {
   font-weight: 500;
 }
 
-.diag-drill-row {
-  gap: 8px;
-}
-
-.diag-drill-trigger {
-  flex: 1;
-  min-width: 0;
-  background: none;
-  border: none;
-  padding: 4px 0;
-  font: inherit;
-  color: inherit;
-  text-align: left;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-}
-
-.diag-drill-trigger:focus-visible {
-  outline: 2px solid var(--bw-focus);
-  outline-offset: 2px;
-  border-radius: 6px;
-}
-
-.diag-drill-arrow-btn {
-  background: none;
-  border: none;
-  padding: 2px;
-  font: inherit;
-  color: inherit;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-}
-
 .settings-subview-card-body {
   padding: 8px 0 12px;
   display: flex;

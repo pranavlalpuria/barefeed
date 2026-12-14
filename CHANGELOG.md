@@ -45,6 +45,7 @@ All notable user-facing changes to Barefeed will be documented in this file.
 - Improved X.com scrolling smoothness by making `content.js` DOM observation and `t.co` link unshortening incremental, batching stylesheet scans in `requestAnimationFrame`, scoping settings updates to affected features only, and replacing heavy timeline-row `:has()` selectors and `will-change: width` in `styles.css`.
 - Migrated the X.com engine to `xweb`-only: removed all legacy React Native Web support, moved selectors/routes/layout landmarks into the new `x-landmarks.js` module and switched layout styling to `data-bf-shell` landmarks.
 - Removed the one-time first-load welcome banner ("Barefeed is active — ads and sidebar noise are hidden" with its Try Paper offer). Paper mode remains available from the popup and the Alt+P shortcut.
+- Matched the Layout Diagnostics row in Settings to the Backup & Restore row above it: removed the inline Copy pill, so the row is now a single tappable row labelled "Copy · Save" that opens the diagnostics page (which keeps its Refresh, Copy, and Save .txt buttons).
 
 ### Fixed
 - Fixed the one-frame screen jump when scrolling up past a hidden row: changed timeline cells are now stamped in the MutationObserver callback (before the next draw) instead of only in the next animation-frame tick, so a hidden row X mounts above the viewport never paints at full height before collapsing to 1px.
