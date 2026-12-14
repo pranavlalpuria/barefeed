@@ -87,7 +87,7 @@ const USER_CONTENT_LINK_EXCLUDE_SEL = '[data-testid="tweetText"], [data-testid="
       autoSwitchClickAttempts = 0;
       followingClickAttempts = 0;
       // Returning Home fresh: a manual For You peek on a previous visit
-      // must not disable auto-Following for the rest of the session (L24).
+      // must not disable auto-Following for the rest of the visit (L24).
       manualForYouSelected = false;
     }
   }
