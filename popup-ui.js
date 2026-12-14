@@ -552,9 +552,342 @@
     };
   }
 
+  // === SECTION: Rolling Counter ===
+  /* Odometer-style stepper: minus / rolling digits / plus. The real number
+     input stays the model (typed values, Enter/Escape, aria) and only hides
+     while focused, so typing shows plain text but stepping and dragging
+     show digits rolling column by column (45ms stagger, like the wake
+     slider's NumberFlow). Hold +/− to repeat faster; drag the number up
+     or down (with a fling) to scrub. Stepping clamps to [min, max];
+     typing is left alone here and validated by the caller on Start. */
+
+  function createRollingCounter({
+    label = 'Minutes',
+    min = 1,
+    max = 480,
+    initial = null,
+    unit = 'min',
+    inputId = '',
+    describedBy = '',
+    onChange
+  } = {}) {
+    const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+    const clampStep = (v) => clamp(Math.round(v), min, max);
+
+    const root = document.createElement('div');
+    root.className = 'rc';
+    root.setAttribute('role', 'group');
+    root.setAttribute('aria-label', `Custom session length in ${label.toLowerCase()}`);
+
+    const minusBtn = document.createElement('button');
+    minusBtn.type = 'button';
+    minusBtn.className = 'rc-btn rc-minus';
+    minusBtn.setAttribute('aria-label', `Decrease ${label.toLowerCase()}`);
+    minusBtn.textContent = '−';
+
+    const display = document.createElement('div');
+    display.className = 'rc-display';
+
+    const face = document.createElement('span');
+    face.className = 'rc-face';
+    face.setAttribute('aria-hidden', 'true');
+
+    const digitsWrap = document.createElement('span');
+    digitsWrap.className = 'nf-digits rc-digits';
+
+    const emptySpan = document.createElement('span');
+    emptySpan.className = 'rc-empty';
+    emptySpan.textContent = '–';
+
+    const unitSpan = document.createElement('span');
+    unitSpan.className = 'rc-unit';
+    unitSpan.textContent = unit;
+
+    face.append(digitsWrap, emptySpan, unitSpan);
+
+    const input = document.createElement('input');
+    input.type = 'number';
+    input.className = 'rc-input session-custom-input';
+    input.inputMode = 'numeric';
+    input.min = String(min);
+    input.max = String(max);
+    input.step = '1';
+    input.placeholder = 'e.g. 20';
+    input.setAttribute('aria-label', label);
+    if (inputId) input.id = inputId;
+    if (describedBy) input.setAttribute('aria-describedby', describedBy);
+
+    const plusBtn = document.createElement('button');
+    plusBtn.type = 'button';
+    plusBtn.className = 'rc-btn rc-plus';
+    plusBtn.setAttribute('aria-label', `Increase ${label.toLowerCase()}`);
+    plusBtn.textContent = '+';
+
+    display.append(face, input);
+    root.append(minusBtn, display, plusBtn);
+
+    // Three fixed columns (hundreds, tens, ones) so the box never jumps
+    // width; leading columns hide below 100 / 10. Each strip holds 0-9
+    // three times so a column can roll either way from its middle copy.
+    const cols = [];
+    const initNum = initial === null || !Number.isFinite(Number(initial))
+      ? 0
+      : clamp(Math.round(Number(initial)), 0, 999);
+    const initDigits = [Math.floor(initNum / 100) % 10, Math.floor(initNum / 10) % 10, initNum % 10];
+    for (let c = 0; c < 3; c++) {
+      const col = document.createElement('span');
+      col.className = 'nf-col rc-col';
+      const strip = document.createElement('span');
+      strip.className = 'nf-strip rc-strip';
+      strip.style.transitionDelay = `${(2 - c) * 45}ms`;
+      strip.style.setProperty('--p', String(10 + initDigits[c]));
+      for (let r = 0; r < 3; r++) {
+        for (let d = 0; d <= 9; d++) {
+          const s = document.createElement('span');
+          s.textContent = String(d);
+          strip.appendChild(s);
+        }
+      }
+      col.appendChild(strip);
+      digitsWrap.appendChild(col);
+      cols.push({ el: col, strip, digit: initDigits[c], pos: 10 + initDigits[c] });
+    }
+
+    let lastValid = initial !== null && Number.isFinite(Number(initial)) && clampStep(Number(initial)) === Math.round(Number(initial))
+      ? Math.round(Number(initial))
+      : null;
+    let scrubbing = false;
+    let holdTimer = 0;
+    let holdDelay = 0;
+    let pointerSteppedAt = 0;
+
+    function parseTyped() {
+      if (!input.value.trim()) return null;
+      const n = Number(input.value);
+      return Number.isFinite(n) ? Math.round(n) : null;
+    }
+
+    function steppedBase() {
+      const typed = parseTyped();
+      if (typed !== null) return clampStep(typed);
+      return lastValid !== null ? lastValid : clampStep(20);
+    }
+
+    function syncDisplay(n) {
+      root.classList.toggle('is-empty', n === null);
+      if (n === null) return;
+      const digits = [Math.floor(n / 100) % 10, Math.floor(n / 10) % 10, n % 10];
+      for (let i = 0; i < 3; i++) {
+        const colState = cols[i];
+        const target = digits[i];
+        const delta = ((target - colState.digit + 15) % 10) - 5;
+        let nextPos = colState.pos + delta;
+        let recentered = false;
+        while (nextPos > 20) { nextPos -= 10; recentered = true; }
+        while (nextPos < 2) { nextPos += 10; recentered = true; }
+        if (recentered) {
+          colState.strip.style.transition = 'none';
+          colState.strip.style.setProperty('--p', String(nextPos));
+          void colState.strip.offsetWidth;
+          colState.strip.style.transition = '';
+        } else {
+          colState.strip.style.setProperty('--p', String(nextPos));
+        }
+        colState.pos = nextPos;
+        colState.digit = target;
+        const hidden = (i === 0 && n < 100) || (i === 1 && n < 10);
+        colState.el.classList.toggle('is-hidden', hidden);
+      }
+    }
+
+    function updateButtons() {
+      const base = steppedBase();
+      minusBtn.disabled = base <= min;
+      plusBtn.disabled = base >= max;
+    }
+
+    function setValue(n, { dispatchInput = false } = {}) {
+      const rounded = Math.round(Number(n));
+      if (!Number.isFinite(rounded)) return;
+      input.value = String(rounded);
+      if (rounded >= min && rounded <= max) lastValid = rounded;
+      syncDisplay(clamp(rounded, 0, 999));
+      updateButtons();
+      if (dispatchInput) input.dispatchEvent(new Event('input', { bubbles: true }));
+      if (typeof onChange === 'function') onChange(rounded);
+    }
+
+    function stepBy(delta) {
+      if (!delta) return;
+      setValue(clampStep(steppedBase() + delta), { dispatchInput: true });
+    }
+
+    function stopHold() {
+      clearTimeout(holdTimer);
+      holdTimer = 0;
+    }
+
+    function armHold(btn, dir) {
+      btn.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0 || btn.disabled) return;
+        e.preventDefault();
+        try { btn.setPointerCapture(e.pointerId); } catch {}
+        stepBy(dir);
+        pointerSteppedAt = Date.now();
+        holdDelay = 380;
+        stopHold();
+        const tick = () => {
+          stepBy(dir);
+          pointerSteppedAt = Date.now();
+          holdDelay = Math.max(45, holdDelay * 0.85);
+          holdTimer = setTimeout(tick, holdDelay);
+        };
+        holdTimer = setTimeout(tick, holdDelay);
+      });
+      const endHold = () => stopHold();
+      btn.addEventListener('pointerup', endHold);
+      btn.addEventListener('pointercancel', endHold);
+      btn.addEventListener('lostpointercapture', endHold);
+      btn.addEventListener('contextmenu', (e) => e.preventDefault());
+      btn.addEventListener('click', () => {
+        if (Date.now() - pointerSteppedAt < 600) return;
+        stepBy(dir);
+      });
+    }
+    armHold(minusBtn, -1);
+    armHold(plusBtn, 1);
+
+    // Drag the number: up increases, down decreases (14px per minute);
+    // releasing with speed flings the value on with momentum.
+    let drag = null;
+    display.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      drag = {
+        id: e.pointerId,
+        startY: e.clientY,
+        startVal: steppedBase(),
+        applied: 0,
+        moved: false,
+        lastY: e.clientY,
+        lastT: performance.now(),
+        vel: 0
+      };
+      try { display.setPointerCapture(e.pointerId); } catch {}
+    });
+    display.addEventListener('pointermove', (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      const now = performance.now();
+      const dt = Math.max(1, now - drag.lastT);
+      const instVel = (drag.lastY - e.clientY) / dt;
+      drag.vel = drag.vel * 0.6 + instVel * 0.4;
+      drag.lastY = e.clientY;
+      drag.lastT = now;
+      const dy = drag.startY - e.clientY;
+      if (!drag.moved && Math.abs(dy) > 7) {
+        drag.moved = true;
+        scrubbing = true;
+        root.classList.add('is-scrubbing');
+        if (document.activeElement === input) input.blur();
+      }
+      if (!drag.moved) return;
+      e.preventDefault();
+      const steps = Math.round(dy / 14);
+      if (steps !== drag.applied) {
+        drag.applied = steps;
+        setValue(clampStep(drag.startVal + steps), { dispatchInput: true });
+      }
+    });
+    function endDrag(e) {
+      if (!drag || e.pointerId !== drag.id) return;
+      const wasScrub = drag.moved;
+      const vel = drag.vel;
+      drag = null;
+      scrubbing = false;
+      root.classList.remove('is-scrubbing');
+      if (wasScrub && Math.abs(vel) > 0.35) {
+        const extra = clamp(Math.round(vel * 9), -40, 40);
+        if (extra) stepBy(extra);
+      }
+    }
+    display.addEventListener('pointerup', endDrag);
+    display.addEventListener('pointercancel', endDrag);
+
+    input.addEventListener('input', () => {
+      const typed = parseTyped();
+      if (typed === null) {
+        syncDisplay(null);
+      } else {
+        if (typed >= min && typed <= max) lastValid = typed;
+        syncDisplay(clamp(typed, 0, 999));
+      }
+      updateButtons();
+    });
+
+    input.addEventListener('keydown', (e) => {
+      const mult = e.shiftKey ? 5 : 1;
+      let delta = 0;
+      if (e.key === 'ArrowUp' || e.key === 'ArrowRight') delta = mult;
+      else if (e.key === 'ArrowDown' || e.key === 'ArrowLeft') delta = -mult;
+      else if (e.key === 'PageUp') delta = 10;
+      else if (e.key === 'PageDown') delta = -10;
+      if (!delta) return;
+      e.preventDefault();
+      stepBy(delta);
+    });
+
+    input.addEventListener('blur', () => {
+      if (scrubbing) return;
+      const typed = parseTyped();
+      syncDisplay(typed !== null ? clamp(typed, 0, 999) : null);
+      updateButtons();
+    });
+
+    if (initial !== null && Number.isFinite(Number(initial))) {
+      input.value = String(Math.round(Number(initial)));
+      syncDisplay(clamp(Math.round(Number(initial)), 0, 999));
+    } else {
+      syncDisplay(null);
+    }
+    updateButtons();
+
+    // Keyboard-only focus border: Tab anywhere arms keyboard modality and
+    // any pointer press disarms it, so mouse clicks never show the border
+    // while Tabbing into the box does (like :focus-visible, Safari-safe).
+    let kbdModality = false;
+    const onWindowKeyDown = (e) => { if (e.key === 'Tab') kbdModality = true; };
+    const onWindowPointerDown = () => {
+      kbdModality = false;
+      root.classList.remove('is-kbd');
+    };
+    window.addEventListener('keydown', onWindowKeyDown, true);
+    window.addEventListener('pointerdown', onWindowPointerDown, true);
+    root.addEventListener('focusin', () => {
+      if (kbdModality) root.classList.add('is-kbd');
+    });
+    root.addEventListener('focusout', (e) => {
+      if (!root.contains(e.relatedTarget)) root.classList.remove('is-kbd');
+    });
+
+    return {
+      element: root,
+      input,
+      setValue,
+      stepBy,
+      getValue: () => input.value,
+      focus: () => { try { input.focus({ preventScroll: true }); } catch {} },
+      destroy: () => {
+        stopHold();
+        window.removeEventListener('keydown', onWindowKeyDown, true);
+        window.removeEventListener('pointerdown', onWindowPointerDown, true);
+      }
+    };
+  }
+
   // === SECTION: Wake Slider ===
 
-  /* Wake slider: GPU scale3d transforms, Gaussian neighbor envelope, throttled writes during drag */
+  /* Wake slider (bencho.dev/blocks/wake-slider, MIT): each bar holds energy
+     from the drag speed when crossed; energy decays every frame so the wake
+     tails off behind the hand. Heights go straight to transforms. */
   function createWakeSlider({ label, iconHtml, min, max, step = 1, value, defaultVal, unit = '', bars, wake = 60, onChange }) {
     const H = 20;
     const totalSteps = Math.max(1, Math.round((max - min) / step));
@@ -593,7 +926,7 @@
     track.setAttribute('aria-label', label);
     track.setAttribute('aria-valuemin', String(min));
     track.setAttribute('aria-valuemax', String(max));
-    track.style.height = `${Math.round(H * 2.5)}px`;
+    track.style.height = `${Math.round(H * 2.6)}px`;
 
     const barEls = [];
     const energy = new Float32Array(barCount);
@@ -689,13 +1022,13 @@
       if (raf || host.prefersReducedMotion()) return;
       let prev = performance.now();
       const run = (now) => {
-        const dt = Math.min(0.033, Math.max(0.001, (now - prev) / 1000));
+        const dt = Math.min(0.05, (now - prev) / 1000);
         prev = now;
         let live = false;
-        const fall = Math.exp(-dt * 7.4);
+        const fall = Math.exp(-dt * 6.5);
         for (let i = 0; i < energy.length; i++) {
           energy[i] *= fall;
-          if (energy[i] < 0.0015) energy[i] = 0;
+          if (energy[i] < 0.002) energy[i] = 0;
           else live = true;
           const b = barEls[i];
           if (b) {
@@ -707,7 +1040,8 @@
               }
             } else {
               barAtRest[i] = 0;
-              const sy = (1 + e * 1.45).toFixed(3);
+              /* up to 2.6 times as tall at full energy */
+              const sy = (1 + e * 1.6).toFixed(3);
               b.style.transform = `translateZ(0) scale3d(1, ${sy}, 1)`;
             }
           }
@@ -717,35 +1051,17 @@
       raf = requestAnimationFrame(run);
     }
 
-    function injectWave(centerPos, strength) {
-      if (host.prefersReducedMotion()) return;
-      const radius = 2.5;
-      const lo = Math.max(0, Math.floor(centerPos - radius * 2));
-      const hi = Math.min(barCount - 1, Math.ceil(centerPos + radius * 2));
-      for (let i = lo; i <= hi; i++) {
-        const d = (i - centerPos) / radius;
-        const gaussian = Math.exp(-0.5 * d * d);
-        const val = strength * gaussian;
-        if (val > energy[i]) energy[i] = val;
-      }
-    }
-
-    function to(f, pxPerSec, immediateEmit = false) {
+    /* move the value to a fraction, waking every bar it passes */
+    function to(f, speed, immediateEmit = false) {
       f = clamp(f, 0, 1);
-      const fromPos = at * (barCount - 1);
+      const fromBar = Math.round(at * (barCount - 1));
       at = f;
-      const toPos = at * (barCount - 1);
+      const toBar = Math.round(at * (barCount - 1));
 
-      const speedNorm = 1 - Math.exp(-pxPerSec / 700);
-      const push = Math.min(1.05, (0.36 + speedNorm * 0.69) * (wake / 60));
-
-      const steps = Math.max(1, Math.ceil(Math.abs(toPos - fromPos)));
-      for (let s = 0; s <= steps; s++) {
-        const t = s / steps;
-        const pos = fromPos + (toPos - fromPos) * t;
-        const trailFactor = 0.72 + 0.28 * t;
-        injectWave(pos, push * trailFactor);
-      }
+      /* how hard: drag speed through a saturating curve, scaled by the knob */
+      const push = (1 - Math.exp(-speed / 900)) * (wake / 60);
+      const lo = Math.min(fromBar, toBar), hi = Math.max(fromBar, toBar);
+      for (let i = lo; i <= hi; i++) energy[i] = Math.max(energy[i], push);
 
       const rawVal = min + f * (max - min);
       const snapped = Math.round(rawVal / step) * step;
@@ -767,38 +1083,23 @@
       pointerId = e.pointerId;
       down = true;
       host.onSliderSweepChange(true);
-      track.classList.add('is-sweeping');
       lastX = e.clientX;
       lastT = performance.now();
       speed = 0;
 
-      const f = frac(e.clientX);
-      to(f, 520, false);
-      injectWave(f * (barCount - 1), Math.min(1.0, 0.85 * (wake / 60)));
+      to(frac(e.clientX), 0, false);
       loop();
     });
 
     track.addEventListener('pointermove', (e) => {
       if (!down || pointerId !== e.pointerId) return;
       const now = performance.now();
-      const dt = Math.max(0.004, (now - lastT) / 1000);
+      const dt = Math.max(0.008, (now - lastT) / 1000);
+      /* speed smoothed so one jittery frame cannot fake a fling */
       const v = Math.abs(e.clientX - lastX) / dt;
-      speed = speed * 0.65 + v * 0.35;
+      speed = speed * 0.5 + v * 0.5;
       lastX = e.clientX;
       lastT = now;
-
-      if (!host.prefersReducedMotion()) {
-        const r = trackRect || track.getBoundingClientRect();
-        const overPx = e.clientX < r.left ? e.clientX - r.left : (e.clientX > r.right ? e.clientX - r.right : 0);
-        if (overPx !== 0) {
-          const shift = Math.sign(overPx) * 5 * (1 - Math.exp(-Math.abs(overPx) / 70));
-          track.classList.add('is-overshooting');
-          track.style.transform = `translate3d(${shift.toFixed(2)}px, 0, 0)`;
-        } else if (track.classList.contains('is-overshooting')) {
-          track.classList.remove('is-overshooting');
-          track.style.transform = '';
-        }
-      }
 
       to(frac(e.clientX), speed, false);
     });
@@ -809,8 +1110,6 @@
       host.onSliderSweepChange(false);
       pointerId = null;
       trackRect = null;
-      track.classList.remove('is-sweeping', 'is-overshooting');
-      track.style.transform = '';
       if (e && typeof e.pointerId === 'number') {
         try { track.releasePointerCapture(e.pointerId); } catch {}
       }
@@ -822,7 +1121,7 @@
     track.addEventListener('pointercancel', stopSweep);
 
     track.addEventListener('keydown', (e) => {
-      const mult = e.shiftKey ? 5 : 1;
+      const mult = e.shiftKey ? 10 : 1;
       const delta = step * mult;
       let next = null;
       if (e.key === 'ArrowRight' || e.key === 'ArrowUp') next = current + delta;
@@ -832,13 +1131,14 @@
       if (next === null) return;
       e.preventDefault();
       const clampedNext = Number(clamp(next, min, max).toFixed(2));
-      to((clampedNext - min) / Math.max(1e-9, max - min), 650, true);
+      /* a key press is a small, quick step: a little wake */
+      to((clampedNext - min) / Math.max(1e-9, max - min), 600, true);
     });
 
     valBtn.addEventListener('click', () => {
       if (current === resetTarget) return;
       const clampedReset = Number(clamp(resetTarget, min, max).toFixed(2));
-      to((clampedReset - min) / Math.max(1e-9, max - min), 520, true);
+      to((clampedReset - min) / Math.max(1e-9, max - min), 600, true);
       valBtn.classList.add('just-reset');
       clearTimeout(resetPulseTimer);
       resetPulseTimer = setTimeout(() => valBtn.classList.remove('just-reset'), 240);
@@ -862,8 +1162,6 @@
           current = nextVal;
           lastEmitted = nextVal;
           paintBars();
-          injectWave(at * (barCount - 1), 0.55);
-          loop();
         }
       },
       destroy() {
@@ -885,6 +1183,7 @@
     createToggle,
     createBeuiTabs,
     createNumberFlow,
+    createRollingCounter,
     createWakeSlider
   };
 })();

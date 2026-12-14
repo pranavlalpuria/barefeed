@@ -260,6 +260,183 @@
   const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
   const prefersReducedMotion = () => Boolean(reducedMotionQuery?.matches);
 
+  // Bencho Watcher eye motion in vanilla JS: one spring turns a point on a
+  // sphere and both eyes read off it, so the far eye shrinks as it turns away.
+  function createEyeWatcher({ root, frameEl = null, isActive = null, pausedSquint = false } = {}) {
+    const eyeGroups = root ? Array.from(root.querySelectorAll('.bf-eye')) : [];
+    const rects = eyeGroups.map((g) => g.querySelector('.bf-eye-rect'));
+    if (eyeGroups.length !== 2 || rects.some((r) => !r)) return null;
+
+    const R = 50;
+    const GAP = 0.19;
+    const TILT = 64;
+    const FOLLOW = 60;
+    const BOUNCE = 30;
+    const eyeScale = 1.55;
+    const eye = { w: 9 * eyeScale, h: 15 * eyeScale * 1.08, r: 4.5 * eyeScale };
+    const gap = GAP * Math.max(1, eyeScale * 0.8);
+    const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+
+    const t = { x: 0, y: 0, vx: 0, vy: 0, tx: 0, ty: 0 };
+    let raf = 0;
+    let prev = 0;
+    let seen = false;
+    let blinkStart = -1e9;
+    let winkStart = -1e9;
+    let blinkTimer = 0;
+    let frameRect = null;
+    let centreX = 0;
+    let centreY = 0;
+
+    const lidAt = (start, now) => {
+      const since = now - start;
+      return since >= 0 && since < 160 ? 1 - 0.9 * Math.sin((since / 160) * Math.PI) : 1;
+    };
+
+    function draw(now) {
+      const as = (v) => Math.asin(clamp(v, -0.92, 0.92));
+      const yaw = as(t.x);
+      const pitch = -as(t.y);
+      const cy = Math.cos(yaw);
+      const sy = Math.sin(yaw);
+      const cp = Math.cos(pitch);
+      const sp = Math.sin(pitch);
+      const tilt = TILT * t.x * t.y;
+      let lidL = lidAt(blinkStart, now);
+      let lidR = Math.min(lidL, lidAt(winkStart, now));
+      if (pausedSquint && document.body.dataset.paused === 'true') {
+        lidL = 0.56;
+        lidR = 0.56;
+      }
+      [-gap, gap].forEach((x0, i) => {
+        const g = eyeGroups[i];
+        const rect = rects[i];
+        const z0 = Math.sqrt(1 - x0 * x0);
+        const x1 = x0 * cy + z0 * sy;
+        const z1 = -x0 * sy + z0 * cy;
+        const y2 = -z1 * sp;
+        const z2 = z1 * cp;
+        const near = clamp(z2, 0, 1);
+        const k = 0.45 + 0.55 * near;
+        const sx = k * (0.7 + 0.3 * near);
+        const w = eye.w * sx;
+        const h = Math.max(0.6, eye.h * k * (i === 0 ? lidL : lidR));
+        rect.setAttribute('x', (-w / 2).toFixed(2));
+        rect.setAttribute('y', (-h / 2).toFixed(2));
+        rect.setAttribute('width', w.toFixed(2));
+        rect.setAttribute('height', h.toFixed(2));
+        rect.setAttribute('rx', Math.min(eye.r, w / 2, h / 2).toFixed(2));
+        g.setAttribute('transform', `translate(${(50 + x1 * R).toFixed(2)} ${(50 + y2 * R).toFixed(2)}) rotate(${tilt.toFixed(2)})`);
+        g.style.opacity = z2 < 0.05 ? '0' : '1';
+      });
+    }
+
+    function tick(now) {
+      if (!seen || document.hidden) { raf = 0; prev = 0; return; }
+      const dt = prev ? Math.min(2.5, (now - prev) / 16.67) : 1;
+      prev = now;
+      if (prefersReducedMotion()) {
+        t.x = t.tx;
+        t.y = t.ty;
+      } else {
+        const k = 0.06;
+        const d = 0.34 - (clamp(BOUNCE, 0, 100) / 100) * 0.22;
+        t.vx += ((t.tx - t.x) * k - t.vx * d) * dt;
+        t.vy += ((t.ty - t.y) * k - t.vy * d) * dt;
+        t.x += t.vx * dt;
+        t.y += t.vy * dt;
+      }
+      draw(now);
+      const lidAnimating = now - blinkStart < 160 || now - winkStart < 160;
+      const settled = Math.abs(t.tx - t.x) < 0.0005 && Math.abs(t.ty - t.y) < 0.0005
+        && Math.abs(t.vx) < 0.0005 && Math.abs(t.vy) < 0.0005 && !lidAnimating;
+      if (settled) { raf = 0; prev = 0; return; }
+      raf = requestAnimationFrame(tick);
+    }
+
+    function start() {
+      if (!raf && seen && !document.hidden) raf = requestAnimationFrame(tick);
+    }
+
+    function refreshRects() {
+      frameRect = frameEl
+        ? frameEl.getBoundingClientRect()
+        : { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight, width: window.innerWidth, height: window.innerHeight };
+      const r = root.getBoundingClientRect();
+      centreX = r.left + r.width / 2;
+      centreY = r.top + r.height / 2;
+    }
+
+    function invalidateRects() { frameRect = null; }
+
+    function aim(e) {
+      if (!seen) { t.tx = 0; t.ty = 0; return; }
+      if (!frameRect) refreshRects();
+      const inside = e.clientX >= frameRect.left && e.clientX <= frameRect.right
+        && e.clientY >= frameRect.top && e.clientY <= frameRect.bottom;
+      if (!inside || (isActive && !isActive())) {
+        t.tx = 0;
+        t.ty = 0;
+        start();
+        return;
+      }
+      const dx = e.clientX - centreX;
+      const dy = e.clientY - centreY;
+      const d = Math.hypot(dx, dy) || 1;
+      const reach = Math.max(60, Math.min(frameRect.width, frameRect.height) * 0.28);
+      const far = Math.min(0.85, Math.tanh(d / reach) * (clamp(FOLLOW, 0, 100) / 100) * 1.5);
+      t.tx = (dx / d) * far;
+      t.ty = (dy / d) * far;
+      start();
+    }
+
+    function rest() { t.tx = 0; t.ty = 0; start(); }
+
+    function scheduleBlink(delay) {
+      clearTimeout(blinkTimer);
+      if (prefersReducedMotion()) return;
+      blinkTimer = setTimeout(() => {
+        if (!document.hidden) { blinkStart = performance.now(); start(); }
+        scheduleBlink(2600 + Math.random() * 3200);
+      }, delay);
+    }
+
+    const io = typeof IntersectionObserver === 'function'
+      ? new IntersectionObserver(([entry]) => {
+        seen = Boolean(entry.isIntersecting);
+        if (seen) { invalidateRects(); start(); } else { t.tx = 0; t.ty = 0; }
+      })
+      : null;
+    if (io) io.observe(root);
+    else seen = true;
+    window.addEventListener('pointermove', aim, { passive: true });
+    document.documentElement.addEventListener('pointerleave', rest);
+    document.addEventListener('visibilitychange', start);
+    window.addEventListener('resize', invalidateRects, { passive: true });
+    document.addEventListener('scroll', invalidateRects, { passive: true, capture: true });
+    root.addEventListener('pointerenter', invalidateRects, { passive: true });
+    if (frameEl) frameEl.addEventListener('pointerleave', rest);
+    if (pausedSquint && typeof MutationObserver === 'function') {
+      new MutationObserver(start).observe(document.body, { attributes: true, attributeFilter: ['data-paused'] });
+    }
+
+    draw(performance.now());
+    scheduleBlink(2200);
+
+    return {
+      pokeBlink() {
+        if (prefersReducedMotion()) return;
+        blinkStart = performance.now();
+        start();
+      },
+      pokeWink() {
+        if (prefersReducedMotion()) return;
+        winkStart = performance.now();
+        start();
+      },
+    };
+  }
+
   function stepSpring(s, target, stiffness, damping, mass, subDt) {
     const accel = ((target - s.pos) * stiffness - s.vel * damping) / mass;
     s.vel += accel * subDt;
@@ -474,6 +651,7 @@
     createToggle,
     createBeuiTabs,
     createNumberFlow,
+    createRollingCounter,
     createWakeSlider
   } = globalThis.BarefeedPopupUI;
 
@@ -1738,7 +1916,11 @@
   const CUSTOM_SESSION_KEY = 'bf_custom_session_min_v1';
   const CUSTOM_SESSION_MIN = S.SESSION_MINUTES_MIN ?? 1;
   const CUSTOM_SESSION_MAX = S.SESSION_MINUTES_MAX ?? 480;
-  const CUSTOM_SESSION_HINT = `Enter ${CUSTOM_SESSION_MIN} to ${CUSTOM_SESSION_MAX} minutes, then press Start or Enter.`;
+  const CUSTOM_SESSION_HINT = `Type ${CUSTOM_SESSION_MIN} to ${CUSTOM_SESSION_MAX} minutes, tap + / −, or drag the number — then Start or Enter.`;
+  let sessionCounter = null;
+  let morphTimer = 0;
+  let morphPillRect = null;
+  let morphing = false;
 
   function getCustomSessionEls() {
     return {
@@ -1746,7 +1928,8 @@
       row: document.getElementById('sessionCustomRow'),
       input: document.getElementById('sessionCustomInput'),
       hint: document.getElementById('sessionCustomHint'),
-      startBtn: document.getElementById('sessionCustomStartBtn')
+      startBtn: document.getElementById('sessionCustomStartBtn'),
+      idleRow: document.getElementById('sessionIdleRow')
     };
   }
 
@@ -1759,33 +1942,123 @@
     if (input) {
       if (message) input.setAttribute('aria-invalid', 'true');
       else input.removeAttribute('aria-invalid');
+      input.closest?.('.rc')?.classList.toggle('is-invalid', Boolean(message));
     }
   }
 
+  function clearSessionMorph() {
+    clearTimeout(morphTimer);
+    morphTimer = 0;
+    morphing = false;
+    const el = sessionCounter?.element;
+    if (!el) return;
+    el.classList.remove('is-morphing');
+    el.style.transition = '';
+    el.style.transform = '';
+    el.style.opacity = '';
+  }
+
+  // The Custom pill morphs in place into the rolling counter (FLIP: the
+  // counter starts at the pill's rect and springs to its own), the other
+  // pills hide, and Start/Cancel sit in the row below. Closing reverses
+  // it back into the pill. Reduced motion skips straight to the end state.
   function closeCustomSessionEditor({ focusBtn = false } = {}) {
-    const { btn, row } = getCustomSessionEls();
-    if (!row || row.hidden) return;
-    row.hidden = true;
-    if (btn) btn.setAttribute('aria-expanded', 'false');
-    setCustomSessionError(null);
-    if (focusBtn && btn) {
-      try { btn.focus({ preventScroll: true }); } catch {}
+    const { btn, row, idleRow } = getCustomSessionEls();
+    if (!row || !idleRow) return;
+    const isOpen = idleRow.classList.contains('is-custom-open');
+    if (row.hidden && !isOpen) return;
+    const counterEl = sessionCounter?.element;
+    const finishClose = () => {
+      row.hidden = true;
+      idleRow.classList.remove('is-custom-open');
+      if (btn) btn.setAttribute('aria-expanded', 'false');
+      setCustomSessionError(null);
+      if (focusBtn && btn) {
+        try { btn.focus({ preventScroll: true }); } catch {}
+      }
+    };
+    if (morphing) {
+      clearSessionMorph();
+      finishClose();
+      return;
     }
+    if (!counterEl || !morphPillRect || prefersReducedMotion() || idleRow.hidden || !isOpen) {
+      finishClose();
+      return;
+    }
+    const from = counterEl.getBoundingClientRect();
+    if (!from.width) {
+      finishClose();
+      return;
+    }
+    const to = morphPillRect;
+    row.hidden = true;
+    morphing = true;
+    const dx = (to.left + to.width / 2) - (from.left + from.width / 2);
+    const dy = (to.top + to.height / 2) - (from.top + from.height / 2);
+    counterEl.classList.add('is-morphing');
+    counterEl.style.transition = 'none';
+    counterEl.style.transform = 'none';
+    counterEl.style.opacity = '';
+    void counterEl.offsetWidth;
+    counterEl.style.transition = '';
+    counterEl.style.transform = `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0) scale(${(to.width / from.width).toFixed(3)}, ${(to.height / from.height).toFixed(3)})`;
+    counterEl.style.opacity = '0.3';
+    clearTimeout(morphTimer);
+    morphTimer = setTimeout(() => { clearSessionMorph(); finishClose(); }, 240);
   }
 
   function openCustomSessionEditor() {
-    const { btn, row, input } = getCustomSessionEls();
-    if (!row || !input) return;
+    const { btn, row, input, idleRow } = getCustomSessionEls();
+    if (!row || !input || !idleRow) return;
     if (!input.value.trim()) {
       try {
         const remembered = S.parseSessionMinutes?.(localStorage.getItem(CUSTOM_SESSION_KEY));
-        if (remembered !== null && remembered !== undefined) input.value = String(remembered);
+        if (remembered !== null && remembered !== undefined) {
+          if (sessionCounter) sessionCounter.setValue(remembered);
+          else input.value = String(remembered);
+        }
       } catch {}
     }
     setCustomSessionError(null);
-    row.hidden = false;
     if (btn) btn.setAttribute('aria-expanded', 'true');
-    try { input.focus({ preventScroll: true }); input.select(); } catch {}
+    const focusInput = () => {
+      if (!idleRow.classList.contains('is-custom-open')) return;
+      try { input.focus({ preventScroll: true }); input.select(); } catch {}
+    };
+    clearSessionMorph();
+    const counterEl = sessionCounter?.element;
+    let fromRect = null;
+    if (counterEl && btn && !prefersReducedMotion() && !idleRow.hidden) {
+      const r = btn.getBoundingClientRect();
+      if (r.width > 0) fromRect = r;
+    }
+    idleRow.classList.add('is-custom-open');
+    row.hidden = false;
+    if (!fromRect || !counterEl) {
+      focusInput();
+      return;
+    }
+    morphPillRect = fromRect;
+    const to = counterEl.getBoundingClientRect();
+    if (!to.width) {
+      focusInput();
+      return;
+    }
+    morphing = true;
+    const dx = (fromRect.left + fromRect.width / 2) - (to.left + to.width / 2);
+    const dy = (fromRect.top + fromRect.height / 2) - (to.top + to.height / 2);
+    counterEl.classList.add('is-morphing');
+    counterEl.style.transition = 'none';
+    counterEl.style.transform = `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0) scale(${(fromRect.width / to.width).toFixed(3)}, ${(fromRect.height / to.height).toFixed(3)})`;
+    counterEl.style.opacity = '0.35';
+    void counterEl.offsetWidth;
+    counterEl.style.transition = '';
+    counterEl.style.transform = '';
+    counterEl.style.opacity = '';
+    clearTimeout(morphTimer);
+    morphTimer = setTimeout(() => clearSessionMorph(), 320);
+    setTimeout(focusInput, 300);
   }
 
   async function startCustomSession() {
@@ -2687,27 +2960,22 @@
       };
       renderSolidIconWake();
 
-      const aboutEyesList = Array.from(aboutEyes.querySelectorAll('.paused-eye'));
-      const aboutPupils = Array.from(aboutEyes.querySelectorAll('.about-pupil'));
-
       const viewBackupEl = document.getElementById('viewBackup');
       const wakeHitTarget = viewBackupEl || aboutWrap;
+      const aboutWatcher = createEyeWatcher({ root: aboutEyes, frameEl: wakeHitTarget });
 
       let cachedWrapRect = null;
       let cachedWakeRect = null;
-      let cachedEyesRect = null;
 
       const refreshAboutRects = () => {
         cachedWrapRect = aboutWrap.getBoundingClientRect();
         cachedWakeRect = aboutWake.getBoundingClientRect();
-        cachedEyesRect = aboutEyes.getBoundingClientRect();
         if (syncWakeCanvasSize(false)) renderSolidIconWake();
       };
 
       const invalidateAboutRects = () => {
         cachedWrapRect = null;
         cachedWakeRect = null;
-        cachedEyesRect = null;
         if (syncWakeCanvasSize(false)) renderSolidIconWake();
       };
       resetAboutFooterRects = invalidateAboutRects;
@@ -2727,38 +2995,19 @@
 
       wakeHitTarget.addEventListener('pointermove', (e) => {
         if (prefersReducedMotion()) return;
-        if (!cachedWrapRect || !cachedWakeRect || !cachedEyesRect) refreshAboutRects();
+        if (!cachedWrapRect || !cachedWakeRect) refreshAboutRects();
         if (e.clientY < cachedWrapRect.top - 8) {
-          if (hoverActive) {
-            hoverActive = false;
-            aboutPupils.forEach((p) => { p.style.transform = 'translate3d(0px, 0px, 0)'; });
-            aboutEyes.style.transform = '';
-          }
+          hoverActive = false;
           return;
         }
         ptrX = ((e.clientX - cachedWakeRect.left) / cachedWakeRect.width) * W;
         ptrY = ((e.clientY - cachedWakeRect.top) / cachedWakeRect.height) * H;
         hoverActive = true;
         if (!raf) raf = requestAnimationFrame(renderSolidIconWake);
-
-        const cx = cachedEyesRect.left + cachedEyesRect.width / 2;
-        const cy = cachedEyesRect.top + cachedEyesRect.height / 2;
-        const dx = e.clientX - cx;
-        const dy = e.clientY - cy;
-        const reach = Math.tanh(Math.hypot(dx, dy) / 70);
-        const angle = Math.atan2(dy, dx);
-        aboutPupils.forEach((p) => {
-          p.style.transform = `translate3d(${(Math.cos(angle) * 19 * reach).toFixed(2)}px, ${(Math.sin(angle) * 20 * reach).toFixed(2)}px, 0)`;
-        });
-        aboutEyes.style.transform = `translate3d(${Math.max(-4, Math.min(4, dx * 0.03)).toFixed(2)}px, ${Math.max(-4, Math.min(4, dy * 0.03)).toFixed(2)}px, 0)`;
       }, { passive: true });
 
       wakeHitTarget.addEventListener('pointerleave', () => {
         hoverActive = false;
-        aboutPupils.forEach((p) => {
-          p.style.transform = 'translate3d(0px, 0px, 0)';
-        });
-        aboutEyes.style.transform = '';
         if (!raf) raf = requestAnimationFrame(renderSolidIconWake);
       });
 
@@ -2768,10 +3017,7 @@
         const rx = ((e.clientX - wakeRect.left) / wakeRect.width) * W;
         const ry = ((e.clientY - wakeRect.top) / wakeRect.height) * H;
         ripples.push({ x: rx, y: ry, radius: 14, strength: 1 });
-        aboutEyesList.forEach((el) => el.style.setProperty('transform', 'scaleY(0.14)'));
-        setTimeout(() => {
-          aboutEyesList.forEach((el) => el.style.removeProperty('transform'));
-        }, 130);
+        aboutWatcher?.pokeBlink();
         if (!raf) raf = requestAnimationFrame(renderSolidIconWake);
       });
     }
@@ -2923,80 +3169,22 @@
 
     const brandMark = document.getElementById('brandMark');
     if (brandMark) {
-      const brandEyes = Array.from(brandMark.querySelectorAll('.paused-eye'));
-      const brandPupils = Array.from(brandMark.querySelectorAll('.brand-pupil'));
-      let blinkTimer = 0;
-
-      function triggerBlink(wink = false) {
-        if (prefersReducedMotion()) return;
-        const cls = wink ? 'is-winking' : 'is-blinking';
-        brandMark.classList.add(cls);
-        setTimeout(() => brandMark.classList.remove(cls), 130);
-      }
-
-      function scheduleNaturalBlink() {
-        clearTimeout(blinkTimer);
-        blinkTimer = setTimeout(() => {
-          if (document.visibilityState === 'visible' && !prefersReducedMotion()) {
-            triggerBlink(false);
-          }
-          scheduleNaturalBlink();
-        }, 3800 + Math.random() * 4200);
-      }
-      scheduleNaturalBlink();
+      const brandWatcher = createEyeWatcher({
+        root: brandMark,
+        isActive: () => !document.body.hasAttribute('data-subview')
+          && !document.body.hasAttribute('data-search')
+          && !document.body.hasAttribute('data-scrolled-tab'),
+        pausedSquint: true,
+      });
 
       brandMark.addEventListener('click', () => {
-        if (prefersReducedMotion()) return;
-        triggerBlink(false);
-        setTimeout(() => triggerBlink(true), 210);
+        if (!brandWatcher || prefersReducedMotion()) return;
+        brandWatcher.pokeBlink();
+        setTimeout(() => brandWatcher.pokeWink(), 210);
       });
 
       brandMark.addEventListener('pointerenter', () => {
-        if (!prefersReducedMotion()) triggerBlink(true);
-      });
-
-      let cachedEyeCenters = null;
-      window.addEventListener('resize', () => { cachedEyeCenters = null; }, { passive: true });
-
-      document.addEventListener('pointermove', (e) => {
-        if (prefersReducedMotion()) return;
-        if (
-          document.body.hasAttribute('data-subview') ||
-          document.body.hasAttribute('data-search') ||
-          document.body.hasAttribute('data-scrolled-tab')
-        ) return;
-
-        if (!cachedEyeCenters) {
-          const centers = brandEyes.map((eyeEl) => {
-            const r = eyeEl.getBoundingClientRect();
-            return r.width ? { cx: r.left + r.width / 2, cy: r.top + r.height / 2 } : null;
-          });
-          if (centers.some((c) => !c)) return;
-          cachedEyeCenters = centers;
-        }
-
-        cachedEyeCenters.forEach((c, idx) => {
-          const pupil = brandPupils[idx];
-          if (!pupil) return;
-          const dx = e.clientX - c.cx;
-          const dy = e.clientY - c.cy;
-          const rawDist = Math.hypot(dx, dy);
-          if (rawDist < 0.5) {
-            pupil.style.transform = 'translate3d(0px, 0px, 0)';
-            return;
-          }
-          const angle = Math.atan2(dy, dx);
-          const reach = Math.tanh(rawDist / 95);
-          const tx = (Math.cos(angle) * 6.2 * reach).toFixed(2);
-          const ty = (Math.sin(angle) * 6.8 * reach).toFixed(2);
-          pupil.style.transform = `translate3d(${tx}px, ${ty}px, 0)`;
-        });
-      }, { passive: true });
-
-      document.documentElement.addEventListener('pointerleave', () => {
-        brandPupils.forEach((p) => {
-          p.style.transform = 'translate3d(0px, 0px, 0)';
-        });
+        brandWatcher?.pokeWink();
       });
     }
 
@@ -3196,6 +3384,22 @@
         } catch {}
       });
     });
+
+    const sessionCustomMount = document.getElementById('sessionCustomCounterMount');
+    if (sessionCustomMount && typeof createRollingCounter === 'function' && !sessionCounter) {
+      let rememberedInitial = null;
+      try { rememberedInitial = S.parseSessionMinutes?.(localStorage.getItem(CUSTOM_SESSION_KEY)); } catch {}
+      sessionCounter = createRollingCounter({
+        label: 'Minutes',
+        min: CUSTOM_SESSION_MIN,
+        max: CUSTOM_SESSION_MAX,
+        initial: rememberedInitial,
+        unit: 'min',
+        inputId: 'sessionCustomInput',
+        describedBy: 'sessionCustomHint'
+      });
+      sessionCustomMount.appendChild(sessionCounter.element);
+    }
 
     const sessionCustomBtn = document.getElementById('sessionCustomBtn');
     const sessionCustomRow = document.getElementById('sessionCustomRow');
@@ -3608,7 +3812,9 @@
       const prevSettings = typeof structuredClone === 'function'
         ? structuredClone(settings)
         : JSON.parse(JSON.stringify(settings));
-      settings = S.sanitizeSettings(parsed);
+      // Merge over current settings so a partial backup cannot reset every
+      // other setting to defaults (sanitize fills missing keys with defaults).
+      settings = S.sanitizeSettings({ ...settings, ...parsed });
       clearPresetSnapshot();
       persistPopupSettings(settings, true);
       syncUI();

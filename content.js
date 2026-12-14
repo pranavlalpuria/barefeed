@@ -104,6 +104,10 @@
 
   let rawTitle = document.title || '';
   let isUpdatingTitle = false;
+  // Last title we wrote ourselves. The title watcher also fires for our own
+  // writes (async, after isUpdatingTitle clears); without this it overwrites
+  // the saved original with the stripped title and the count is lost.
+  let lastOwnTitleWrite = '';
   let titleObserver = null;
   let observedTitleEl = null;
   let domObserver = null;
@@ -767,8 +771,14 @@
 
     if (document.title !== target) {
       isUpdatingTitle = true;
+      lastOwnTitleWrite = target;
       document.title = target;
       isUpdatingTitle = false;
+      // Clear after the watcher delivery for this write (queued microtask)
+      // so a later identical title set by X itself is still processed.
+      queueMicrotask(() => {
+        if (lastOwnTitleWrite === target) lastOwnTitleWrite = '';
+      });
     }
   }
 
@@ -778,6 +788,9 @@
       titleObserver = null;
     }
     observedTitleEl = null;
+    // Instant OFF: put X's original title (with unread count) back.
+    if (rawTitle && document.title !== rawTitle) document.title = rawTitle;
+    lastOwnTitleWrite = '';
   }
 
   function attachTitleObserver() {
@@ -793,10 +806,9 @@
     rawTitle = document.title;
     syncDocumentTitle();
     titleObserver = new MutationObserver(() => {
-      if (!isUpdatingTitle) {
-        rawTitle = document.title;
-        syncDocumentTitle();
-      }
+      if (isUpdatingTitle || document.title === lastOwnTitleWrite) return;
+      rawTitle = document.title;
+      syncDocumentTitle();
     });
     titleObserver.observe(titleEl, { childList: true, characterData: true, subtree: true });
   }

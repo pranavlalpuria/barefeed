@@ -1443,7 +1443,6 @@
   const areaSet = (area, payload) => storageCall(area, 'set', payload, false);
 
   const SETTINGS_UPDATED_AT_KEY = 'barefeedSettingsUpdatedAt';
-  let lastEmittedSettingsJson = '';
 
   async function getSettings() {
     const keys = [STORAGE_KEY, SETTINGS_UPDATED_AT_KEY];
@@ -1564,6 +1563,9 @@
 
   function onSettingsChanged(callback) {
     if (!extApi?.storage?.onChanged) return;
+    // Per-listener dedupe memory: a shared variable let the first listener
+    // mark a change as sent and starve every later listener.
+    let lastEmittedSettingsJson = '';
     extApi.storage.onChanged.addListener((changes, areaName) => {
       if ((areaName === 'sync' || areaName === 'local') && changes[STORAGE_KEY]) {
         const sanitized = sanitizeSettings(changes[STORAGE_KEY].newValue);

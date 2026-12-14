@@ -17,8 +17,13 @@
           </svg>
         </button>
         <span id="brandMark" class="paused-eyes" aria-hidden="true">
-          <span class="paused-eye"><span class="paused-pupil brand-pupil"></span></span>
-          <span class="paused-eye"><span class="paused-pupil brand-pupil"></span></span>
+          <svg class="bf-eyes-svg" viewBox="0 0 100 100" aria-hidden="true" focusable="false">
+            <defs><clipPath id="bfEyeClipBrand"><rect x="0" y="0" width="100" height="100"/></clipPath></defs>
+            <g clip-path="url(#bfEyeClipBrand)">
+              <g class="bf-eye" transform="translate(38.22 50) rotate(0)"><rect class="bf-eye-rect" x="-6.81" y="-12.36" width="13.62" height="24.72" rx="6.81"/></g>
+              <g class="bf-eye" transform="translate(61.78 50) rotate(0)"><rect class="bf-eye-rect" x="-6.81" y="-12.36" width="13.62" height="24.72" rx="6.81"/></g>
+            </g>
+          </svg>
         </span>
         <div class="brand-wrap">
           <div class="brand-title-row">
@@ -124,19 +129,15 @@
                 <button class="session-pill" type="button" data-session-min="30">30m</button>
                 <button id="sessionCustomBtn" class="session-pill" type="button" aria-expanded="false" aria-controls="sessionCustomRow">Custom</button>
               </div>
+              <div id="sessionCustomCounterMount"></div>
             </div>
 
             <div id="sessionCustomRow" class="session-custom-row" hidden>
-              <label class="session-custom-field">
-                <span class="session-custom-label">Minutes</span>
-                <input id="sessionCustomInput" class="session-custom-input" type="number" inputmode="numeric" min="1" max="480" step="1" placeholder="e.g. 20" aria-describedby="sessionCustomHint">
-                <span class="session-custom-unit">min</span>
-              </label>
               <div class="session-pills">
                 <button id="sessionCustomStartBtn" class="session-pill is-primary" type="button">Start</button>
                 <button id="sessionCustomCancelBtn" class="session-pill" type="button">Cancel</button>
               </div>
-              <p id="sessionCustomHint" class="session-custom-hint">Enter 1 to 480 minutes, then press Start or Enter.</p>
+              <p id="sessionCustomHint" class="session-custom-hint">Type 1 to 480 minutes, tap + / −, or drag the number — then Start or Enter.</p>
             </div>
 
             <div id="sessionActiveRow" class="session-row" hidden>
@@ -391,8 +392,13 @@
       <div id="settingsAboutFooter" class="settings-about-footer">
         <canvas id="aboutWakeCanvas" class="settings-about-wake" aria-hidden="true"></canvas>
         <span id="aboutEyes" class="paused-eyes settings-about-icon" aria-hidden="true">
-          <span class="paused-eye"><span class="paused-pupil about-pupil"></span></span>
-          <span class="paused-eye"><span class="paused-pupil about-pupil"></span></span>
+          <svg class="bf-eyes-svg" viewBox="0 0 100 100" aria-hidden="true" focusable="false">
+            <defs><clipPath id="bfEyeClipAbout"><rect x="0" y="0" width="100" height="100"/></clipPath></defs>
+            <g clip-path="url(#bfEyeClipAbout)">
+              <g class="bf-eye" transform="translate(38.22 50) rotate(0)"><rect class="bf-eye-rect" x="-6.81" y="-12.36" width="13.62" height="24.72" rx="6.81"/></g>
+              <g class="bf-eye" transform="translate(61.78 50) rotate(0)"><rect class="bf-eye-rect" x="-6.81" y="-12.36" width="13.62" height="24.72" rx="6.81"/></g>
+            </g>
+          </svg>
         </span>
         <span class="settings-about-name">Barefeed</span>
         <span id="settingsVersion" class="settings-about-version"></span>

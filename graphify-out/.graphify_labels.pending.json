@@ -6,17 +6,12 @@
   "4": "x-timeline.js",
   "5": "createWakeSlider",
   "6": "schema.js",
-  "7": "setupListeners",
+  "7": "createRollingCounter",
   "8": "x-landmarks.js",
   "9": "background.js",
   "10": "session.js",
   "11": "Barefeed Design Rules",
-  "12": "initAboutFooter",
+  "12": "createEyeWatcher",
   "13": "PRIVACY.md",
-  "14": "clipboard-main.js",
-  "15": "renderGlobalSearch",
-  "16": "saveSetting",
-  "17": "renderCustomizedView",
-  "18": "initStaticControls",
-  "19": "scheduleNaturalBlink"
+  "14": "clipboard-main.js"
 }
