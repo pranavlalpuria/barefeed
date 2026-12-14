@@ -2293,10 +2293,31 @@ html.bf-kbd .diag-textarea:focus {
 .feedback-toast-action:active { transform: scale(0.95); }
 .feedback-toast-action:focus-visible { outline: 2px solid var(--bw-toast-ink); outline-offset: 2px; }
 
+/* Theme flip (popup.js applyTheme): the old theme blurs and fades out
+   while the new theme fades in from blur. 320ms / 10px fits the small
+   popup; reduced-motion and older browsers skip this entirely in JS. */
 ::view-transition-old(root),
 ::view-transition-new(root) {
-  animation-duration: 180ms;
+  animation-duration: 320ms;
   animation-timing-function: var(--ease-out);
+  animation-fill-mode: both;
+  mix-blend-mode: normal;
+}
+::view-transition-old(root) {
+  animation-name: bf-theme-blur-out;
+  z-index: 1;
+}
+::view-transition-new(root) {
+  animation-name: bf-theme-blur-in;
+  z-index: 2;
+}
+@keyframes bf-theme-blur-out {
+  from { filter: blur(0px); opacity: 1; }
+  to { filter: blur(10px); opacity: 0; }
+}
+@keyframes bf-theme-blur-in {
+  from { filter: blur(10px); opacity: 0; }
+  to { filter: blur(0px); opacity: 1; }
 }
 
 @media (prefers-reduced-transparency: reduce) {
