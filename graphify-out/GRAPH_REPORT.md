@@ -1,7 +1,7 @@
 # Graph Report - honolulu  (2026-12-14)
 
 ## Corpus Check
-- 17 files · ~60,322 words
+- 17 files · ~60,432 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 3 file(s) not represented in the graph (top: (none) 2, .woff2 1)
 
@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `fb30ac19`
+- Built from commit: `2603be73`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -34,24 +34,24 @@
 2. `saveSetting()` - 22 edges
 3. `syncZoomListeners()` - 19 edges
 4. `onDomTick()` - 18 edges
-5. `renderGlobalSearch()` - 15 edges
+5. `classifyTimelineCells()` - 15 edges
 6. `initStaticControls()` - 15 edges
-7. `classifyTimelineCells()` - 15 edges
+7. `renderGlobalSearch()` - 15 edges
 8. `zoomAt()` - 14 edges
-9. `createWakeSlider()` - 13 edges
-10. `renderItemRow()` - 13 edges
+9. `renderItemRow()` - 13 edges
+10. `resetViewportZoom()` - 13 edges
 
 ## Surprising Connections (you probably didn't know these)
+- `Fixed` --references--> `cleanTrackingUrl()`  [INFERRED]
+  CHANGELOG.md → url-cleaner.js
+- `8. Code Simplicity, Conciseness & Pre-Finish Self-Check` --references--> `replaceSvgContent()`  [INFERRED]
+  AGENTS.md → popup.js
 - `0. Project File Map (Read Only What You Need)` --references--> `onDomTick()`  [INFERRED]
   AGENTS.md → content.js
 - `4. X.com Performance & Zero-Jank Engineering` --references--> `onDomTick()`  [INFERRED]
   AGENTS.md → content.js
-- `8. Code Simplicity, Conciseness & Pre-Finish Self-Check` --references--> `replaceSvgContent()`  [INFERRED]
-  AGENTS.md → popup.js
 - `0. Project File Map (Read Only What You Need)` --references--> `parseMessage()`  [INFERRED]
   AGENTS.md → schema.js
-- `Fixed` --references--> `cleanTrackingUrl()`  [INFERRED]
-  CHANGELOG.md → url-cleaner.js
 
 ## Import Cycles
 - None detected.

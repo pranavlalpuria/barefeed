@@ -743,17 +743,30 @@ html[data-bf-enabled="true"][data-bf-route="home"][data-bf-feed-mode="following-
 }
 
 /* Barefeed-initiated feed-tab switches (x-timeline.js clickFeedTab sets
-   data-bf-feed-switching around its own click): drop X's panel cross-fade
-   and tab-underline slide so auto-Following, the Following-only bounce,
-   and the restore click land instantly instead of flashing a dimmed,
-   frozen timeline. Manual tab taps are untouched. The flag clears within
-   a frame or two, so this only ever covers the switch itself. */
+   data-bf-feed-switching around its own click): X dims the outgoing
+   timeline panel to a greyed inactive state and holds it frozen while the
+   incoming feed loads, then snaps to the new panel. That held dim is not
+   a CSS transition, so also force the panels back to full opacity for
+   the switch window: the old feed stays bright until X swaps in the new
+   one. Transitions are dropped too so the tab underline and any panel
+   fade-in land instantly. Manual tab taps are untouched. Barefeed's own
+   hidden-row rules outrank the opacity force (higher specificity), so
+   nothing Barefeed hides reappears during the window. */
 html[data-bf-feed-switching="true"] main header [role="tablist"] [role="tab"],
 html[data-bf-feed-switching="true"] main header [role="tablist"] [role="tab"] *,
 html[data-bf-feed-switching="true"] main [role="tabpanel"],
 html[data-bf-feed-switching="true"] main section {
   transition: none !important;
   animation: none !important;
+}
+
+html[data-bf-feed-switching="true"] main section,
+html[data-bf-feed-switching="true"] main section *,
+html[data-bf-feed-switching="true"] main [role="tabpanel"],
+html[data-bf-feed-switching="true"] main [role="tabpanel"] *,
+html[data-bf-feed-switching="true"] main header ~ div,
+html[data-bf-feed-switching="true"] main header ~ div * {
+  opacity: 1 !important;
 }
 
 /* Timeline & Post Borders */

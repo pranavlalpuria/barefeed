@@ -437,13 +437,16 @@ const USER_CONTENT_LINK_EXCLUDE_SEL = '[data-testid="tweetText"], [data-testid="
   }
 
   // Barefeed-initiated tab clicks (auto-Following, Following-only bounce,
-  // restore to For You) must land instantly: X cross-fades the old timeline
-  // to a dimmed "inactive" panel and slides the tab underline, which reads
-  // as a grey flash plus freeze when we click on the user's behalf. Flag
-  // the root around our click so styles.css drops those transitions for
-  // this switch only; manual tab taps keep X's native animation. The flag
-  // self-cleans after the switch has painted (double rAF), with a timeout
-  // fallback if rAF stalls in a background tab.
+  // restore to For You) must land instantly: X dims the old timeline panel
+  // to a greyed "inactive" state and holds it frozen while the incoming
+  // feed loads, then snaps to the new panel — a grey flash plus freeze
+  // when we click on the user's behalf (measured in screen recordings:
+  // instant dim, ~0.5s frozen hold, hard swap). Dropping CSS transitions
+  // alone does not help because the dim is a held state, not a transition.
+  // Flag the root around our click so styles.css keeps the panels at full
+  // opacity with no transitions until the swap has had time to land;
+  // manual tab taps keep X's native behavior. The flag lasts a fixed
+  // window (refreshed by retry clicks) and always self-cleans.
   function clickFeedTab(tab) {
     const root = document.documentElement;
     root.dataset.bfFeedSwitching = 'true';
@@ -451,15 +454,8 @@ const USER_CONTENT_LINK_EXCLUDE_SEL = '[data-testid="tweetText"], [data-testid="
     feedSwitchClearTimer = setTimeout(() => {
       feedSwitchClearTimer = 0;
       delete root.dataset.bfFeedSwitching;
-    }, 400);
+    }, 2000);
     tab.click();
-    requestAnimationFrame(() => requestAnimationFrame(() => {
-      if (feedSwitchClearTimer) {
-        clearTimeout(feedSwitchClearTimer);
-        feedSwitchClearTimer = 0;
-        delete root.dataset.bfFeedSwitching;
-      }
-    }));
   }
 
   function maybeSwitchToFollowing() {
