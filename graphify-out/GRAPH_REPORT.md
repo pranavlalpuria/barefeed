@@ -1,17 +1,17 @@
-# Graph Report - el-paso  (2026-12-14)
+# Graph Report - honolulu  (2026-12-14)
 
 ## Corpus Check
-- 18 files · ~67,484 words
+- 17 files · ~60,322 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 3 file(s) not represented in the graph (top: (none) 2, .woff2 1)
 
 ## Summary
-- 413 nodes · 910 edges · 14 communities (12 shown, 2 thin omitted)
-- Extraction: 87% EXTRACTED · 13% INFERRED · 0% AMBIGUOUS · INFERRED: 120 edges (avg confidence: 0.86)
+- 366 nodes · 800 edges · 13 communities (11 shown, 2 thin omitted)
+- Extraction: 87% EXTRACTED · 13% INFERRED · 0% AMBIGUOUS · INFERRED: 107 edges (avg confidence: 0.87)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `8779b4e9`
+- Built from commit: `fb30ac19`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -25,43 +25,42 @@
 - schema.js
 - x-landmarks.js
 - background.js
-- session.js
 - Barefeed Design Rules
 - createEyeWatcher
 - PRIVACY.md
 
 ## God Nodes (most connected - your core abstractions)
-1. `setupListeners()` - 33 edges
+1. `setupListeners()` - 28 edges
 2. `saveSetting()` - 22 edges
 3. `syncZoomListeners()` - 19 edges
 4. `onDomTick()` - 18 edges
-5. `initStaticControls()` - 17 edges
-6. `renderGlobalSearch()` - 15 edges
+5. `renderGlobalSearch()` - 15 edges
+6. `initStaticControls()` - 15 edges
 7. `classifyTimelineCells()` - 15 edges
 8. `zoomAt()` - 14 edges
-9. `renderItemRow()` - 13 edges
-10. `resetViewportZoom()` - 13 edges
+9. `createWakeSlider()` - 13 edges
+10. `renderItemRow()` - 13 edges
 
 ## Surprising Connections (you probably didn't know these)
-- `8. Code Simplicity, Conciseness & Pre-Finish Self-Check` --references--> `replaceSvgContent()`  [INFERRED]
-  AGENTS.md → popup.js
-- `Fixed` --references--> `cleanTrackingUrl()`  [INFERRED]
-  CHANGELOG.md → url-cleaner.js
 - `0. Project File Map (Read Only What You Need)` --references--> `onDomTick()`  [INFERRED]
   AGENTS.md → content.js
 - `4. X.com Performance & Zero-Jank Engineering` --references--> `onDomTick()`  [INFERRED]
   AGENTS.md → content.js
+- `8. Code Simplicity, Conciseness & Pre-Finish Self-Check` --references--> `replaceSvgContent()`  [INFERRED]
+  AGENTS.md → popup.js
 - `0. Project File Map (Read Only What You Need)` --references--> `parseMessage()`  [INFERRED]
   AGENTS.md → schema.js
+- `Fixed` --references--> `cleanTrackingUrl()`  [INFERRED]
+  CHANGELOG.md → url-cleaner.js
 
 ## Import Cycles
 - None detected.
 
-## Communities (14 total, 2 thin omitted)
+## Communities (13 total, 2 thin omitted)
 
 ### Community 0 - "popup.js"
-Cohesion: 0.06
-Nodes (99): applySubviewStack(), applyTheme(), attachNavDragReorder(), buildPresetSummary(), cancelShortcutRecording(), clearActiveTabBindings(), clearAllTipDismissals(), clearBindingList() (+91 more)
+Cohesion: 0.07
+Nodes (89): applySubviewStack(), applyTheme(), attachNavDragReorder(), buildPresetSummary(), cancelShortcutRecording(), clearActiveTabBindings(), clearAllTipDismissals(), clearBindingList() (+81 more)
 
 ### Community 1 - "content.js"
 Cohesion: 0.06
@@ -77,27 +76,23 @@ Nodes (31): action, default_icon, default_popup, default_title, background, serv
 
 ### Community 4 - "x-timeline.js"
 Cohesion: 0.11
-Nodes (25): blurKindOf(), classifyNonTweetCell(), classifyTimelineCells(), computeIsPromotedCell(), computeIsRepostTweet(), findFeedTabs(), getSocialContextSvg(), getSvgIconName() (+17 more)
+Nodes (26): blurKindOf(), classifyNonTweetCell(), classifyTimelineCells(), clickFeedTab(), computeIsPromotedCell(), computeIsRepostTweet(), findFeedTabs(), getSocialContextSvg() (+18 more)
 
 ### Community 5 - "createWakeSlider"
-Cohesion: 0.10
-Nodes (33): 0. Project File Map (Read Only What You Need), createBeuiTabs(), animateIndicator(), applyIndicatorRect(), setValue(), syncIndicator(), createNumberFlow(), createRollingCounter() (+25 more)
+Cohesion: 0.13
+Nodes (23): 0. Project File Map (Read Only What You Need), createBeuiTabs(), animateIndicator(), applyIndicatorRect(), setValue(), syncIndicator(), createNumberFlow(), createToggle() (+15 more)
 
 ### Community 6 - "schema.js"
-Cohesion: 0.13
-Nodes (16): getSessionState(), getSettings(), migrateModeName(), onSessionStateChanged(), onSettingsChanged(), parseMessage(), parseSessionMinutes(), sanitizeBoolMap() (+8 more)
+Cohesion: 0.16
+Nodes (10): getSettings(), migrateModeName(), onSettingsChanged(), parseMessage(), sanitizeBoolMap(), sanitizeQuickToggles(), sanitizeSettings(), sanitizeShortcut() (+2 more)
 
 ### Community 8 - "x-landmarks.js"
 Cohesion: 0.19
 Nodes (13): getPrimaryNav(), getRouteName(), getSvgIconName(), hashString32(), identifyNavKey(), identifySidebarCard(), isDarkBackgroundColor(), isFooterNav() (+5 more)
 
 ### Community 9 - "background.js"
-Cohesion: 0.32
-Nodes (12): coveredSeconds(), ensureSessionAlarm(), extendSession(), finalizeSession(), handleSessionExpiryTick(), hasNoOpenXTab(), queueSessionUpdate(), recordActiveTime() (+4 more)
-
-### Community 10 - "session.js"
-Cohesion: 0.36
-Nodes (12): dismissSessionCurtain(), flushDailySeconds(), formatTodayDuration(), handleSessionExpired(), init(), isComposerFocused(), noteTickStarted(), sendCurtainAction() (+4 more)
+Cohesion: 0.83
+Nodes (3): refreshToolbarState(), syncInitialBadge(), updateToolbarState()
 
 ### Community 11 - "Barefeed Design Rules"
 Cohesion: 0.29
@@ -113,17 +108,17 @@ Nodes (11): createEyeWatcher(), aim(), draw(), refreshRects(), rest(), scheduleB
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `0. Project File Map (Read Only What You Need)` connect `createWakeSlider` to `content.js`, `schema.js`?**
-  _High betweenness centrality (0.149) - this node is a cross-community bridge._
+- **Why does `8. Code Simplicity, Conciseness & Pre-Finish Self-Check` connect `content.js` to `popup.js`?**
+  _High betweenness centrality (0.144) - this node is a cross-community bridge._
 - **Are the 18 inferred relationships involving `syncZoomListeners()` (e.g. with `zoom.js` and `endMouseDrag()`) actually correct?**
   _`syncZoomListeners()` has 18 INFERRED edges - model-reasoned connections that need verification._
 - **Should `popup.js` be split into smaller, more focused modules?**
-  _Cohesion score 0.06198019801980198 - nodes in this community are weakly interconnected._
-- **Why does `8. Code Simplicity, Conciseness & Pre-Finish Self-Check` connect `content.js` to `popup.js`?**
-  _High betweenness centrality (0.123) - this node is a cross-community bridge._
+  _Cohesion score 0.06813186813186813 - nodes in this community are weakly interconnected._
+- **Why does `replaceSvgContent()` connect `popup.js` to `content.js`?**
+  _High betweenness centrality (0.143) - this node is a cross-community bridge._
 - **Are the 12 inferred relationships involving `onDomTick()` (e.g. with `0. Project File Map (Read Only What You Need)` and `4. X.com Performance & Zero-Jank Engineering`) actually correct?**
   _`onDomTick()` has 12 INFERRED edges - model-reasoned connections that need verification._
 - **Should `content.js` be split into smaller, more focused modules?**
   _Cohesion score 0.06196291270918137 - nodes in this community are weakly interconnected._
-- **Why does `replaceSvgContent()` connect `popup.js` to `content.js`?**
-  _High betweenness centrality (0.122) - this node is a cross-community bridge._
+- **Why does `0. Project File Map (Read Only What You Need)` connect `createWakeSlider` to `content.js`, `schema.js`?**
+  _High betweenness centrality (0.137) - this node is a cross-community bridge._

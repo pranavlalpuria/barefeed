@@ -3,7 +3,7 @@ Version: 1.0.0 (Manifest V3 for x.com and twitter.com)
 Supports both X.com's modern Tailwind/xds ("xweb") UI and classic X/Twitter UI.
 
 ================================================================================
-1. MODES, COCKPIT & SESSION TOOLS
+1. MODES & COCKPIT TOOLS
 ================================================================================
 - Preset Modes:
   * Bare (Default clean baseline; forks into "My Setup" on personal tweaks)
@@ -12,7 +12,6 @@ Supports both X.com's modern Tailwind/xds ("xweb") UI and classic X/Twitter UI.
   * My Setup (Auto-saved snapshot of your custom configuration)
 - Live Mode Hover Preview: Hovering a mode in the popup previews it live on X.com and reverts cleanly on mouseleave.
 - Quick Toggle Grid (Home Tab): Pin up to 6 favorite switches in a 2-column grid with live state sub-labels and drag-to-reorder editing.
-- Focus Session Timer: Start timed X.com sessions with a live counter ("Session · Nm today"), configurable "During a session" mode, and an optional Calm Session curtain when time is up.
 - Feature Spotlight Card: Context-aware Home card surfacing up to 5 discoverable features with < 1 / 5 > navigation.
 - Keyboard Shortcuts:
   * Custom Zen Mode / extension shortcut (configurable in Settings -> Keyboard Shortcuts)

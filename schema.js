@@ -15,7 +15,6 @@
    * @typedef {'never' | 'on-hover' | 'always'} NavLabelsMode
    * @typedef {'compact' | 'standard' | 'relaxed'} NavSpacingMode
    * @typedef {'bare' | 'paper' | 'quiet' | 'custom'} ActiveMode
-   * @typedef {'none' | 'bare' | 'paper' | 'quiet'} SessionMode
    *
    * @typedef {{
    *   enabled: boolean,
@@ -30,11 +29,6 @@
    * @typedef {{ type: 'BF_THEME_HINT', isDark: boolean }} ThemeHintMessage
    * @typedef {{ type: 'BF_TOGGLE_TOAST', enabled: boolean }} ToggleToastMessage
    * @typedef {{ type: 'BF_GET_DIAGNOSTICS' }} GetDiagnosticsMessage
-   * @typedef {{ type: 'BF_START_SESSION', minutes: number, mode?: string }} StartSessionMessage
-   * @typedef {{ type: 'BF_EXTEND_SESSION', minutes: number }} ExtendSessionMessage
-   * @typedef {{ type: 'BF_END_SESSION' }} EndSessionMessage
-   * @typedef {{ type: 'BF_CLOSE_TAB' }} CloseTabMessage
-   * @typedef {{ type: 'BF_RECORD_ACTIVE_TIME', start: number, end: number }} RecordActiveTimeMessage
    * @typedef {{
    *   type: 'BF_PREVIEW_MODE',
    *   mode: ActiveMode,
@@ -45,11 +39,6 @@
    *   ThemeHintMessage |
    *   ToggleToastMessage |
    *   GetDiagnosticsMessage |
-   *   StartSessionMessage |
-   *   ExtendSessionMessage |
-   *   EndSessionMessage |
-   *   CloseTabMessage |
-   *   RecordActiveTimeMessage |
    *   PreviewModeMessage |
    *   ClearPreviewMessage
    * } BarefeedMessage
@@ -113,11 +102,6 @@
   const KNOWN_NAV_KEY = 'barefeedKnownNav';
   const NEW_NAV_NOTICE_KEY = 'barefeedNewNavNotice';
   const OS_DARK_KEY = 'barefeedOsDark';
-  const SESSION_STATE_KEY = 'barefeedSessionState';
-  // Typed "Custom" session lengths must stay sensible: 1 minute to 8 hours.
-  // The preset pills (10m / 15m / 30m) sit well inside this range.
-  const SESSION_MINUTES_MIN = 1;
-  const SESSION_MINUTES_MAX = 480;
   const SPOTLIGHT_ACK_KEY = 'barefeedSpotlightAck';
   const CACHE_KEY = 'bf_settings_cache_v1';
   const THEME_CACHE_KEY = 'bf_popup_theme_v1';
@@ -173,7 +157,6 @@
     { key: 'navOrder', type: 'array', tab: null, group: null, default: () => [], presettable: false, trackCustomized: true },
     { key: 'hiddenSidebarKeys', type: 'boolMap', tab: null, group: null, default: () => ({ ...DEFAULT_HIDDEN_SIDEBAR }), presettable: false, trackCustomized: true },
     { key: 'activeMode', type: 'enum', tab: null, group: null, default: 'bare', options: ['bare', 'paper', 'quiet', 'custom'], presettable: false, trackCustomized: false },
-    { key: 'sessionMode', type: 'enum', tab: null, group: null, default: 'none', options: ['none', 'bare', 'paper', 'quiet'], presettable: false, trackCustomized: false },
 
     // ======================= FEED =======================
     {
@@ -1179,7 +1162,6 @@
       delete raw.hideRetweetCount;
 
       if (typeof raw.activeMode === 'string') raw.activeMode = migrateModeName(raw.activeMode);
-      if (typeof raw.sessionMode === 'string') raw.sessionMode = migrateModeName(raw.sessionMode);
       if (Array.isArray(raw.quickToggles)) {
         const keyMap = {
           hideRightSidebar: 'showRightSidebar',
@@ -1343,22 +1325,6 @@
   }
 
   /**
-   * Accepts only a whole number of minutes inside the allowed custom range.
-   * Used by the popup's Custom session field and by message parsing below,
-   * so both sides agree on what "valid minutes" means.
-   * @param {unknown} value
-   * @returns {number | null} Rounded minutes, or null when invalid.
-   */
-  function parseSessionMinutes(value) {
-    if (typeof value !== 'number' && typeof value !== 'string') return null;
-    const minutes = typeof value === 'string' && value.trim() === ''
-      ? NaN
-      : Math.round(Number(value));
-    if (!Number.isFinite(minutes) || minutes < SESSION_MINUTES_MIN || minutes > SESSION_MINUTES_MAX) return null;
-    return minutes;
-  }
-
-  /**
    * Validates and narrows an incoming runtime message into the BarefeedMessage union.
    * @param {unknown} raw
    * @returns {BarefeedMessage | null}
@@ -1372,26 +1338,6 @@
         return { type: 'BF_TOGGLE_TOAST', enabled: Boolean(raw.enabled) };
       case 'BF_GET_DIAGNOSTICS':
         return { type: 'BF_GET_DIAGNOSTICS' };
-      case 'BF_START_SESSION': {
-        const minutes = parseSessionMinutes(raw.minutes);
-        if (minutes === null) return null;
-        const mode = ['none', 'bare', 'paper', 'quiet'].includes(raw.mode) ? raw.mode : undefined;
-        return { type: 'BF_START_SESSION', minutes, mode };
-      }
-      case 'BF_EXTEND_SESSION': {
-        const minutes = parseSessionMinutes(raw.minutes === undefined ? 5 : raw.minutes);
-        if (minutes === null) return null;
-        return { type: 'BF_EXTEND_SESSION', minutes };
-      }
-      case 'BF_END_SESSION':
-        return { type: 'BF_END_SESSION' };
-      case 'BF_CLOSE_TAB':
-        return { type: 'BF_CLOSE_TAB' };
-      case 'BF_RECORD_ACTIVE_TIME': {
-        const { start, end } = raw;
-        if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start <= 0 || end <= start) return null;
-        return { type: 'BF_RECORD_ACTIVE_TIME', start, end };
-      }
       case 'BF_PREVIEW_MODE': {
         const mode = migrateModeName(raw.mode);
         if (!['bare', 'paper', 'quiet', 'custom'].includes(mode)) return null;
@@ -1407,7 +1353,7 @@
     }
   }
 
-  // === SECTION: Cross-Browser Storage & Session API ===
+  // === SECTION: Cross-Browser Storage API ===
 
   function storageCall(area, method, arg, fallback) {
     return new Promise((resolve) => {
@@ -1469,8 +1415,8 @@
     const updatedAt = Date.now();
     const payload = { [STORAGE_KEY]: clean, [SETTINGS_UPDATED_AT_KEY]: updatedAt };
     // Local storage is the source of truth (getSettings prefers the newer
-    // local copy). Mirror setSessionState: a failed local write throws so
-    // callers never report false success. The sync copy stays best-effort.
+    // local copy). A failed local write throws so callers never report
+    // false success. The sync copy stays best-effort.
     if (!await areaSet(extApi?.storage?.local, payload)) {
       throw new Error('Could not save settings');
     }
@@ -1505,62 +1451,6 @@
   };
   const setSpotlightAck = (ackMap) => setLocalKey(SPOTLIGHT_ACK_KEY, ackMap && typeof ackMap === 'object' ? ackMap : {});
 
-  function getLocalDateString(date = new Date()) {
-    const y = date.getFullYear();
-    const m = String(date.getMonth() + 1).padStart(2, '0');
-    const d = String(date.getDate()).padStart(2, '0');
-    return `${y}-${m}-${d}`;
-  }
-
-  function sanitizeSessionState(raw) {
-    const src = raw && typeof raw === 'object' ? raw : {};
-    const endsAt = Number(src.sessionEndsAt);
-    const dur = Number(src.sessionDurationMin);
-    const secs = Number(src.todaySeconds);
-    const snap = src.preSessionSnapshot && typeof src.preSessionSnapshot === 'object' && !Array.isArray(src.preSessionSnapshot)
-      ? { ...src.preSessionSnapshot }
-      : null;
-    return {
-      sessionEndsAt: Number.isFinite(endsAt) && endsAt > 0 ? endsAt : 0,
-      sessionDurationMin: Number.isFinite(dur) && dur > 0 ? Math.round(dur) : 0,
-      // >0 while an expired session waits for the user's curtain choice
-      // (Extend / Continue / Close). The pre-session snapshot stays intact
-      // until the user chooses; background finalization must not discard it.
-      curtainPendingAt: Number.isFinite(Number(src.curtainPendingAt)) && Number(src.curtainPendingAt) > 0
-        ? Math.floor(Number(src.curtainPendingAt)) : 0,
-      todayDate: typeof src.todayDate === 'string' ? src.todayDate : '',
-      todaySeconds: Number.isFinite(secs) && secs > 0 ? Math.floor(secs) : 0,
-      todayActiveRanges: Array.isArray(src.todayActiveRanges) ? src.todayActiveRanges.filter((range) =>
-        Array.isArray(range) && range.length === 2 && Number.isSafeInteger(range[0]) &&
-        Number.isSafeInteger(range[1]) && range[0] > 0 && range[1] > range[0]) : [],
-      preSessionSnapshot: snap,
-      sessionEndedByUser: Boolean(src.sessionEndedByUser)
-    };
-  }
-
-  async function getSessionState(requireStorage = false) {
-    const data = await storageCall(extApi?.storage?.local, 'get', SESSION_STATE_KEY, null);
-    if (!data && requireStorage) throw new Error('Could not read session state');
-    return sanitizeSessionState(data?.[SESSION_STATE_KEY]);
-  }
-
-  async function setSessionState(nextState) {
-    const clean = sanitizeSessionState(nextState);
-    if (!await areaSet(extApi?.storage?.local, { [SESSION_STATE_KEY]: clean })) {
-      throw new Error('Could not save session state');
-    }
-    return clean;
-  }
-
-  function onSessionStateChanged(callback) {
-    if (!extApi?.storage?.onChanged) return;
-    extApi.storage.onChanged.addListener((changes, areaName) => {
-      if (areaName === 'local' && changes[SESSION_STATE_KEY]) {
-        callback(sanitizeSessionState(changes[SESSION_STATE_KEY].newValue));
-      }
-    });
-  }
-
   function onSettingsChanged(callback) {
     if (!extApi?.storage?.onChanged) return;
     // Per-listener dedupe memory: a shared variable let the first listener
@@ -1581,9 +1471,6 @@
     extApi,
     DETECTED_NAV_KEY,
     DETECTED_SIDEBAR_KEY,
-    SESSION_STATE_KEY,
-    SESSION_MINUTES_MIN,
-    SESSION_MINUTES_MAX,
     CACHE_KEY,
     THEME_CACHE_KEY,
     ACTIVE_TAB_KEY,
@@ -1598,18 +1485,12 @@
     PRESETS,
     QUICK_TOGGLE_OPTIONS,
     parseMessage,
-    parseSessionMinutes,
     migrateModeName,
     sanitizeSettings,
-    sanitizeSessionState,
-    getLocalDateString,
     formatShortcut,
     countCustomized,
     getSettings,
     setSettings,
-    getSessionState,
-    setSessionState,
-    onSessionStateChanged,
     getDetectedNav,
     setDetectedNav,
     getDetectedSidebar,
