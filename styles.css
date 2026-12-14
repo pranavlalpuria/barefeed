@@ -291,6 +291,7 @@ html[data-bf-enabled="true"][data-bf-show-post-button="false"]
   font-weight: 500;
   line-height: 20px;
   border-radius: 8px;
+  corner-shape: squircle;
   cursor: pointer;
   transition: background-color 140ms var(--bf-ease-out);
   box-sizing: border-box;
@@ -1154,6 +1155,7 @@ html[data-bf-enabled="true"][data-bf-nav-labels="on-hover"]:not([data-bf-route="
   width: 256px !important;
   background-color: var(--x-bg-primary) !important;
   border-radius: 16px;
+  corner-shape: squircle;
 }
 
 html[data-bf-enabled="true"][data-bf-nav-labels="on-hover"]:not([data-bf-route="exempt"])
