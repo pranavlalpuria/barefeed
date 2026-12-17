@@ -102,7 +102,6 @@
   const KNOWN_NAV_KEY = 'barefeedKnownNav';
   const NEW_NAV_NOTICE_KEY = 'barefeedNewNavNotice';
   const OS_DARK_KEY = 'barefeedOsDark';
-  const SPOTLIGHT_ACK_KEY = 'barefeedSpotlightAck';
   const PRE_PAPER_KEY = 'barefeedPrePaperMode';
   const CACHE_KEY = 'bf_settings_cache_v1';
   const SAFE_SVG_TAGS = new Set(['path', 'circle', 'rect', 'polygon', 'polyline', 'line', 'ellipse']);
@@ -1464,11 +1463,6 @@
   const setNewNavNotice = (notice) => setLocalKey(NEW_NAV_NOTICE_KEY, notice);
   const getOsDark = async () => Boolean(await getLocalKey(OS_DARK_KEY));
   const setOsDark = (isDark) => setLocalKey(OS_DARK_KEY, Boolean(isDark));
-  const getSpotlightAck = async () => {
-    const val = await getLocalKey(SPOTLIGHT_ACK_KEY);
-    return val && typeof val === 'object' && !Array.isArray(val) ? val : {};
-  };
-  const setSpotlightAck = (ackMap) => setLocalKey(SPOTLIGHT_ACK_KEY, ackMap && typeof ackMap === 'object' ? ackMap : {});
   const getPrePaperMode = () => getLocalKey(PRE_PAPER_KEY);
   const setPrePaperMode = (val) => setLocalKey(PRE_PAPER_KEY, val && typeof val === 'object' ? val : null);
 
@@ -1534,8 +1528,6 @@
     setNewNavNotice,
     getOsDark,
     setOsDark,
-    getSpotlightAck,
-    setSpotlightAck,
     getPrePaperMode,
     setPrePaperMode,
     onSettingsChanged

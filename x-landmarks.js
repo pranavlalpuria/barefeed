@@ -527,8 +527,6 @@
     isWideFullPage,
     isProfilePath,
     resolveXDark,
-    isDarkBackgroundColor,
-    parseColorLightness,
     hashString32,
     slugifyKey,
     isFooterNav,

@@ -239,7 +239,6 @@
   function clearCustomizedBindings() {
     clearBindingList(customizedBindings);
   }
-  let quickEditBindings = [];
   let navItemBindings = [];
 
   const mediaDark = window.matchMedia('(prefers-color-scheme: dark)');
@@ -450,16 +449,6 @@
     container.replaceChildren(document.importNode(template, true));
   }
 
-  try {
-    const savedEarlyTheme = localStorage.getItem(S.THEME_CACHE_KEY) || 'auto';
-    const earlyDark = savedEarlyTheme === 'dark' || (savedEarlyTheme === 'auto' && mediaDark.matches);
-    document.documentElement.setAttribute('data-theme', earlyDark ? 'dark' : 'light');
-    const metaColorScheme = document.querySelector('meta[name="color-scheme"]');
-    if (metaColorScheme) {
-      metaColorScheme.content = savedEarlyTheme === 'dark' ? 'dark' : (savedEarlyTheme === 'light' ? 'light' : 'light dark');
-    }
-  } catch {}
-
   function snapAllPills() {
     if (mainTabPillApi) mainTabPillApi.snap();
     if (themePillApi) themePillApi.snap();
@@ -553,7 +542,6 @@
   const isMac = /mac|iphone|ipad/i.test(navigator.platform || navigator.userAgent || '');
   let closeSearchDrawer = () => {};
 
-  let activeTabUrl = '';
   let previewPort = null;
   let previewHoverTimer = 0;
 
@@ -600,7 +588,6 @@
       const tabs = await api.tabs.query({ active: true, currentWindow: true });
       const tab = tabs?.[0];
       const url = tab?.url || '';
-      activeTabUrl = url;
       const isXTab = /^https?:\/\/((www|mobile)\.)?(x|twitter)\.com\//i.test(url);
       const showOpenX = !isXTab;
       openLink.classList.toggle('visible', showOpenX);
@@ -640,7 +627,6 @@
   const {
     createToggle,
     createBeuiTabs,
-    createNumberFlow,
     createWakeSlider,
     createRollingCounter
   } = globalThis.BarefeedPopupUI;
@@ -808,7 +794,6 @@
     const container = document.getElementById('quickEditList');
     if (!container) return;
     container.textContent = '';
-    quickEditBindings = [];
 
     const selected = (settings.quickToggles && settings.quickToggles.length)
       ? settings.quickToggles
@@ -2220,7 +2205,6 @@
     if (masterToggleApi) masterToggleApi.setChecked(Boolean(settings.enabled));
     if (mainTabPillApi) mainTabPillApi.setValue(activeTab);
     applyTheme(settings.theme);
-    if (themePillApi) themePillApi.setValue(settings.theme);
 
     const sc = settings.shortcut || S.DEFAULT_SHORTCUT;
     const formattedShortcut = S.formatShortcut(sc);
@@ -2401,7 +2385,6 @@
 
   // === SECTION: Presets & Settings Persistence ===
 
-  const PRESET_SNAPSHOT_KEY = 'bf_pre_preset_snapshot_v1';
   const CUSTOM_MODE_SNAPSHOT_KEY = 'bf_custom_mode_snapshot_v1';
 
   const extractPresetSlice = S.extractPresetSlice;
@@ -2419,23 +2402,6 @@
 
   function writeCustomModeSnapshot(snap) {
     try { localStorage.setItem(CUSTOM_MODE_SNAPSHOT_KEY, JSON.stringify(snap)); } catch {}
-  }
-
-  function readPresetSnapshot() {
-    try {
-      const raw = localStorage.getItem(PRESET_SNAPSHOT_KEY);
-      return raw ? JSON.parse(raw) : null;
-    } catch {
-      return null;
-    }
-  }
-
-  function writePresetSnapshot(snap) {
-    try { localStorage.setItem(PRESET_SNAPSHOT_KEY, JSON.stringify(snap)); } catch {}
-  }
-
-  function clearPresetSnapshot() {
-    try { localStorage.removeItem(PRESET_SNAPSHOT_KEY); } catch {}
   }
 
   function buildPresetSummary(key) {
@@ -2472,9 +2438,6 @@
   }
 
   function updatePresetUI() {
-    const undoBtn = document.getElementById('undoPresetBtn');
-    if (undoBtn) undoBtn.hidden = !readPresetSnapshot();
-
     const activePreset = detectActivePreset();
     if (presetPillApi) presetPillApi.setValue(activePreset);
     // Keep a hover/focus subtitle preview alive across settings syncs.
@@ -3095,13 +3058,11 @@
               return;
             }
             const prevSnap = { ...extractPresetSlice(settings), activeMode: detectActivePreset() };
-            writePresetSnapshot(prevSnap);
             saveSetting({ ...customSnap, activeMode: 'custom' }, false, { fromPreset: true });
             renderQuickToggles();
             showFeedback(presetLabels.custom, {
               actionLabel: 'Undo',
               onAction: () => {
-                clearPresetSnapshot();
                 saveSetting(prevSnap, false, { fromPreset: true });
                 renderQuickToggles();
                 showFeedback('Restored previous setup');
@@ -3111,13 +3072,11 @@
           }
           if (!S.PRESETS?.[key]) return;
           const prevSnap = { ...extractPresetSlice(settings), activeMode: detectActivePreset() };
-          writePresetSnapshot(prevSnap);
           saveSetting({ ...S.PRESETS[key], activeMode: key }, false, { fromPreset: true });
           renderQuickToggles();
           showFeedback(presetLabels[key] || 'Mode active', {
             actionLabel: 'Undo',
             onAction: () => {
-              clearPresetSnapshot();
               saveSetting(prevSnap, false, { fromPreset: true });
               renderQuickToggles();
               showFeedback('Restored previous setup');
@@ -3153,7 +3112,6 @@
 
     const cheatsheetMount = document.getElementById('shortcutCheatsheet');
     if (cheatsheetMount) {
-      const isMac = typeof navigator !== 'undefined' && /mac|iphone|ipad/i.test(navigator.platform || navigator.userAgent || '');
       const builtIns = [
         { kbd: '/', desc: 'Focus X search' },
         { kbd: isMac ? '⌥ P' : 'Alt + P', desc: 'Toggle Paper Mode' },
@@ -3600,10 +3558,8 @@
       // Merge over current settings so a partial backup cannot reset every
       // other setting to defaults (sanitize fills missing keys with defaults).
       settings = S.sanitizeSettings({ ...settings, ...migrated });
-      clearPresetSnapshot();
       persistPopupSettings(settings, true);
       syncUI();
-      updatePresetUI();
       if (jsonInput) jsonInput.value = '';
       if (importStatus) {
         importStatus.textContent = `Imported ${matchedKeys.length} setting${matchedKeys.length === 1 ? '' : 's'}.`;
@@ -3615,7 +3571,6 @@
           settings = S.sanitizeSettings(prevSettings);
           persistPopupSettings(settings, true);
           syncUI();
-          updatePresetUI();
           if (importStatus) {
             importStatus.textContent = 'Reverted imported settings.';
             importStatus.classList.add('visible');
@@ -3684,7 +3639,6 @@
       const prevSettings = typeof structuredClone === 'function'
         ? structuredClone(settings)
         : JSON.parse(JSON.stringify(settings));
-      clearPresetSnapshot();
       // Reset to Defaults also forgets the saved My Setup snapshot, or the
       // custom-mode pill keeps restoring the pre-reset setup afterwards.
       try { localStorage.removeItem(CUSTOM_MODE_SNAPSHOT_KEY); } catch {}
@@ -3693,14 +3647,12 @@
       settings = S.sanitizeSettings(null);
       persistPopupSettings(settings, true);
       syncUI();
-      updatePresetUI();
       showFeedback('Restored defaults', {
         actionLabel: 'Undo',
         onAction: () => {
           settings = S.sanitizeSettings(prevSettings);
           persistPopupSettings(settings, true);
           syncUI();
-          updatePresetUI();
           showFeedback('Previous settings restored');
         }
       });

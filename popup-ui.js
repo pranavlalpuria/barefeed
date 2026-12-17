@@ -52,7 +52,6 @@
     let pos = input.checked ? 1 : 0;
     let vel = 0;
     let goal = pos;
-    let lastSyncedChecked = input.checked;
 
     function getTravel() {
       const w = root.clientWidth;
@@ -181,7 +180,6 @@
         vel = releaseVel;
         if (nextChecked !== input.checked) {
           input.checked = nextChecked;
-          lastSyncedChecked = input.checked;
           runSpringTo(input.checked ? 1 : 0);
           if (typeof onChange === 'function') onChange(input.checked);
         } else {
@@ -204,7 +202,6 @@
     root.addEventListener('pointercancel', finishPointer);
 
     input.addEventListener('change', () => {
-      lastSyncedChecked = input.checked;
       runSpringTo(input.checked ? 1 : 0);
       if (!isDisabled && typeof onChange === 'function') onChange(input.checked);
     });
@@ -215,9 +212,8 @@
       element: root,
       setChecked(val) {
         const nextBool = Boolean(val);
-        const changed = nextBool !== lastSyncedChecked || input.checked !== nextBool;
+        const changed = input.checked !== nextBool;
         input.checked = nextBool;
-        lastSyncedChecked = nextBool;
         if (changed) {
           runSpringTo(nextBool ? 1 : 0);
         } else if (!rafId) {
@@ -1052,7 +1048,6 @@
     init,
     createToggle,
     createBeuiTabs,
-    createNumberFlow,
     createWakeSlider,
     createRollingCounter
   };

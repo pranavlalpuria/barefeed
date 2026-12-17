@@ -15,7 +15,7 @@ Zero-build, zero-dependency Manifest V3 browser extension for X.com (Chrome/Chro
 - `theme-init.js` — Synchronous `<head>` script that sets `data-theme` before paint to prevent dark-mode flash under MV3 CSP.
 - `popup.html` — Popup markup (links `popup.css` and loads `theme-init.js`, `schema.js`, `popup-ui.js`, `popup.js`).
 - `popup.css` — Popup styles and theme tokens (never put popup styles in `styles.css`).
-- `popup-ui.js` — Reusable popup UI controls (`createToggle`, `createBeuiTabs`, `createNumberFlow`, `createWakeSlider`).
+- `popup-ui.js` — Reusable popup UI controls (`createToggle`, `createBeuiTabs`, `createWakeSlider`, `createRollingCounter`).
 - `popup.js` — Lightweight popup UI & settings controller (zero feed scanning or heavy logic).
 - `styles.css` — X.com `xweb`-only CSS injected at `document_start` (`html[data-bf-enabled="true"]`) for X.com's modern UI.
 - `DESIGN.md` — Visual design rules (**read only when building or changing popup/in-page UI**).

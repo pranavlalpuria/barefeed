@@ -49,7 +49,6 @@
   const SAFE_SVG_TAGS = S.SAFE_SVG_TAGS;
   const SAFE_SVG_ATTRS = S.SAFE_SVG_ATTRS;
 
-  const STATUS_ROUTE_RE = /^\/([^/]+\/status\/\d+|i\/articles\/)/i;
   const HOME_ROUTE_RE = /^\/(home)?$/i;
   const UNREAD_TITLE_RE = /^\(\d+\+?\)\s*/;
 
@@ -443,7 +442,7 @@
         cardRoot = cardRoot.parentElement;
       }
 
-      cardRoot.dataset.bfSbCard = info.key;
+      if (cardRoot.dataset.bfSbCard !== info.key) cardRoot.dataset.bfSbCard = info.key;
       const shouldHide = Boolean(active.hiddenSidebarKeys[info.key]);
       const hideStr = shouldHide ? 'true' : 'false';
       if (cardRoot.dataset.bfSbHidden !== hideStr) cardRoot.dataset.bfSbHidden = hideStr;
@@ -496,13 +495,6 @@
     return '';
   }
 
-  const NON_SIDEBAR_HREF_RE = /^\/(settings|download_data|download_your_data|about|tos|privacy|rules|help|logout|login|account|i\/flow)(\/|$)/i;
-  const RESERVED_SINGLE_SEGMENT_RE = /^\/(home|explore|notifications|messages|follow|jobs|settings|search|compose|tos|privacy|rules|about|help|login|logout|account)$/i;
-
-  function getPrimaryNav() {
-    return L.getPrimaryNav();
-  }
-
   // The ··· icon lives inside the account button; stop climbing before any
   // container that also holds the name/handle text or avatar.
   function getAccountDotsTarget(accountBtn) {
@@ -522,7 +514,7 @@
   }
 
   function tagPrimaryChrome() {
-    const nav = getPrimaryNav();
+    const nav = L.getPrimaryNav();
     if (!nav) {
       clearAttrs(
         '[data-bf-primary-nav], [data-bf-account-menu], [data-bf-account-dots]',
@@ -561,10 +553,6 @@
       else if (/(chat|message|dm|mail|envelope)/.test(icon)) kind = 'chat';
       if (kind && dock.dataset.bfDock !== kind) dock.dataset.bfDock = kind;
     }
-  }
-
-  function identifyNavKey(el, displayLabel) {
-    return L.identifyNavKey(el, displayLabel);
   }
 
   function extractSafeSvg(el) {
@@ -621,7 +609,7 @@
   }
 
   function scanAndSyncNavItems() {
-    const nav = getPrimaryNav();
+    const nav = L.getPrimaryNav();
     if (!nav) return;
 
     const active = previewSettings || settings;
@@ -632,7 +620,7 @@
       if (el.closest('#layers, [role="menu"], [data-testid="Dropdown"], [role="dialog"], footer')) continue;
       if (el.parentElement?.closest('nav :is(a, button, [role="link"], [role="button"])')) continue;
       const rawLabel = cleanNavLabel(el);
-      const key = identifyNavKey(el, rawLabel);
+      const key = L.identifyNavKey(el, rawLabel);
       if (!key) continue;
 
       const finalLabel = rawLabel || key.charAt(0).toUpperCase() + key.slice(1);
@@ -671,7 +659,7 @@
   }
 
   function applyNavOrder(activeSettings) {
-    const nav = getPrimaryNav();
+    const nav = L.getPrimaryNav();
     if (!nav) return;
     const orderList = Array.isArray(activeSettings?.navOrder) ? activeSettings.navOrder : [];
     const enabled = Boolean(activeSettings?.enabled) && orderList.length > 0;
@@ -709,10 +697,6 @@
   /* --------------------------------------------------------------------------
      Collapse Hidden Nav Items Into X.com's "More" Menu
      -------------------------------------------------------------------------- */
-
-  function findMoreMenu() {
-    return L.findMoreMenu();
-  }
 
   function extractNativeMenuFont(menu) {
     for (const item of menu.querySelectorAll('[role="menuitem"]:not([data-bf-injected="true"])')) {
@@ -849,7 +833,7 @@
   }
 
   function syncMoreMenu() {
-    const menu = findMoreMenu();
+    const menu = L.findMoreMenu();
     if (!menu) return;
     const closingTarget = menu.closest('[data-slot="xds-menu-content"]') || menu;
     if (menu.dataset.bfMenuClosing) delete menu.dataset.bfMenuClosing;
@@ -858,7 +842,7 @@
 
     const active = previewSettings || settings;
     const shouldCollapse = active.enabled && active.collapseHiddenToMore;
-    const nav = shouldCollapse ? getPrimaryNav() : null;
+    const nav = shouldCollapse ? L.getPrimaryNav() : null;
 
     const toInject = [];
     if (shouldCollapse && nav) {
@@ -921,7 +905,7 @@
         const isPointerClick = e.detail > 0;
         const moreTrigger = document.querySelector(SELECTORS.moreBtn);
         if (isPointerClick) {
-          const navRoot = getPrimaryNav() || document;
+          const navRoot = L.getPrimaryNav() || document;
           const dropTriggerFocus = (ev) => {
             const target = ev?.target;
             if (target?.matches?.(SELECTORS.moreBtn)) target.blur();
@@ -1061,9 +1045,6 @@
     if (!active.enabled || !active.autoExpandPosts) {
       clearAttrs('[data-bf-auto-expanded]', ['data-bf-auto-expanded']);
     }
-    if (!active.enabled || active.feedMode !== 'following-only' || !onHome) {
-      clearAttrs('[data-bf-for-you-tab]', ['data-bf-for-you-tab']);
-    }
     if (!active.enabled || !active.autoShowSensitiveMedia) TL.clearSensitiveStamps();
     if (!active.enabled || !active.hideFollowerCounts) TL.clearMetricCounts();
     if (!active.enabled || active.showRightSidebar) {
@@ -1086,12 +1067,12 @@
         ['data-bf-has-search', 'data-bf-sb-card', 'data-bf-sb-hidden']
       );
       clearAttrs(
-        '[data-bf-nav-item], [data-bf-nav-label], [data-bf-nav-hidden], [data-bf-primary-nav], [data-bf-account-menu], [data-bf-account-dots], [data-bf-sidebar-footer], [data-bf-post-label], [data-bf-dock]',
-        ['data-bf-nav-item', 'data-bf-nav-label', 'data-bf-nav-hidden', 'data-bf-primary-nav', 'data-bf-account-menu', 'data-bf-account-dots', 'data-bf-sidebar-footer', 'data-bf-post-label', 'data-bf-dock']
+        '[data-bf-nav-item], [data-bf-nav-label], [data-bf-nav-hidden], [data-bf-primary-nav], [data-bf-account-menu], [data-bf-account-dots], [data-bf-sidebar-footer], [data-bf-dock]',
+        ['data-bf-nav-item', 'data-bf-nav-label', 'data-bf-nav-hidden', 'data-bf-primary-nav', 'data-bf-account-menu', 'data-bf-account-dots', 'data-bf-sidebar-footer', 'data-bf-dock']
       );
       clearAttrs(
-        '[data-bf-checked], [data-bf-cell-sig], [data-bf-checked-repost]',
-        ['data-bf-checked', 'data-bf-cell-sig', 'data-bf-checked-repost']
+        '[data-bf-checked], [data-bf-cell-sig]',
+        ['data-bf-checked', 'data-bf-cell-sig']
       );
       clearAttrs('[data-bf-menu-closing]', ['data-bf-menu-closing']);
       for (const el of document.querySelectorAll('[data-bf-injected="true"]')) el.remove();
@@ -1178,7 +1159,7 @@
 
     const rail = document.querySelector('[data-bf-shell="nav-col"], [data-bf-shell="nav-rail"]');
     const main = document.querySelector('main');
-    const nav = getPrimaryNav();
+    const nav = L.getPrimaryNav();
     if (!rail || !main || !nav) {
       lastHugMeasureKey = '';
       root.removeAttribute('data-bf-rail-hug');
@@ -1229,6 +1210,10 @@
     rafId = 0;
     earlyStampPasses = 0;
     if (!settings.enabled) return;
+    // Re-apply root attributes if X.com hydration cleared <html> attributes after document_start.
+    if (document.documentElement?.getAttribute('data-bf-enabled') !== 'true') {
+      applySettingsToRoot();
+    }
     if (!titleObserver || !observedTitleEl?.isConnected) runSafe(attachTitleObserver);
 
     runSafe(updateRouteAttribute);
@@ -1482,8 +1467,15 @@
       if (hasWork && settings.enabled && earlyStampPasses < MAX_EARLY_STAMP_PASSES && dirty.timeline && dirtyCells.size > 0) {
         earlyStampPasses += 1;
         const cells = Array.from(dirtyCells);
-        runSafe(() => TL.classifyTimelineCells(cells, dirty.dm));
-        for (const cell of cells) dirtyCells.delete(cell);
+        let classified = false;
+        runSafe(() => {
+          TL.classifyTimelineCells(cells, dirty.dm);
+          classified = true;
+        });
+        if (classified) {
+          for (const cell of cells) dirtyCells.delete(cell);
+          dirty.dm = false;
+        }
       }
 
       if (hasWork && settings.enabled && (dirty.nav || dirty.sidebar || dirty.timeline)) {
@@ -1491,7 +1483,9 @@
           runSafe(tagPrimaryChrome);
           runSafe(() => L.tagLayoutLandmarks());
         }
-        runSafe(() => updateRouteAttribute(false));
+        if (location.pathname !== lastPathname || !document.documentElement?.hasAttribute('data-bf-route')) {
+          runSafe(() => updateRouteAttribute(false));
+        }
       }
 
       if (hasWork) scheduleDomTick();
@@ -1851,7 +1845,7 @@
     }
 
     // Counts only: no handles, names, or post text ever leave the page here.
-    const nav = getPrimaryNav();
+    const nav = L.getPrimaryNav();
     const healthChecks = [
       ['primaryNav', nav ? 1 : 0],
       ['main', document.querySelectorAll(SELECTORS.primaryCol).length],
@@ -2105,4 +2099,10 @@
   } else {
     startObserver();
   }
+  window.addEventListener('load', () => {
+    if (settings.enabled && document.documentElement?.getAttribute('data-bf-enabled') !== 'true') {
+      applySettingsToRoot();
+      scheduleDomTick();
+    }
+  }, { once: true, passive: true });
 })();

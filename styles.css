@@ -274,12 +274,6 @@ html[data-bf-enabled="true"][data-bf-show-chat-drawer="false"][data-bf-show-grok
   transform: translateY(0px) !important;
 }
 
-/* Top-priority Post Button Hide rule (works across Never, On-Hover & Always) */
-html[data-bf-enabled="true"][data-bf-show-post-button="false"]
-  :is(a[href="/compose/post"], a[href^="/compose/post?"]) {
-  display: none !important;
-}
-
 /* === SECTION: More Menu Collapsed Items === */
 /* ============================================================================
    7. COLLAPSED ITEMS INJECTED INTO X.COM'S "MORE" MENU
@@ -542,6 +536,7 @@ html[data-bf-enabled="true"][data-bf-image-zoom="true"] [data-bf-zoom-viewport="
   html[data-bf-enabled="true"] [data-bf-shell="nav-rail"] [data-bf-account-menu="true"] > span:nth-child(2),
   html[data-bf-enabled="true"] [data-bf-shell="nav-rail"] [data-bf-account-menu="true"] [data-bf-account-dots="true"],
   html[data-bf-enabled="true"] [data-bf-shell="nav-rail"] :is(a[href="/compose/post"], a[href^="/compose/post?"]),
+  html[data-bf-enabled="true"] [data-bf-shell="nav-rail"],
   .bf-more-item,
   #bf-toast {
     transition-duration: 0.01ms !important;
@@ -955,7 +950,9 @@ html[data-bf-enabled="true"][data-bf-route="home"][data-bf-hide-inline-composer=
 html[data-bf-enabled="true"][data-bf-hide-promoted="true"]
   :is([role="dialog"], [aria-modal="true"], [data-slot="xds-modal-surface"]) :is(li[data-index], [data-navigation-stop][data-href], article)[data-bf-hidden="promoted"],
 html[data-bf-enabled="true"][data-bf-hide-promoted="true"]
-  main :is(ul > li[data-index], [data-navigation-stop][data-href], article)[data-bf-hidden="promoted"] {
+  main ul > li[data-index][data-bf-hidden="promoted"],
+html[data-bf-enabled="true"][data-bf-hide-promoted="true"]
+  main :is([data-navigation-stop][data-href], article)[data-bf-hidden="promoted"] {
   height: 1px !important;
   min-height: 0 !important;
   margin-block: 0 !important;
@@ -1386,13 +1383,4 @@ html[data-bf-enabled="true"][data-bf-image-zoom="true"]
   article a[href*="/photo/"]:has(img) {
   overflow: hidden !important;
   touch-action: pan-y;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  html[data-bf-enabled="true"] [data-bf-shell="sidebar"] form[role="search"],
-  html[data-bf-enabled="true"] [data-bf-shell="sidebar"] form[role="search"]:focus-within > :not([role="group"]),
-  html[data-bf-enabled="true"] article [role="group"],
-  html[data-bf-enabled="true"] [data-bf-shell="nav-rail"] {
-    transition-duration: 0.01ms !important;
-  }
 }

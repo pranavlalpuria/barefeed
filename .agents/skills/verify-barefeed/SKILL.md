@@ -17,31 +17,33 @@ This skill verifies it by running syntax checks, launching an isolated Google Ch
    done
    python3 -m json.tool manifest.json > /dev/null
    ```
-2. **Start isolated Chrome** with a fresh `--user-data-dir` and `--load-extension`:
+2. **Start isolated Chrome** with a fresh `--user-data-dir` and `--enable-unsafe-extension-debugging` (official Google Chrome 137+ ignores `--load-extension`, so load the unpacked extension via CDP `Extensions.loadUnpacked`):
    ```bash
    BF_PROFILE="/tmp/bf-verify-profile-$$"
    BF_PORT=9229
    mkdir -p "$BF_PROFILE"
    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" \
      --user-data-dir="$BF_PROFILE" \
-     --load-extension="/Users/Pranav/Downloads/Barefeed_Conductor" \
      --remote-debugging-port="$BF_PORT" \
+     --enable-unsafe-extension-debugging \
      --no-first-run \
      --no-default-browser-check \
+     --headless=new \
      about:blank &
    BF_CHROME_PID=$!
    ```
-3. **Ready check**: Poll `http://127.0.0.1:$BF_PORT/json/list` until it returns JSON (typically 1–2 seconds), and confirm the extension service worker target (`background.js`) appears in `http://127.0.0.1:$BF_PORT/json/list` with a `chrome-extension://<EXT_ID>/background.js` URL.
+3. **Load extension & ready check**: Poll `http://127.0.0.1:$BF_PORT/json/version` for `webSocketDebuggerUrl`, then call CDP `Extensions.loadUnpacked` with `{"path": "/Users/Pranav/Downloads/Barefeed_Conductor"}` to get `EXT_ID` (e.g. via Node 22+ `WebSocket`). Confirm `chrome-extension://$EXT_ID/background.js` appears in `http://127.0.0.1:$BF_PORT/json/list`.
 
 ## Doctor
 
-Run this read-only check whenever anything looks off:
+Run this read-only check whenever anything looks off (pass `EXT_ID` from Launch):
 
 ```bash
 curl -sf "http://127.0.0.1:${BF_PORT:-9229}/json/list" | python3 -c "
 import sys, json
+ext_id = '${EXT_ID:-}'
 targets = json.load(sys.stdin)
-sw = [t for t in targets if 'background.js' in t.get('url', '')]
+sw = [t for t in targets if (f'chrome-extension://{ext_id}/background.js' if ext_id else 'background.js') in t.get('url', '')]
 print('Targets:', len(targets), 'Extension SW:', [t['url'] for t in sw])
 sys.exit(0 if sw else 1)
 "

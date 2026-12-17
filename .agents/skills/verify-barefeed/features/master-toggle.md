@@ -11,7 +11,7 @@ Open the Barefeed extension popup (`chrome-extension://<EXT_ID>/popup.html`). Th
 ## Driving it with CDP
 1. Open `chrome-extension://<EXT_ID>/popup.html`.
 2. Verify `#pausedPill` is hidden when enabled.
-3. Click the toggle inside `#masterToggleMount` (e.g. `#masterToggleMount input[type="checkbox"]` or `#masterToggleMount button`).
+3. Click `#masterToggleMount button.power-btn` (verify `aria-pressed` flips from `"true"` to `"false"`).
 4. Confirm `#pausedPill` becomes visible (`Paused`) and `chrome.storage` updates `enabled: false`.
 5. Click `#pausedPill` or the toggle again to resume; confirm `#pausedPill` hides and `enabled: true`.
 

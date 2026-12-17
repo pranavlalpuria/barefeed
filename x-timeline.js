@@ -17,8 +17,6 @@
   // === SECTION: Constants & State ===
 
   const HOME_ROUTE_RE = /^\/(home)?$/i;
-  const STATUS_ROUTE_RE = /^\/([^/]+\/status\/\d+|i\/articles\/)/i;
-  const EXPLORE_ROUTE_RE = /^\/explore(\/|$)/i;
   const DM_ROUTE_RE = /^\/(messages|i\/chat)(\/|$)/i;
   const NON_SUGGESTION_ROUTE_RE = /^\/search(\/|$)|\/(followers|following|verified_followers|members|moderators|likes|retweets|reposts)(\/|$)/i;
   const AD_LABEL_RE = /^(ad|promoted|sponsored|paid partnership|ad from\s+.+|promoted by\s+.+|paid partnership with\s+.+|anuncio|promocionado|patrocinado|colaboraci[oó]n pagada|anuncio de\s+.+|promocionado por\s+.+|publicit[eé]|sponsoris[eé]|contenu sponsoris[eé]|partenariat r[eé]mun[eé]r[eé]|sponsoris[eé] par\s+.+|publicit[eé] de\s+.+|anzeige|werbung|gesponsert|bezahlte partnerschaft|gesponsert von\s+.+|anzeige von\s+.+|an[uú]ncio|promovido|parceria paga|promovido por\s+.+|an[uú]ncio de\s+.+|annuncio|sponsorizzato|contenuto sponsorizzato|partnership retribuita|sponsorizzato da\s+.+|promosso da\s+.+|advertentie|gesponsord|betaald partnerschap|gesponsord door\s+.+|プロモーション|広告|スポンサー|.+によるプロモーション|.+の広告|프로모션|광고|스폰서|.+ 프로모션|广告|推广|赞助|由.+推广|廣告|推廣|贊助|由.+推廣|विज्ञापन|प्रायोजित|प्रमोटेड|إعلان|مُروَّج|ممول|إعلان من\s+.+|reklam|tan[ıi]t[ıi]lan|sponsorlu|.+ taraf[ıi]ndan tan[ıi]t[ıi]ld[ıi]|iklan|dipromosikan|bersponsor|dipromosikan oleh\s+.+|реклама|продвигается|спонсорский|реклама от\s+.+|reklama|promowane|sponsorowane|promowane przez\s+.+)$/i;
@@ -327,17 +325,18 @@ const USER_CONTENT_LINK_EXCLUDE_SEL = 'div.letterforms-chirp, [data-testid="twee
   }
 
   function isPromotedCell(cell, sig = '', force = false) {
-    const promoKey = getPromotedCacheKey(cell);
-    if (hasRememberedId(hiddenPromotedIds, promoKey)) return true;
-
     const promoSig = `${sig}|${cell.getElementsByTagName('*').length}|${(cell.textContent || '').length}`;
     if (!force) {
       const cached = promotedCellCache.get(cell);
       if (cached && cached.sig === promoSig) return cached.result;
     }
+
+    const promoKey = hiddenPromotedIds.size > 0 ? getPromotedCacheKey(cell) : '';
+    if (promoKey && hasRememberedId(hiddenPromotedIds, promoKey)) return true;
+
     const result = computeIsPromotedCell(cell);
     promotedCellCache.set(cell, { sig: promoSig, result });
-    if (result) rememberHiddenId(hiddenPromotedIds, promoKey);
+    if (result) rememberHiddenId(hiddenPromotedIds, promoKey || getPromotedCacheKey(cell));
     return result;
   }
 
@@ -564,14 +563,6 @@ const USER_CONTENT_LINK_EXCLUDE_SEL = 'div.letterforms-chirp, [data-testid="twee
     const { forYouTab, followingTab } = findFeedTabs();
 
     const isFollowingOnly = active.feedMode === 'following-only';
-    if (forYouTab) {
-      if (isFollowingOnly && forYouTab.dataset.bfForYouTab !== 'true') {
-        forYouTab.dataset.bfForYouTab = 'true';
-      } else if (!isFollowingOnly && forYouTab.dataset.bfForYouTab) {
-        delete forYouTab.dataset.bfForYouTab;
-      }
-    }
-
     if (isFollowingOnly) {
       // Only bounce off For You while it is actually selected, so users on
       // a pinned List/Community tab are never yanked into Following.
@@ -761,6 +752,7 @@ const USER_CONTENT_LINK_EXCLUDE_SEL = 'div.letterforms-chirp, [data-testid="twee
       const unblur = [];
       const overlays = new Set();
       for (const el of article.querySelectorAll('img, video, [style*="blur("], [style*="backdrop"]')) {
+        if (el.tagName === 'IMG' && /\/(profile_images|emoji)\//.test(el.getAttribute('src') || '')) continue;
         const kind = blurKindOf(el);
         if (!kind) continue;
         const isMedia = el.tagName === 'IMG' || el.tagName === 'VIDEO';
@@ -789,15 +781,25 @@ const USER_CONTENT_LINK_EXCLUDE_SEL = 'div.letterforms-chirp, [data-testid="twee
       plans.push({ article, unblur, overlays: [...overlays] });
     }
 
-    // WRITE phase: refresh stamps so recycled cells self-correct.
+    // WRITE phase: diff stamps so steady-state ticks avoid attribute churn.
     for (const plan of plans) {
+      const unblurSet = new Set(plan.unblur);
+      const overlaySet = new Set(plan.overlays);
       for (const old of plan.article.querySelectorAll('[data-bf-unblur="true"], [data-bf-sensitive-overlay="true"]')) {
-        old.removeAttribute('data-bf-unblur');
-        old.removeAttribute('data-bf-sensitive-overlay');
+        if (old.hasAttribute('data-bf-unblur') && !unblurSet.has(old)) {
+          old.removeAttribute('data-bf-unblur');
+        }
+        if (old.hasAttribute('data-bf-sensitive-overlay') && (!overlaySet.has(old) || unblurSet.has(old))) {
+          old.removeAttribute('data-bf-sensitive-overlay');
+        }
       }
-      for (const el of plan.unblur) el.setAttribute('data-bf-unblur', 'true');
-      for (const el of plan.overlays) {
-        if (!plan.unblur.includes(el)) el.setAttribute('data-bf-sensitive-overlay', 'true');
+      for (const el of unblurSet) {
+        if (el.getAttribute('data-bf-unblur') !== 'true') el.setAttribute('data-bf-unblur', 'true');
+      }
+      for (const el of overlaySet) {
+        if (!unblurSet.has(el) && el.getAttribute('data-bf-sensitive-overlay') !== 'true') {
+          el.setAttribute('data-bf-sensitive-overlay', 'true');
+        }
       }
     }
   }
@@ -839,9 +841,6 @@ const USER_CONTENT_LINK_EXCLUDE_SEL = 'div.letterforms-chirp, [data-testid="twee
     }
 
     for (const link of links) {
-      for (const old of link.querySelectorAll('[data-bf-metric-count="true"]')) {
-        old.removeAttribute('data-bf-metric-count');
-      }
       let target = null;
       for (const span of link.querySelectorAll('span')) {
         const txt = (span.textContent || '').trim();
@@ -856,7 +855,12 @@ const USER_CONTENT_LINK_EXCLUDE_SEL = 'div.letterforms-chirp, [data-testid="twee
           break;
         }
       }
-      if (target) target.setAttribute('data-bf-metric-count', 'true');
+      for (const old of link.querySelectorAll('[data-bf-metric-count="true"]')) {
+        if (old !== target) old.removeAttribute('data-bf-metric-count');
+      }
+      if (target && target.getAttribute('data-bf-metric-count') !== 'true') {
+        target.setAttribute('data-bf-metric-count', 'true');
+      }
     }
   }
 
@@ -1279,8 +1283,6 @@ const USER_CONTENT_LINK_EXCLUDE_SEL = 'div.letterforms-chirp, [data-testid="twee
     setManualForYouSelected,
     handleRouteChange,
     resetAutoSwitch,
-    restoreAutoSwitchedTab,
-    tagFollowerMetricCounts,
-    tagSensitiveMediaInScope
+    restoreAutoSwitchedTab
   });
 })();
