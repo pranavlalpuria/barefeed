@@ -1,21 +1,18 @@
 {
-  "0": "popup.js",
+  "0": "Backup & Settings Subview",
   "1": "content.js",
   "2": "zoom.js",
   "3": "manifest.json",
   "4": "x-timeline.js",
   "5": "createWakeSlider",
   "6": "schema.js",
-  "7": "saveSetting",
+  "7": "popup.js",
   "8": "x-landmarks.js",
   "9": "background.js",
-  "10": "setupListeners",
+  "10": "theme-init.js",
   "11": "Barefeed Design Rules",
   "12": "createEyeWatcher",
   "13": "PRIVACY.md",
   "14": "clipboard-main.js",
-  "15": "renderGlobalSearch",
-  "16": "createInlineSuggestion",
-  "17": "renderActiveTab",
-  "18": "applySubviewStack"
+  "15": "Verify Barefeed"
 }

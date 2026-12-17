@@ -114,7 +114,7 @@
     tabs: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/><path d="M12 4v5"/></svg>',
     zen: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/></svg>',
     font: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7V4h16v3"/><path d="M12 4v16"/><path d="M8 20h8"/></svg>',
-    plainText: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16"/><path d="M4 12h12"/><path d="M4 18h8"/></svg>',
+    plainText: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7V4h16v3"/><path d="M9 20h6"/><path d="M12 4v16"/><path d="m4 4 16 16"/></svg>',
     imageEdit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>',
     fontSize: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 19 8 5l5 14"/><path d="M4.8 14.5h6.4"/><path d="M15 19l3-8 3 8"/><path d="M16 16.5h4"/></svg>',
     postBorders: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M3 18h18"/></svg>',
@@ -171,7 +171,7 @@
     history: 'M18.5 7c0-.72 0-1.2-.03-1.56a2 2 0 0 0-.13-.62 1.5 1.5 0 0 0-.66-.66c-.1-.05-.26-.1-.62-.13S16.22 4 15.5 4h-7c-.72 0-1.2 0-1.56.03s-.52.08-.62.13a1.5 1.5 0 0 0-.66.66c-.05.1-.1.26-.13.62-.03.37-.03.84-.03 1.56v11.33l6.5-3.46 6.5 3.46zm2 14.67L12 17.13l-8.5 4.54V7q-.01-1.03.04-1.72c.04-.48.12-.94.34-1.37a3.5 3.5 0 0 1 1.53-1.53c.43-.22.89-.3 1.37-.34q.7-.05 1.72-.04h7q1.02-.01 1.72.04c.48.04.94.12 1.37.34.66.34 1.2.87 1.53 1.53.22.43.3.89.34 1.37q.05.7.04 1.72z',
     generic: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zm0 2a6 6 0 1 1 0 12 6 6 0 0 1 0-12zm0 3.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z'
   };
-  const SAFE_SVG_TAGS = new Set(['path', 'circle', 'rect', 'polygon', 'polyline', 'line', 'ellipse']);
+  const SAFE_SVG_TAGS = S.SAFE_SVG_TAGS;
 
   const TAB_ORDER = ['cockpit', 'feed', 'clutter', 'sidebar'];
   const TAB_LABELS = Object.freeze({
@@ -469,33 +469,16 @@
     }
   }
 
-  const LIGHT_ICONS = Object.freeze({
-    16: 'icons/icon-16.png',
-    32: 'icons/icon-32.png',
-    48: 'icons/icon-48.png',
-    128: 'icons/icon-128.png'
-  });
-
-  const DARK_ICONS = Object.freeze({
-    16: 'icons/icon-dark-16.png',
-    32: 'icons/icon-dark-32.png',
-    48: 'icons/icon-dark-48.png',
-    128: 'icons/icon-dark-128.png'
-  });
-
-  let lastAppliedTheme = null;
-  let lastAppliedMediaDark = null;
-
   function notifyToolbarOsDark(isDark) {
     try {
-      if (api?.action?.setIcon) {
-        api.action.setIcon({ path: isDark ? DARK_ICONS : LIGHT_ICONS })?.catch?.(() => {});
-      }
       if (api?.runtime?.sendMessage) {
         api.runtime.sendMessage({ type: 'BF_THEME_HINT', isDark }).catch(() => {});
       }
     } catch {}
   }
+
+  let lastAppliedTheme = null;
+  let lastAppliedMediaDark = null;
 
   function applyTheme(mode) {
     if (mode === lastAppliedTheme && mediaDark.matches === lastAppliedMediaDark) return;
@@ -633,7 +616,6 @@
           previewPort = null;
         }
       }
-      if (typeof renderSpotlightCard === 'function') renderSpotlightCard(true);
     } catch {
       openLink.classList.add('visible');
       document.body.setAttribute('data-has-open-x', 'true');
@@ -659,7 +641,8 @@
     createToggle,
     createBeuiTabs,
     createNumberFlow,
-    createWakeSlider
+    createWakeSlider,
+    createRollingCounter
   } = globalThis.BarefeedPopupUI;
 
   // === SECTION: Icon & Row Helpers ===
@@ -667,10 +650,7 @@
      Icon & Row Helpers
      -------------------------------------------------------------------------- */
 
-  const SAFE_SVG_ATTRS = new Set([
-    'd', 'cx', 'cy', 'r', 'rx', 'ry', 'x', 'y', 'width', 'height',
-    'points', 'x1', 'y1', 'x2', 'y2', 'fill-rule', 'clip-rule'
-  ]);
+  const SAFE_SVG_ATTRS = new Set(S.SAFE_SVG_ATTRS);
 
   function createSvg(liveIcon, key) {
     const ns = 'http://www.w3.org/2000/svg';
@@ -826,7 +806,6 @@
 
   function renderQuickEditView() {
     const container = document.getElementById('quickEditList');
-    const badge = document.getElementById('quickCountBadge');
     if (!container) return;
     container.textContent = '';
     quickEditBindings = [];
@@ -834,16 +813,18 @@
     const selected = (settings.quickToggles && settings.quickToggles.length)
       ? settings.quickToggles
       : [...S.DEFAULT_QUICK_TOGGLES];
-    if (badge) badge.textContent = `${selected.length} / ${QUICK_TOGGLES_MAX} selected`;
 
     const selectedSet = new Set(selected);
     const atMax = selected.length >= QUICK_TOGGLES_MAX;
     const atMin = selected.length <= QUICK_TOGGLES_MIN;
 
-    // 1. Pinned on Home (exact Home grid order, drag-to-reorder)
+    // 1. Pinned (exact Home grid order, drag-to-reorder)
     const pinnedSec = document.createElement('section');
     pinnedSec.className = 'section-group';
-    pinnedSec.appendChild(createSectionTitle('Pinned on Home'));
+    const pinnedTitle = createSectionTitle('Pinned', `${selected.length} / ${QUICK_TOGGLES_MAX} selected`);
+    const countBadge = pinnedTitle.querySelector('.tweak-badge');
+    if (countBadge) countBadge.id = 'quickCountBadge';
+    pinnedSec.appendChild(pinnedTitle);
     const pinnedCard = document.createElement('div');
     pinnedCard.className = 'card quick-pinned-list';
 
@@ -862,115 +843,18 @@
       dragHandle.className = 'quick-drag-handle' + (atMin ? ' is-disabled' : '');
       replaceSvgContent(dragHandle, GRIP_ICON_SVG);
       dragHandle.setAttribute('aria-label', `Reorder ${opt.label}`);
-      if (atMin) {
-        dragHandle.setAttribute('aria-disabled', 'true');
-        dragHandle.tabIndex = -1;
-      } else {
-        dragHandle.tabIndex = 0;
-      }
-
-      dragHandle.addEventListener('keydown', (e) => {
-        if (atMin) return;
-        if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
-        e.preventDefault();
-        const swapIdx = e.key === 'ArrowUp' ? idx - 1 : idx + 1;
-        if (swapIdx < 0 || swapIdx >= selected.length) return;
-        const next = [...selected];
-        [next[idx], next[swapIdx]] = [next[swapIdx], next[idx]];
-        saveSetting({ quickToggles: next });
-        const nextHandle = container.querySelector(`.quick-pinned-row[data-key="${key}"] .quick-drag-handle`);
-        if (nextHandle) nextHandle.focus();
+      attachDragReorder({
+        handle: dragHandle,
+        row,
+        card: pinnedCard,
+        rows: pinnedRows,
+        idx,
+        key,
+        keys: selected,
+        label: opt.label,
+        rowSelector: '.quick-pinned-row',
+        onReorder: (next) => saveSetting({ quickToggles: next })
       });
-
-      let dragState = null;
-
-      dragHandle.addEventListener('pointerdown', (e) => {
-        if (atMin) return;
-        if (e.pointerType === 'mouse' && e.button !== 0) return;
-        e.preventDefault();
-        try { dragHandle.setPointerCapture(e.pointerId); } catch {}
-        const rects = pinnedRows.map((r) => r.getBoundingClientRect());
-        const startRect = rects[idx];
-        dragState = {
-          pointerId: e.pointerId,
-          startY: e.clientY,
-          startIndex: idx,
-          targetIndex: idx,
-          rects,
-          rowHeight: startRect.height,
-          minDy: rects[0].top - startRect.top,
-          maxDy: rects[rects.length - 1].bottom - startRect.bottom
-        };
-        row.classList.add('is-dragging');
-        pinnedCard.classList.add('is-reordering');
-      });
-
-      dragHandle.addEventListener('pointermove', (e) => {
-        if (!dragState || e.pointerId !== dragState.pointerId) return;
-        const { startY, startIndex, rects, rowHeight, minDy, maxDy } = dragState;
-        const dy = Math.max(minDy, Math.min(maxDy, e.clientY - startY));
-        row.style.transform = `translate3d(0, ${dy.toFixed(1)}px, 0)`;
-
-        const dragCenter = rects[startIndex].top + rects[startIndex].height / 2 + dy;
-        let nextTarget = startIndex;
-        if (dy > 0) {
-          for (let i = startIndex + 1; i < rects.length; i++) {
-            const mid = rects[i].top + rects[i].height / 2;
-            if (dragCenter > mid) nextTarget = i;
-          }
-        } else if (dy < 0) {
-          for (let i = startIndex - 1; i >= 0; i--) {
-            const mid = rects[i].top + rects[i].height / 2;
-            if (dragCenter < mid) nextTarget = i;
-          }
-        }
-
-        if (nextTarget !== dragState.targetIndex) {
-          dragState.targetIndex = nextTarget;
-          for (let i = 0; i < pinnedRows.length; i++) {
-            if (i === startIndex) continue;
-            if (startIndex < nextTarget && i > startIndex && i <= nextTarget) {
-              pinnedRows[i].style.transform = `translate3d(0, ${(-rowHeight).toFixed(1)}px, 0)`;
-            } else if (startIndex > nextTarget && i >= nextTarget && i < startIndex) {
-              pinnedRows[i].style.transform = `translate3d(0, ${rowHeight.toFixed(1)}px, 0)`;
-            } else {
-              pinnedRows[i].style.transform = '';
-            }
-          }
-        }
-      });
-
-      const finishDrag = (e, commit) => {
-        if (!dragState || e.pointerId !== dragState.pointerId) return;
-        const { startIndex, targetIndex } = dragState;
-        dragState = null;
-        try {
-          if (dragHandle.hasPointerCapture(e.pointerId)) {
-            dragHandle.releasePointerCapture(e.pointerId);
-          }
-        } catch {}
-
-        row.classList.remove('is-dragging');
-        pinnedCard.classList.remove('is-reordering');
-        for (const r of pinnedRows) {
-          r.style.transition = 'none';
-          r.style.transform = '';
-        }
-        void pinnedCard.offsetHeight;
-        for (const r of pinnedRows) {
-          r.style.transition = '';
-        }
-
-        if (commit && targetIndex !== startIndex) {
-          const next = [...selected];
-          const [moved] = next.splice(startIndex, 1);
-          next.splice(targetIndex, 0, moved);
-          saveSetting({ quickToggles: next });
-        }
-      };
-
-      dragHandle.addEventListener('pointerup', (e) => finishDrag(e, true));
-      dragHandle.addEventListener('pointercancel', (e) => finishDrag(e, false));
 
       const mainLeft = document.createElement('div');
       mainLeft.className = 'row-main';
@@ -1008,6 +892,10 @@
     });
 
     pinnedSec.appendChild(pinnedCard);
+    const pinnedHint = document.createElement('p');
+    pinnedHint.className = 'nav-footer-hint';
+    pinnedHint.textContent = 'Drag rows to reorder your quick toggles.';
+    pinnedSec.appendChild(pinnedHint);
     container.appendChild(pinnedSec);
 
     // 2. Available Toggles
@@ -1164,7 +1052,8 @@
     return { row, metaLabel };
   }
 
-  function createDisclosureRow(item, getOpen, setOpen, descText) {
+  function createDisclosureRow(item, getOpen, setOpen, descText, options) {
+    const hideChevron = Boolean(options?.hideChevron);
     const frag = document.createDocumentFragment();
     const row = document.createElement('div');
     row.className = 'row';
@@ -1173,14 +1062,27 @@
     mainLeft.className = 'row-main';
     mainLeft.appendChild(makeRowIcon(item.icon));
 
-    const trigger = document.createElement('button');
-    trigger.type = 'button';
-    trigger.className = 'disclosure-trigger';
-    trigger.setAttribute('aria-expanded', String(getOpen()));
-    const trigLbl = document.createElement('span');
-    trigLbl.className = 'row-label';
-    trigLbl.textContent = item.label;
-    trigger.append(trigLbl, createChevronSvg());
+    let trigger = null;
+    let countEl = null;
+    let headerNode = null;
+    if (hideChevron) {
+      const lbl = document.createElement('span');
+      lbl.className = 'row-label';
+      lbl.textContent = item.label;
+      headerNode = lbl;
+    } else {
+      trigger = document.createElement('button');
+      trigger.type = 'button';
+      trigger.className = 'disclosure-trigger';
+      trigger.setAttribute('aria-expanded', String(getOpen()));
+      const trigLbl = document.createElement('span');
+      trigLbl.className = 'row-label';
+      trigLbl.textContent = item.label;
+      countEl = document.createElement('span');
+      countEl.className = 'disclosure-count is-empty';
+      trigger.append(trigLbl, countEl, createChevronSvg());
+      headerNode = trigger;
+    }
 
     let descEl = null;
     if (descText) {
@@ -1189,10 +1091,10 @@
       descEl = document.createElement('span');
       descEl.className = 'row-desc';
       descEl.textContent = descText;
-      copy.append(trigger, descEl);
+      copy.append(headerNode, descEl);
       mainLeft.appendChild(copy);
     } else {
-      mainLeft.appendChild(trigger);
+      mainLeft.appendChild(headerNode);
     }
 
     const subWrap = document.createElement('div');
@@ -1204,12 +1106,29 @@
       setOpen(nextOpen);
       subWrap.className = 'sub-rows' + (nextOpen ? ' open' : '');
       subWrap.inert = !nextOpen;
-      trigger.setAttribute('aria-expanded', String(nextOpen));
+      if (trigger) trigger.setAttribute('aria-expanded', String(nextOpen));
+    };
+    const setLocked = (locked) => {
+      const isLocked = Boolean(locked);
+      row.classList.toggle('is-locked', isLocked);
+      if (trigger) trigger.disabled = isLocked;
+      if (isLocked && getOpen()) setExpanded(false);
+    };
+    const setCount = (activeCount) => {
+      if (!countEl) return;
+      const n = Number(activeCount) || 0;
+      countEl.textContent = n > 0 ? `${n} on` : '';
+      countEl.classList.toggle('is-empty', n <= 0);
     };
     setExpanded(getOpen());
-    trigger.addEventListener('click', () => setExpanded(!getOpen()));
+    if (trigger) {
+      trigger.addEventListener('click', () => {
+        if (trigger.disabled) return;
+        setExpanded(!getOpen());
+      });
+    }
 
-    return { frag, row, mainLeft, subWrap, subInner, descEl, setExpanded };
+    return { frag, row, mainLeft, subWrap, subInner, descEl, setExpanded, setLocked, setCount };
   }
 
   function renderSidebarItemRow(key, label, parentHidden, targetBindings = activeTabBindings) {
@@ -1389,12 +1308,13 @@
   function renderSidebarGroupRow(item, targetBindings = activeTabBindings) {
     const parentOn = Boolean(settings[item.key]);
     const parentHidden = !parentOn;
-    const { frag, row, mainLeft, subWrap, subInner, descEl, setExpanded } = createDisclosureRow(
+    const { frag, row, mainLeft, subWrap, subInner, descEl, setExpanded, setLocked, setCount } = createDisclosureRow(
       item,
       () => sidebarOpen,
       (v) => { sidebarOpen = v; },
       item.desc ? (parentHidden ? 'All sidebar boxes hidden' : item.desc) : ''
     );
+    setLocked(parentHidden);
 
     const parentToggle = createToggle({
       label: item.label,
@@ -1426,6 +1346,7 @@
         const childToggle = createToggle({
           label: card.label,
           checked: isCardVisible,
+          compact: true,
           disabled: parentHidden,
           onChange: (v) => {
             const nextHiddenSidebar = { ...settings.hiddenSidebarKeys, [card.key]: !v };
@@ -1441,11 +1362,15 @@
         childEntries.push({ key: card.key, row: cRow, ctrl: childToggle });
       }
     }
+    const activeSidebarCount = parentHidden ? 0 : cards.filter((c) => !Boolean(settings.hiddenSidebarKeys[c.key])).length;
+    setCount(activeSidebarCount);
     frag.appendChild(subWrap);
     targetBindings.push({
       type: 'sidebar-group',
       key: item.key,
       parentToggle,
+      setLocked,
+      setCount,
       descEl,
       descText: item.desc,
       children: childEntries
@@ -1453,21 +1378,79 @@
     return frag;
   }
 
+  function getSearchBarMode() {
+    if (!settings.showSearchBar) return 'hidden';
+    return settings.transparentSearchBar ? 'faded' : 'visible';
+  }
+
+  function renderSearchBarControlRow(item, targetBindings = activeTabBindings) {
+    const row = document.createElement('div');
+    row.className = 'row stacked';
+
+    const header = document.createElement('div');
+    header.className = 'wks-header';
+
+    const mainLeft = document.createElement('div');
+    mainLeft.className = 'row-main';
+    mainLeft.appendChild(makeRowIcon(item.icon));
+    const lbl = document.createElement('span');
+    lbl.className = 'row-label';
+    lbl.textContent = item.label;
+    const copy = document.createElement('div');
+    copy.className = 'row-copy';
+    const descEl = document.createElement('span');
+    descEl.className = 'row-desc';
+    descEl.textContent = item.desc || 'Press / on X to search';
+    copy.append(lbl, descEl);
+    mainLeft.appendChild(copy);
+    header.appendChild(mainLeft);
+
+    const pillCtrl = createBeuiTabs({
+      label: item.label,
+      options: [
+        { value: 'hidden', label: 'Hidden' },
+        { value: 'faded', label: 'Faded' },
+        { value: 'visible', label: 'Visible' }
+      ],
+      value: getSearchBarMode(),
+      variant: 'segment',
+      fullWidth: true,
+      onChange: (mode) => {
+        if (mode === 'hidden') saveSetting({ showSearchBar: false });
+        else if (mode === 'faded') saveSetting({ showSearchBar: true, transparentSearchBar: true });
+        else saveSetting({ showSearchBar: true, transparentSearchBar: false });
+      }
+    });
+
+    row.append(header, pillCtrl.element);
+    targetBindings.push({ type: 'search-bar-mode', ctrl: pillCtrl });
+    return row;
+  }
+
   function renderSwitchGroupRow(item, targetBindings = activeTabBindings) {
-    const { frag, row, mainLeft, subWrap, subInner } = createDisclosureRow(
+    if (item.key === 'showSearchBar') {
+      return renderSearchBarControlRow(item, targetBindings);
+    }
+    const autoReveal = item.key === 'showAccountSwitcher';
+    const { frag, row, mainLeft, subWrap, subInner, setExpanded, setLocked, setCount } = createDisclosureRow(
       item,
-      () => Boolean(switchGroupOpen[item.key]),
-      (v) => { switchGroupOpen[item.key] = v; },
-      item.desc || ''
+      () => (autoReveal ? Boolean(settings[item.key]) : Boolean(switchGroupOpen[item.key])),
+      (v) => { if (!autoReveal) switchGroupOpen[item.key] = v; },
+      item.desc || '',
+      { hideChevron: autoReveal }
     );
 
     const parentOn = Boolean(settings[item.key]);
-    const isShowParent = item.key === 'showSearchBar' || item.key === 'showAccountSwitcher';
+    const isShowParent = item.key === 'showAccountSwitcher';
     const disableChildren = isShowParent ? !parentOn : parentOn;
+    setLocked(disableChildren);
     const parentToggle = createToggle({
       label: item.label,
       checked: parentOn,
-      onChange: (v) => saveSetting({ [item.key]: v })
+      onChange: (v) => {
+        if (autoReveal) setExpanded(v);
+        saveSetting({ [item.key]: v });
+      }
     });
     row.append(mainLeft, parentToggle.element);
     frag.appendChild(row);
@@ -1482,6 +1465,7 @@
       const childToggle = createToggle({
         label: child.label,
         checked: isShowParent ? settings[child.key] : (parentOn ? true : settings[child.key]),
+        compact: true,
         disabled: disableChildren,
         onChange: (v) => {
           const nextPatch = { [child.key]: v };
@@ -1520,11 +1504,19 @@
       });
       subInner.appendChild(suggest.element);
     }
+    const activeSwitchCount = disableChildren
+      ? 0
+      : item.children.filter((c) => Boolean(settings[c.key])).length;
+    setCount(activeSwitchCount);
     frag.appendChild(subWrap);
     targetBindings.push({
       type: 'switch-group',
       key: item.key,
+      autoReveal,
       parentToggle,
+      setExpanded,
+      setLocked,
+      setCount,
       children: childEntries
     });
     return frag;
@@ -1616,14 +1608,15 @@
         return row;
       }
       case 'slider': {
-        const sliderCtrl = createWakeSlider({
+        const makeCtrl = item.key === 'fontSize' ? createRollingCounter : createWakeSlider;
+        const sliderCtrl = makeCtrl({
           label: item.label,
           iconHtml: FEATURE_ICONS[item.icon],
           min: item.min,
           max: item.max,
           step: item.step,
           value: settings[item.key],
-          defaultVal: item.defaultVal,
+          defaultVal: item.defaultVal ?? item.default,
           unit: item.unit,
           onChange: (nextVal) => saveSetting({ [item.key]: nextVal }, false)
         });
@@ -1694,7 +1687,7 @@
     return items.filter((i) => Boolean(settings.hiddenNavKeys[i.key])).length;
   }
 
-  function attachNavDragReorder(handle, row, card, rows, idx, key, keys) {
+  function attachDragReorder({ handle, row, card, rows, idx, key, keys, rowSelector, onReorder }) {
     const disabled = keys.length <= 1;
     if (disabled) {
       handle.classList.add('is-disabled');
@@ -1711,8 +1704,8 @@
       if (swapIdx < 0 || swapIdx >= keys.length) return;
       const next = [...keys];
       [next[idx], next[swapIdx]] = [next[swapIdx], next[idx]];
-      saveSetting({ navOrder: next });
-      const nextHandle = card.querySelector(`.nav-item-row[data-key="${key}"] .quick-drag-handle`);
+      onReorder(next);
+      const nextHandle = card.querySelector(`${rowSelector}[data-key="${key}"] .quick-drag-handle`);
       if (nextHandle) nextHandle.focus();
     });
 
@@ -1793,7 +1786,7 @@
         const next = [...keys];
         const [moved] = next.splice(startIndex, 1);
         next.splice(targetIndex, 0, moved);
-        saveSetting({ navOrder: next });
+        onReorder(next);
       }
     };
 
@@ -1827,17 +1820,20 @@
     mainLeft.append(iconWrap, lbl);
 
     const isVisible = !Boolean(settings.hiddenNavKeys[item.key]);
+    if (options?.draggable && !isVisible) row.classList.add('is-inactive');
     const sw = createToggle({
       label: displayLabel,
       checked: isVisible,
+      compact: Boolean(options?.draggable),
       onChange: (checked) => {
+        if (options?.draggable) row.classList.toggle('is-inactive', !checked);
         saveSetting({ hiddenNavKeys: { ...settings.hiddenNavKeys, [item.key]: !checked } });
       }
     });
     if (dragHandle) row.append(dragHandle, mainLeft, sw.element);
     else row.append(mainLeft, sw.element);
     if (Array.isArray(registerIn)) {
-      registerIn.push({ type: 'nav-item', key: item.key, ctrl: sw });
+      registerIn.push({ type: 'nav-item', key: item.key, row, ctrl: sw });
     }
     if (dragHandle && options?.onHandleReady) {
       options.onHandleReady(dragHandle, row);
@@ -1861,13 +1857,15 @@
       return;
     }
     for (const entry of navItemBindings) {
-      entry.ctrl.setChecked(!Boolean(settings.hiddenNavKeys[entry.key]));
+      const visible = !Boolean(settings.hiddenNavKeys[entry.key]);
+      entry.ctrl.setChecked(visible);
+      if (entry.row) entry.row.classList.toggle('is-inactive', !visible);
     }
   }
 
   function renderNavItemsDrilldown() {
     const card = document.getElementById('navItemsCard');
-    const hint = document.getElementById('navSyncHint');
+    const footerHint = document.getElementById('navFooterHint');
     const resetOrderBtn = document.getElementById('resetNavOrderBtn');
     if (resetOrderBtn) {
       resetOrderBtn.disabled = !(Array.isArray(settings.navOrder) && settings.navOrder.length > 0);
@@ -1877,7 +1875,7 @@
     navItemBindings = [];
 
     const items = getActiveNavItems();
-    if (hint) hint.textContent = items.length ? 'Synced · Drag to reorder · ON = visible' : 'Open x.com to sync';
+    if (footerHint) footerHint.hidden = !items.length;
     if (!items.length) {
       const note = document.createElement('div');
       note.className = 'empty-note';
@@ -1899,7 +1897,17 @@
       card.appendChild(row);
     }
     for (let i = 0; i < navRows.length; i++) {
-      attachNavDragReorder(navHandles[i], navRows[i], card, navRows, i, navKeys[i], navKeys);
+      attachDragReorder({
+        handle: navHandles[i],
+        row: navRows[i],
+        card,
+        rows: navRows,
+        idx: i,
+        key: navKeys[i],
+        keys: navKeys,
+        rowSelector: '.nav-item-row',
+        onReorder: (next) => saveSetting({ navOrder: next })
+      });
     }
   }
 
@@ -2150,26 +2158,40 @@
           const parentOn = Boolean(settings[b.key]);
           const parentHidden = !parentOn;
           b.parentToggle.setChecked(parentOn);
+          if (b.setLocked) b.setLocked(parentHidden);
           if (b.descEl) {
             b.descEl.textContent = parentHidden ? 'All sidebar boxes hidden' : b.descText;
           }
+          let activeCount = 0;
           for (const c of b.children) {
+            const isChecked = parentHidden ? false : !Boolean(settings.hiddenSidebarKeys[c.key]);
+            if (isChecked) activeCount += 1;
             c.row.classList.toggle('is-disabled', parentHidden);
             c.ctrl.setDisabled(parentHidden);
-            c.ctrl.setChecked(parentHidden ? false : !Boolean(settings.hiddenSidebarKeys[c.key]));
+            c.ctrl.setChecked(isChecked);
           }
+          if (b.setCount) b.setCount(activeCount);
           break;
         }
+        case 'search-bar-mode':
+          b.ctrl.setValue(getSearchBarMode());
+          break;
         case 'switch-group': {
           const parentOn = Boolean(settings[b.key]);
-          const isShowParent = b.key === 'showSearchBar' || b.key === 'showAccountSwitcher';
+          const isShowParent = b.key === 'showAccountSwitcher';
           const disableChildren = isShowParent ? !parentOn : parentOn;
           b.parentToggle.setChecked(parentOn);
+          if (b.autoReveal && b.setExpanded) b.setExpanded(parentOn);
+          if (b.setLocked) b.setLocked(disableChildren);
+          let activeCount = 0;
           for (const c of b.children) {
+            const childVal = Boolean(settings[c.key]);
+            if (!disableChildren && childVal) activeCount += 1;
             c.row.classList.toggle('is-disabled', disableChildren);
             c.ctrl.setDisabled(disableChildren);
-            c.ctrl.setChecked(isShowParent ? Boolean(settings[c.key]) : (parentOn ? true : Boolean(settings[c.key])));
+            c.ctrl.setChecked(isShowParent ? childVal : (parentOn ? true : childVal));
           }
+          if (b.setCount) b.setCount(activeCount);
           break;
         }
         case 'nav-item':
@@ -2198,8 +2220,10 @@
     if (masterToggleApi) masterToggleApi.setChecked(Boolean(settings.enabled));
     if (mainTabPillApi) mainTabPillApi.setValue(activeTab);
     applyTheme(settings.theme);
+    if (themePillApi) themePillApi.setValue(settings.theme);
 
-    const formattedShortcut = S.formatShortcut(settings.shortcut);
+    const sc = settings.shortcut || S.DEFAULT_SHORTCUT;
+    const formattedShortcut = S.formatShortcut(sc);
     const shortcutBtn = document.getElementById('shortcutRecorder');
     if (shortcutBtn && !recordingShortcut) {
       shortcutBtn.textContent = formattedShortcut;
@@ -2207,6 +2231,18 @@
     const shortcutMeta = document.getElementById('shortcutDrillMeta');
     if (shortcutMeta) {
       shortcutMeta.textContent = formattedShortcut;
+    }
+    const resetShortcutBtn = document.getElementById('resetShortcutBtn');
+    if (resetShortcutBtn) {
+      resetShortcutBtn.hidden = Object.keys(S.DEFAULT_SHORTCUT).every((k) => sc[k] === S.DEFAULT_SHORTCUT[k]);
+    }
+    const resetQuickBtn = document.getElementById('resetQuickBtn');
+    if (resetQuickBtn) {
+      const qt = (settings.quickToggles && settings.quickToggles.length)
+        ? settings.quickToggles
+        : S.DEFAULT_QUICK_TOGGLES;
+      resetQuickBtn.hidden = qt.length === S.DEFAULT_QUICK_TOGGLES.length
+        && qt.every((k, i) => k === S.DEFAULT_QUICK_TOGGLES[i]);
     }
 
     updateTweakBadge();
@@ -2220,7 +2256,6 @@
     syncActiveTabControls();
     syncCustomizedView();
     syncNavItemsDrilldown();
-    if (typeof renderSpotlightCard === 'function') renderSpotlightCard();
   }
 
   function renderUI() {
@@ -2231,7 +2266,6 @@
     // Navigation Items list is built lazily in applySubviewStack when that
     // view first opens; building its draggable rows on every popup open
     // (hidden in a subview) wasted first-paint time.
-    if (typeof renderSpotlightCard === 'function') renderSpotlightCard(true);
     document.documentElement.classList.add('bf-entered');
 
     const searchInput = document.getElementById('searchInput');
@@ -2287,12 +2321,21 @@
 
     const customNavKeys = [...new Set([...Object.keys(S.DEFAULT_HIDDEN_NAV), ...Object.keys(settings.hiddenNavKeys || {})])]
       .filter((k) => (k in S.DEFAULT_HIDDEN_NAV || activeNavKeys.has(k)) && Boolean(settings.hiddenNavKeys?.[k]) !== Boolean(S.DEFAULT_HIDDEN_NAV[k]));
-    if (customNavKeys.length) {
+    const hasCustomNavOrder = Array.isArray(settings.navOrder) && settings.navOrder.length > 0;
+    if (customNavKeys.length || hasCustomNavOrder) {
       const sec = document.createElement('section');
       sec.className = 'section-group';
-      sec.appendChild(createSectionTitle('Sidebar · Left Sidebar Items', 'ON = visible'));
+      sec.appendChild(createSectionTitle('Sidebar · Left Sidebar Items', customNavKeys.length ? 'ON = visible' : ''));
       const card = document.createElement('div');
       card.className = 'card';
+      if (hasCustomNavOrder) {
+        card.appendChild(createDrillRow({
+          label: 'Navigation Order',
+          metaText: 'Customized',
+          icon: 'sidebar',
+          onClick: () => pushSubview('navItems')
+        }).row);
+      }
       for (const k of customNavKeys) {
         const found = activeNav.find((i) => i.key === k);
         const item = found
@@ -2361,13 +2404,7 @@
   const PRESET_SNAPSHOT_KEY = 'bf_pre_preset_snapshot_v1';
   const CUSTOM_MODE_SNAPSHOT_KEY = 'bf_custom_mode_snapshot_v1';
 
-  function extractPresetSlice(src) {
-    const snap = {};
-    if (S.PRESET_BASE && src) {
-      for (const k of Object.keys(S.PRESET_BASE)) snap[k] = src[k];
-    }
-    return snap;
-  }
+  const extractPresetSlice = S.extractPresetSlice;
 
   function readCustomModeSnapshot() {
     try {
@@ -2462,6 +2499,10 @@
     if (customArrow) {
       customArrow.hidden = n === 0;
     }
+    const resetAllCustomizedBtn = document.getElementById('resetAllCustomizedBtn');
+    if (resetAllCustomizedBtn) {
+      resetAllCustomizedBtn.hidden = n === 0;
+    }
   }
 
   let pendingSaves = 0;
@@ -2516,7 +2557,6 @@
           b.update();
         }
       }
-      if (typeof renderSpotlightCard === 'function') renderSpotlightCard();
     }
     persistPopupSettings(settings, true);
   }
@@ -2533,6 +2573,8 @@
     diagnostics: 'Layout Diagnostics'
   };
 
+  let scrolledHeaderRaf = 0;
+
   function updateScrolledHeaderTitle() {
     if (
       mainViewMode.kind !== 'tabs' ||
@@ -2543,15 +2585,25 @@
     const headerEl = document.querySelector('.header');
     const tabBarWrap = document.getElementById('tabBarWrap');
     if (!scrolledTitle || !headerEl || !tabBarWrap) return;
-    if (tabBarWrap.getBoundingClientRect().height === 0) return;
-    const isPastTabs = tabBarWrap.getBoundingClientRect().bottom <= headerEl.getBoundingClientRect().bottom;
+    const tabRect = tabBarWrap.getBoundingClientRect();
+    if (tabRect.height === 0) return;
+    const isPastTabs = tabRect.bottom <= headerEl.getBoundingClientRect().bottom;
     const tabLabel = TAB_LABELS[activeTab] || activeTab;
     if (scrolledTitle.textContent !== tabLabel) {
       scrolledTitle.textContent = tabLabel;
     }
 
-    if (isPastTabs) document.body.setAttribute('data-scrolled-tab', 'true');
-    else document.body.removeAttribute('data-scrolled-tab');
+    const wasScrolled = document.body.hasAttribute('data-scrolled-tab');
+    if (isPastTabs && !wasScrolled) document.body.setAttribute('data-scrolled-tab', 'true');
+    else if (!isPastTabs && wasScrolled) document.body.removeAttribute('data-scrolled-tab');
+  }
+
+  function scheduleScrolledHeaderTitle() {
+    if (scrolledHeaderRaf) return;
+    scrolledHeaderRaf = requestAnimationFrame(() => {
+      scrolledHeaderRaf = 0;
+      updateScrolledHeaderTitle();
+    });
   }
 
   const SUBVIEW_IDS = {
@@ -2950,7 +3002,7 @@
 
     const viewMain = document.getElementById('viewMain');
     if (viewMain) {
-      viewMain.addEventListener('scroll', updateScrolledHeaderTitle, { passive: true });
+      viewMain.addEventListener('scroll', scheduleScrolledHeaderTitle, { passive: true });
     }
 
     const versionEl = document.getElementById('settingsVersion');
@@ -3414,7 +3466,35 @@
       showFeedback('Shortcut restored');
     });
 
+    const navMoreWrap = document.getElementById('navMoreWrap');
+    const navMoreBtn = document.getElementById('navMoreBtn');
+    const closeNavMore = () => {
+      if (!navMoreWrap || !navMoreBtn) return;
+      navMoreWrap.classList.remove('is-open');
+      navMoreBtn.setAttribute('aria-expanded', 'false');
+    };
+    if (navMoreWrap && navMoreBtn) {
+      navMoreBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const nextOpen = !navMoreWrap.classList.contains('is-open');
+        navMoreWrap.classList.toggle('is-open', nextOpen);
+        navMoreBtn.setAttribute('aria-expanded', nextOpen ? 'true' : 'false');
+      });
+      document.addEventListener('pointerdown', (e) => {
+        if (navMoreWrap.classList.contains('is-open') && !navMoreWrap.contains(e.target)) {
+          closeNavMore();
+        }
+      });
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && navMoreWrap.classList.contains('is-open')) {
+          closeNavMore();
+          navMoreBtn.focus();
+        }
+      });
+    }
+
     document.getElementById('showAllNavBtn').addEventListener('click', () => {
+      closeNavMore();
       const nextMap = {};
       for (const k of Object.keys(S.DEFAULT_HIDDEN_NAV)) nextMap[k] = false;
       for (const item of getActiveNavItems()) nextMap[item.key] = false;
@@ -3423,6 +3503,7 @@
     });
 
     document.getElementById('resetNavBtn').addEventListener('click', () => {
+      closeNavMore();
       const prevNav = { ...(settings.hiddenNavKeys || {}) };
       saveSetting({ hiddenNavKeys: { ...S.DEFAULT_HIDDEN_NAV } });
       showFeedback('Sidebar defaults restored', {
@@ -3435,6 +3516,7 @@
     });
 
     document.getElementById('resetNavOrderBtn').addEventListener('click', () => {
+      closeNavMore();
       const prevOrder = Array.isArray(settings.navOrder) ? [...settings.navOrder] : [];
       if (!prevOrder.length) return;
       saveSetting({ navOrder: [] });
@@ -3505,7 +3587,8 @@
         showImportError('Expected a JSON settings object, not a list or value.', 'Invalid settings format');
         return;
       }
-      const matchedKeys = Object.keys(parsed).filter((k) => RECOGNIZED_IMPORT_KEYS.has(k));
+      const migrated = typeof S.migrateSettings === 'function' ? S.migrateSettings(parsed) : parsed;
+      const matchedKeys = Object.keys(migrated).filter((k) => RECOGNIZED_IMPORT_KEYS.has(k));
       if (matchedKeys.length === 0) {
         showImportError('No recognized Barefeed settings found in this JSON.', 'No Barefeed settings found');
         return;
@@ -3516,7 +3599,7 @@
         : JSON.parse(JSON.stringify(settings));
       // Merge over current settings so a partial backup cannot reset every
       // other setting to defaults (sanitize fills missing keys with defaults).
-      settings = S.sanitizeSettings({ ...settings, ...parsed });
+      settings = S.sanitizeSettings({ ...settings, ...migrated });
       clearPresetSnapshot();
       persistPopupSettings(settings, true);
       syncUI();
@@ -3597,21 +3680,7 @@
       fileInput.value = '';
     });
 
-    const resetBtn = document.getElementById('resetBtn');
-    resetBtn.addEventListener('click', () => {
-      if (!resetBtn.classList.contains('confirming')) {
-        resetBtn.classList.add('confirming');
-        resetBtn.textContent = 'Confirm Reset?';
-        clearTimeout(resetConfirmTimer);
-        resetConfirmTimer = setTimeout(() => {
-          resetBtn.classList.remove('confirming');
-          resetBtn.textContent = 'Reset to Defaults';
-        }, 3000);
-        return;
-      }
-      clearTimeout(resetConfirmTimer);
-      resetBtn.classList.remove('confirming');
-      resetBtn.textContent = 'Reset to Defaults';
+    const resetAllSettingsWithUndo = () => {
       const prevSettings = typeof structuredClone === 'function'
         ? structuredClone(settings)
         : JSON.parse(JSON.stringify(settings));
@@ -3619,6 +3688,7 @@
       // Reset to Defaults also forgets the saved My Setup snapshot, or the
       // custom-mode pill keeps restoring the pre-reset setup afterwards.
       try { localStorage.removeItem(CUSTOM_MODE_SNAPSHOT_KEY); } catch {}
+      S.setPrePaperMode?.(null).catch(() => {});
       clearAllTipDismissals();
       settings = S.sanitizeSettings(null);
       persistPopupSettings(settings, true);
@@ -3634,6 +3704,26 @@
           showFeedback('Previous settings restored');
         }
       });
+    };
+
+    document.getElementById('resetAllCustomizedBtn')?.addEventListener('click', resetAllSettingsWithUndo);
+
+    const resetBtn = document.getElementById('resetBtn');
+    resetBtn.addEventListener('click', () => {
+      if (!resetBtn.classList.contains('confirming')) {
+        resetBtn.classList.add('confirming');
+        resetBtn.textContent = 'Confirm Reset?';
+        clearTimeout(resetConfirmTimer);
+        resetConfirmTimer = setTimeout(() => {
+          resetBtn.classList.remove('confirming');
+          resetBtn.textContent = 'Reset to Defaults';
+        }, 3000);
+        return;
+      }
+      clearTimeout(resetConfirmTimer);
+      resetBtn.classList.remove('confirming');
+      resetBtn.textContent = 'Reset to Defaults';
+      resetAllSettingsWithUndo();
     });
 
     function buildOfflineDiagnostics(reason) {
@@ -3698,6 +3788,7 @@
     const copyDiagDetailsBtn = document.getElementById('copyDiagDetailsBtn');
 
     let diagPopulatePromise = null;
+    let diagLastLive = false;
 
     function populateDiagPreview() {
       if (!diagPreview) return Promise.resolve('');
@@ -3706,7 +3797,8 @@
       if (diagPopulatePromise) return diagPopulatePromise;
       diagPopulatePromise = (async () => {
         diagPreview.value = 'Collecting diagnostics...';
-        const { text } = await collectDiagnosticsReport();
+        const { text, live } = await collectDiagnosticsReport();
+        diagLastLive = live;
         diagPreview.value = text;
         return text;
       })().finally(() => { diagPopulatePromise = null; });
@@ -3747,10 +3839,12 @@
 
     async function copyDiagnosticsToClipboard() {
       try {
-        const { text, live } = await collectDiagnosticsReport();
-        if (diagPreview) diagPreview.value = text;
+        const currentText = diagPreview?.value?.trim() || '';
+        const text = !diagPopulatePromise && currentText && currentText !== 'Collecting diagnostics...'
+          ? diagPreview.value
+          : await populateDiagPreview();
         await navigator.clipboard.writeText(text);
-        showFeedback(live ? 'Live x.com diagnostics copied' : 'Popup diagnostics copied');
+        showFeedback(diagLastLive ? 'Live x.com diagnostics copied' : 'Popup diagnostics copied');
       } catch {
         showFeedback('Clipboard unavailable — save .txt instead');
       }
@@ -3762,157 +3856,6 @@
       });
     }
   }
-
-  let spotlightAck = {};
-  let spotlightIdx = 0;
-  let spotlightForcedOpen = false;
-  let spotlightOrder = null;
-
-  const isMacPlatform = typeof navigator !== 'undefined' && /mac|iphone|ipad/i.test(navigator.platform || navigator.userAgent || '');
-  const PAPER_SHORTCUT_LABEL = isMacPlatform ? 'Option+P' : 'Alt+P';
-
-  // === SECTION: Feature Spotlight Card ===
-
-  const SPOTLIGHT_TIPS = [
-    {
-      id: 'paperShortcut',
-      title: 'Paper Mode Shortcut',
-      alwaysOn: true,
-      routes: ['status', 'bookmarks', 'home'],
-      offDesc: '',
-      activeCue: `Press ${PAPER_SHORTCUT_LABEL} on any thread for distraction-free Paper mode.`
-    },
-    {
-      id: 'imageZoom',
-      title: 'HD Image Zoom',
-      isEnabled: () => Boolean(settings.imageZoom),
-      enablePatch: { imageZoom: true },
-      routes: ['home', 'status'],
-      offDesc: 'Pinch or scroll directly over timeline photos in HD.',
-      activeCue: 'Pinch or scroll over any image to zoom in HD — press Esc to reset.'
-    },
-    {
-      id: 'feedMode',
-      title: 'Following-Only Feed',
-      isEnabled: () => settings.feedMode === 'following-only',
-      enablePatch: { feedMode: 'following-only' },
-      routes: ['home'],
-      offDesc: 'Lock Home to Following and hide the algorithmic For You tab.',
-      activeCue: 'Home stays locked to Following — switch back anytime in Feed.'
-    },
-    {
-      id: 'hideEngagements',
-      title: 'Hide Vanity Metrics',
-      isEnabled: () => Boolean(settings.hideEngagements),
-      enablePatch: { hideEngagements: true },
-      routes: ['home', 'status', 'explore'],
-      offDesc: 'Strip likes, reposts, replies, and views so ideas stand alone.',
-      activeCue: 'Engagement counts are hidden — or switch to Quiet mode.'
-    },
-    {
-      id: 'autoExpandPosts',
-      title: 'Auto-Expand Long Posts',
-      isEnabled: () => Boolean(settings.autoExpandPosts),
-      enablePatch: { autoExpandPosts: true },
-      routes: ['status', 'bookmarks', 'home'],
-      offDesc: 'Automatically expand truncated "Show more" posts as you scroll.',
-      activeCue: 'Long posts expand inline automatically as they enter your feed.'
-    }
-  ];
-
-  function getSpotlightRouteBucket(url) {
-    if (!url || !/^https?:\/\/((www|mobile)\.)?(x|twitter)\.com\//i.test(url)) return 'other';
-    try {
-      const path = new URL(url).pathname;
-      if (/^\/([^/]+\/status\/\d+|i\/articles\/)/i.test(path)) return 'status';
-      if (/^\/i\/bookmarks/i.test(path)) return 'bookmarks';
-      if (/^\/(home)?$/i.test(path)) return 'home';
-      if (/^\/explore/i.test(path)) return 'explore';
-    } catch {}
-    return 'other';
-  }
-
-  function computeOrderedSpotlights() {
-    const bucket = getSpotlightRouteBucket(activeTabUrl);
-    return SPOTLIGHT_TIPS.toSorted((a, b) => {
-      const aAck = Boolean(spotlightAck[a.id]) ? 1 : 0;
-      const bAck = Boolean(spotlightAck[b.id]) ? 1 : 0;
-      if (aAck !== bAck) return aAck - bAck;
-      const aIdx = a.routes.indexOf(bucket);
-      const bIdx = b.routes.indexOf(bucket);
-      const aScore = aIdx === -1 ? 99 : aIdx;
-      const bScore = bIdx === -1 ? 99 : bIdx;
-      return aScore - bScore;
-    });
-  }
-
-  function renderSpotlightCard(recomputeOrder = false) {
-    const card = document.getElementById('spotlightCard');
-    if (!card) return;
-    if (recomputeOrder || !spotlightOrder) {
-      spotlightOrder = computeOrderedSpotlights();
-      const firstUnack = spotlightOrder.findIndex((t) => !spotlightAck[t.id]);
-      spotlightIdx = firstUnack >= 0 ? firstUnack : 0;
-    }
-
-    const total = spotlightOrder.length;
-    const ackCount = spotlightOrder.filter((t) => Boolean(spotlightAck[t.id])).length;
-    const allDone = ackCount >= total;
-    card.setAttribute('data-collapsed', allDone && !spotlightForcedOpen ? 'true' : 'false');
-
-    const summaryEl = document.getElementById('spotlightSummaryText');
-    if (summaryEl) summaryEl.textContent = `${ackCount}/${total} tips explored`;
-
-    const tip = spotlightOrder[((spotlightIdx % total) + total) % total];
-    if (!tip) return;
-
-    const isOn = tip.alwaysOn || (tip.isEnabled ? tip.isEnabled() : false);
-    const titleEl = document.getElementById('spotlightTitle');
-    const activePill = document.getElementById('spotlightActivePill');
-    const counterEl = document.getElementById('spotlightCounter');
-    const descEl = document.getElementById('spotlightDesc');
-    const actionBtn = document.getElementById('spotlightActionBtn');
-
-    if (titleEl) titleEl.textContent = tip.title;
-    if (activePill) activePill.hidden = !isOn;
-    if (counterEl) counterEl.textContent = `${((spotlightIdx % total) + total) % total + 1} / ${total}`;
-    if (descEl) descEl.textContent = isOn ? tip.activeCue : tip.offDesc;
-    if (actionBtn) {
-      actionBtn.textContent = isOn ? 'Got it' : 'Enable';
-      actionBtn.setAttribute('data-kind', isOn ? 'got-it' : 'enable');
-      actionBtn.onclick = () => {
-        if (!isOn && tip.enablePatch) {
-          saveSetting(tip.enablePatch, true);
-          renderSpotlightCard(false);
-          return;
-        }
-        spotlightAck = { ...spotlightAck, [tip.id]: true };
-        S.setSpotlightAck?.(spotlightAck);
-        spotlightForcedOpen = false;
-        const nextUnack = spotlightOrder.findIndex((t) => !spotlightAck[t.id]);
-        if (nextUnack >= 0) spotlightIdx = nextUnack;
-        renderSpotlightCard(false);
-      };
-    }
-  }
-
-  document.getElementById('spotlightPrevBtn')?.addEventListener('click', () => {
-    if (!spotlightOrder) spotlightOrder = computeOrderedSpotlights();
-    spotlightIdx = (spotlightIdx - 1 + spotlightOrder.length) % spotlightOrder.length;
-    renderSpotlightCard(false);
-  });
-
-  document.getElementById('spotlightNextBtn')?.addEventListener('click', () => {
-    if (!spotlightOrder) spotlightOrder = computeOrderedSpotlights();
-    spotlightIdx = (spotlightIdx + 1) % spotlightOrder.length;
-    renderSpotlightCard(false);
-  });
-
-  document.getElementById('spotlightViewBtn')?.addEventListener('click', () => {
-    spotlightForcedOpen = true;
-    spotlightIdx = 0;
-    renderSpotlightCard(false);
-  });
 
   document.addEventListener('DOMContentLoaded', async () => {
     try {
@@ -3926,18 +3869,16 @@
       // Load saved state BEFORE wiring any control that can save. Wiring
       // first would let an early click persist DEFAULT_SETTINGS plus that
       // one change and silently wipe the user's saved preferences.
-      const [loadedSettings, loadedNav, loadedSidebar, noticeValue, loadedSpotlightAck] = await Promise.all([
+      const [loadedSettings, loadedNav, loadedSidebar, noticeValue] = await Promise.all([
         S.getSettings(),
         S.getDetectedNav(),
         S.getDetectedSidebar(),
-        S.getNewNavNotice(),
-        S.getSpotlightAck ? S.getSpotlightAck() : Promise.resolve({})
+        S.getNewNavNotice()
       ]);
       loadedNotice = noticeValue;
       settings = loadedSettings;
       detectedNav = loadedNav;
       detectedSidebar = loadedSidebar;
-      spotlightAck = loadedSpotlightAck || {};
       settingsReady = true;
 
       initStaticControls();
@@ -4004,18 +3945,18 @@
     if (api?.storage?.onChanged) {
       api.storage.onChanged.addListener((changes, areaName) => {
         if (areaName !== 'local') return;
+        const searchInput = document.getElementById('searchInput');
+        const activeQuery = searchInput?.value?.trim() || '';
         if (changes[S.DETECTED_NAV_KEY]) {
           detectedNav = changes[S.DETECTED_NAV_KEY].newValue || null;
-          renderNavItemsDrilldown();
-          syncActiveTabControls();
-          const searchInput = document.getElementById('searchInput');
-          if (searchInput && searchInput.value.trim()) renderGlobalSearch(searchInput.value);
+          if (subviewStack.includes('navItems')) renderNavItemsDrilldown();
+          if (activeTab === 'sidebar') syncActiveTabControls();
+          if (activeQuery) renderGlobalSearch(searchInput.value);
         }
         if (changes[S.DETECTED_SIDEBAR_KEY]) {
           detectedSidebar = changes[S.DETECTED_SIDEBAR_KEY].newValue || null;
-          renderActiveTab();
-          const searchInput = document.getElementById('searchInput');
-          if (searchInput && searchInput.value.trim()) renderGlobalSearch(searchInput.value);
+          if (activeTab === 'sidebar' && mainViewMode.kind === 'tabs') renderActiveTab();
+          if (activeQuery) renderGlobalSearch(searchInput.value);
         }
       });
     }

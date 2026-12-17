@@ -21,7 +21,11 @@
   const EXPLORE_ROUTE_RE = /^\/explore(\/|$)/i;
   const DM_ROUTE_RE = /^\/(messages|i\/chat)(\/|$)/i;
   const NON_SUGGESTION_ROUTE_RE = /^\/search(\/|$)|\/(followers|following|verified_followers|members|moderators|likes|retweets|reposts)(\/|$)/i;
-  const AD_LABEL_RE = /^(ad|promoted|sponsored|paid partnership|ad from\s+\S+|promoted by\s+.+|paid partnership with\s+.+|anuncio|promocionado|patrocinado|colaboraci[oó]n pagada|anuncio de\s+.+|promocionado por\s+.+|publicit[eé]|sponsoris[eé]|contenu sponsoris[eé]|partenariat r[eé]mun[eé]r[eé]|sponsoris[eé] par\s+.+|publicit[eé] de\s+.+|anzeige|werbung|gesponsert|bezahlte partnerschaft|gesponsert von\s+.+|anzeige von\s+.+|an[uú]ncio|promovido|parceria paga|promovido por\s+.+|an[uú]ncio de\s+.+|annuncio|sponsorizzato|contenuto sponsorizzato|partnership retribuita|sponsorizzato da\s+.+|promosso da\s+.+|advertentie|gesponsord|betaald partnerschap|gesponsord door\s+.+|プロモーション|広告|スポンサー|.+によるプロモーション|.+の広告|프로모션|광고|스폰서|.+ 프로모션|广告|推广|赞助|由.+推广|廣告|推廣|贊助|由.+推廣|विज्ञापन|प्रायोजित|प्रमोटेड|إعلان|مُروَّج|ممول|إعلان من\s+.+|reklam|tan[ıi]t[ıi]lan|sponsorlu|.+ taraf[ıi]ndan tan[ıi]t[ıi]ld[ıi]|iklan|dipromosikan|bersponsor|dipromosikan oleh\s+.+|реклама|продвигается|спонсорский|реклама от\s+.+|reklama|promowane|sponsorowane|promowane przez\s+.+)$/i;
+  const AD_LABEL_RE = /^(ad|promoted|sponsored|paid partnership|ad from\s+.+|promoted by\s+.+|paid partnership with\s+.+|anuncio|promocionado|patrocinado|colaboraci[oó]n pagada|anuncio de\s+.+|promocionado por\s+.+|publicit[eé]|sponsoris[eé]|contenu sponsoris[eé]|partenariat r[eé]mun[eé]r[eé]|sponsoris[eé] par\s+.+|publicit[eé] de\s+.+|anzeige|werbung|gesponsert|bezahlte partnerschaft|gesponsert von\s+.+|anzeige von\s+.+|an[uú]ncio|promovido|parceria paga|promovido por\s+.+|an[uú]ncio de\s+.+|annuncio|sponsorizzato|contenuto sponsorizzato|partnership retribuita|sponsorizzato da\s+.+|promosso da\s+.+|advertentie|gesponsord|betaald partnerschap|gesponsord door\s+.+|プロモーション|広告|スポンサー|.+によるプロモーション|.+の広告|프로모션|광고|스폰서|.+ 프로모션|广告|推广|赞助|由.+推广|廣告|推廣|贊助|由.+推廣|विज्ञापन|प्रायोजित|प्रमोटेड|إعلان|مُروَّج|ممول|إعلان من\s+.+|reklam|tan[ıi]t[ıi]lan|sponsorlu|.+ taraf[ıi]ndan tan[ıi]t[ıi]ld[ıi]|iklan|dipromosikan|bersponsor|dipromosikan oleh\s+.+|реклама|продвигается|спонсорский|реклама от\s+.+|reklama|promowane|sponsorowane|promowane przez\s+.+)$/i;
+  // Attributed ad-disclosure strings ("Ad from <domain>", "Promoted by ...")
+  // that may live inside card.wrapper below an ad card without risking organic
+  // link-card headlines ("Ad", "Sponsored", "From example.com").
+  const AD_FROM_LABEL_RE = /^(ad from\s+.+|promoted by\s+.+|paid partnership with\s+.+|anuncio de\s+.+|promocionado por\s+.+|sponsoris[eé] par\s+.+|publicit[eé] de\s+.+|gesponsert von\s+.+|anzeige von\s+.+|promovido por\s+.+|an[uú]ncio de\s+.+|sponsorizzato da\s+.+|promosso da\s+.+|gesponsord door\s+.+|.+によるプロモーション|.+の広告|.+ 프로모션|由.+推广|由.+推廣|إعلان من\s+.+|.+ taraf[ıi]ndan tan[ıi]t[ıi]ld[ıi]|dipromosikan oleh\s+.+|реклама от\s+.+|promowane przez\s+.+)$/i;
 
   const PINNED_SVG_PREFIX = 'M13 21l-1 2-1-2v-5H4.5v-2.287l';
   const COMMUNITY_SVG_PREFIX = 'M7.471 21H.472l.029-1.027c.184';
@@ -34,16 +38,16 @@
   // tweets (see the analytics-upsell rules in styles.css), so a rocket
   // inside a tweet article must never mark that tweet as promoted. Tweet
   // scope uses the rocket-free signal set and keeps label/twclid detection.
-  const PROMOTED_SIGNAL_SEL = 'svg[data-icon*="rocket" i], use[href*="rocket" i], a[href*="twclid="], a[href*="/paid-partnerships-policy"], a[href*="business.x.com"], a[href*="ads.x.com"]';
-  const TWEET_PROMOTED_SIGNAL_SEL = 'a[href*="twclid="], a[href*="/paid-partnerships-policy"]';
+  const PROMOTED_SIGNAL_SEL = 'svg[data-icon*="rocket" i], use[href*="rocket" i], a[href*="twclid="], a[href*="/paid-partnerships-policy"], a[href*="why-this-ad" i], a[href*="about_ads" i], a[href*="transparency.x.com"], a[href*="business.x.com"], a[href*="ads.x.com"]';
+  const TWEET_PROMOTED_SIGNAL_SEL = 'a[href*="twclid="], a[href*="/paid-partnerships-policy"], a[href*="why-this-ad" i], a[href*="about_ads" i], a[href*="transparency.x.com"], [data-testid*="promoted" i]';
 const PROMOTED_BUSINESS_LINK_SEL = 'a[href*="business.x.com"], a[href*="ads.x.com"]';
 // Links inside the author's own text, a link-preview card, or a quoted
 // embedded tweet are user content — they never mark the outer post promoted.
-const USER_CONTENT_LINK_EXCLUDE_SEL = '[data-testid="tweetText"], [data-testid="card.wrapper"], [data-slot="embedded-tweet-frame"]';
+const USER_CONTENT_LINK_EXCLUDE_SEL = 'div.letterforms-chirp, [data-testid="tweetText"], [data-testid="card.wrapper"], [data-slot="embedded-tweet-frame"]';
   const UPGRADE_CELL_SEL = 'a[href*="/i/premium"], a[href*="/i/verified"]';
   const ANALYTICS_CELL_SEL = 'a[href*="/quick_promote"], a[href*="/i/account_analytics"]';
   const CREATOR_SUB_SEL = '[data-testid="superFollowsUpsell"], [data-testid$="-subscribe"], a[href*="/creator-subscriptions"]';
-  const ANALYTICS_BOX_EXCLUDE_SEL = '[role="group"], [data-testid="tweetText"], a[href*="/analytics"], [data-testid="User-Name"]';
+  const ANALYTICS_BOX_EXCLUDE_SEL = '[role="group"], div.letterforms-chirp, [data-testid="tweetText"], a[href*="/analytics"], [data-testid="User-Name"]';
   const METRIC_LINK_SEL = 'a[href$="/following"], a[href$="/followers"], a[href$="/verified_followers"]';
 
   let getSettings = () => ({ enabled: false });
@@ -61,6 +65,71 @@ const USER_CONTENT_LINK_EXCLUDE_SEL = '[data-testid="tweetText"], [data-testid="
   const promotedCellCache = new WeakMap();
   const repostTweetCache = new WeakMap();
   const adRecheckScheduled = new WeakSet();
+  const MAX_HIDDEN_ID_CACHE = 400;
+  const hiddenRepostIds = new Set();
+  const hiddenPromotedIds = new Set();
+
+  function rememberHiddenId(cache, key) {
+    if (!key) return;
+    if (cache.has(key)) cache.delete(key);
+    cache.add(key);
+    if (cache.size > MAX_HIDDEN_ID_CACHE) {
+      const oldest = cache.values().next().value;
+      cache.delete(oldest);
+    }
+  }
+
+  function hasRememberedId(cache, key) {
+    if (!key || !cache.has(key)) return false;
+    cache.delete(key);
+    cache.add(key);
+    return true;
+  }
+
+  function extractCellStatusId(cell) {
+    if (!cell || typeof cell.querySelectorAll !== 'function') return '';
+    const navHref = cell.getAttribute('data-href') || cell.querySelector('[data-navigation-stop][data-href]')?.getAttribute('data-href') || '';
+    const navMatch = /\/status\/(\d+)/.exec(navHref);
+    if (navMatch) return navMatch[1];
+    for (const link of cell.querySelectorAll('a[href*="/status/"]')) {
+      if (link.closest('[data-slot="embedded-tweet-frame"]')) continue;
+      const m = /\/status\/(\d+)/.exec(link.getAttribute('href') || '');
+      if (m) return m[1];
+    }
+    return '';
+  }
+
+  function getPromotedAuthorKey(cell) {
+    const userName = (cell?.querySelector('[data-testid="User-Name"]')?.textContent || '').replace(/\s+/g, ' ').trim();
+    if (userName) return userName.slice(0, 48);
+    if (!cell || typeof cell.querySelectorAll !== 'function') return '';
+    for (const link of cell.querySelectorAll('a[href^="/"]')) {
+      if (link.closest(USER_CONTENT_LINK_EXCLUDE_SEL)) continue;
+      const href = link.getAttribute('href') || '';
+      if (L.isProfilePath(href)) return href.toLowerCase();
+    }
+    return '';
+  }
+
+  function getPromotedCacheKey(cell) {
+    const statusId = extractCellStatusId(cell);
+    if (statusId) return `status:${statusId}`;
+    const user = getPromotedAuthorKey(cell);
+    if (!user) return '';
+    let body = (cell?.querySelector(SELECTORS.tweetText)?.textContent || '').replace(/\s+/g, ' ').trim();
+    if (body.length < 16) {
+      for (const el of cell.querySelectorAll('[dir="auto"], [data-testid="card.wrapper"]')) {
+        if (el.closest('[data-slot="embedded-tweet-frame"], [role="group"], [data-testid="User-Name"]')) continue;
+        const txt = (el.textContent || '').replace(/\s+/g, ' ').trim();
+        if (txt.length >= 16) {
+          body = txt;
+          break;
+        }
+      }
+    }
+    if (body.length >= 16) return `fp:${user}|${body.slice(0, 64)}`;
+    return '';
+  }
 
   function init(deps = {}) {
     if (typeof deps.getSettings === 'function') getSettings = deps.getSettings;
@@ -97,6 +166,8 @@ const USER_CONTENT_LINK_EXCLUDE_SEL = '[data-testid="tweetText"], [data-testid="
 
   function clearHiddenByType(types) {
     const set = types instanceof Set ? types : new Set(types);
+    if (set.has('repost')) hiddenRepostIds.clear();
+    if (set.has('promoted')) hiddenPromotedIds.clear();
     for (const el of document.querySelectorAll('[data-bf-hidden]')) {
       if (set.has(el.dataset.bfHidden)) {
         delete el.dataset.bfHidden;
@@ -141,27 +212,31 @@ const USER_CONTENT_LINK_EXCLUDE_SEL = '[data-testid="tweetText"], [data-testid="
   // so also test the normalized concatenated text of small containers up to
   // 2 levels above each candidate. Containers holding tweet text, user
   // names, action bars, cards, or media are never treated as labels.
-  const AD_LABEL_HARD_EXCLUDE_SEL = '[data-testid="tweetText"], [data-testid="User-Name"], [role="group"], [data-testid="card.wrapper"], [data-slot="embedded-tweet-frame"], video, [data-testid="videoPlayer"]';
+  const AD_LABEL_HARD_EXCLUDE_SEL = 'div.letterforms-chirp, [data-testid="tweetText"], [data-testid="User-Name"], [role="group"], [data-testid="card.wrapper"], [data-slot="embedded-tweet-frame"], video, [data-testid="videoPlayer"]';
+  const CARD_ATTR_EXCLUDE_SEL = 'h1, h2, h3, [role="heading"], div.letterforms-chirp, [data-testid="tweetText"], [data-slot="embedded-tweet-frame"], [role="group"], [data-testid="User-Name"]';
 
-  function hasAdLabelText(root, selector, excludeSel, requireLinkOrSvg) {
+  function hasAdLabelText(root, selector, excludeSel, requireLinkOrSvg, labelRe = AD_LABEL_RE, hardExcludeSel = AD_LABEL_HARD_EXCLUDE_SEL) {
     if (!root || typeof root.querySelectorAll !== 'function') return false;
     const seen = new Set();
+    const stopAt = root.parentElement;
     for (const el of root.querySelectorAll(selector)) {
       let container = el;
-      for (let depth = 0; depth <= 2 && container; depth++) {
+      for (let depth = 0; depth <= 2 && container && container !== stopAt; depth++) {
         if (!seen.has(container)) {
           seen.add(container);
-          const txt = (container.textContent || '').replace(/\s+/g, ' ').trim();
-          if (txt.length > 0 && txt.length <= 48 && AD_LABEL_RE.test(txt)) {
-            if (excludeSel && container.closest(excludeSel)) {
-              // Inside excluded chrome (tweet text, names, action bar): skip.
-            } else if (container.querySelector(AD_LABEL_HARD_EXCLUDE_SEL)) {
-              // Container wraps real post content: skip.
-            } else if (container.querySelector('img, video')) {
-              // Disclosure row with avatar/media belongs to a deeper check;
-              // the smallest matching container already had its chance.
-            } else if (!requireLinkOrSvg || container.tagName === 'A' || el.tagName === 'A' || container.querySelector('svg, a[href]')) {
-              return true;
+          if (excludeSel && container.closest(excludeSel)) {
+            // Inside excluded chrome (tweet text, names, action bar): skip.
+          } else if (hardExcludeSel && container.querySelector(hardExcludeSel)) {
+            // Container wraps real post content: skip.
+          } else if (container.querySelector('img, video')) {
+            // Disclosure row with avatar/media belongs to a deeper check;
+            // the smallest matching container already had its chance.
+          } else {
+            const txt = (container.textContent || '').replace(/\s+/g, ' ').trim();
+            if (txt.length > 0 && txt.length <= 80 && labelRe.test(txt)) {
+              if (!requireLinkOrSvg || container.tagName === 'A' || el.tagName === 'A' || container.querySelector('svg, a[href]')) {
+                return true;
+              }
             }
           }
         }
@@ -188,15 +263,23 @@ const USER_CONTENT_LINK_EXCLUDE_SEL = '[data-testid="tweetText"], [data-testid="
   // for every clean cell on every tick.
   // Attribute-only writes: the shared observer watches childList only,
   // so this can never loop.
+  function runDeferredAdRecheck(cell) {
+    if (!cell?.isConnected) return false;
+    const active = getSettings();
+    if (!active.enabled || !active.hidePromotedPosts) return true;
+    const promoted = isPromotedCell(cell, '', true);
+    syncPromotedHidden(cell, promoted);
+    return promoted;
+  }
+
   function scheduleAdRecheck(cell) {
     if (!cell || adRecheckScheduled.has(cell)) return;
     adRecheckScheduled.add(cell);
     setTimeout(() => {
-      if (!cell.isConnected) return;
-      const active = getSettings();
-      if (!active.enabled || !active.hidePromotedPosts) return;
-      syncPromotedHidden(cell, isPromotedCell(cell, '', true));
-    }, 350);
+      if (!runDeferredAdRecheck(cell)) {
+        setTimeout(() => { runDeferredAdRecheck(cell); }, 290);
+      }
+    }, 60);
   }
 
   // Inner stamps live on descendants, not the cell, so the cell-level
@@ -216,7 +299,7 @@ const USER_CONTENT_LINK_EXCLUDE_SEL = '[data-testid="tweetText"], [data-testid="
     if (!needAnalyticsUpsell || !tweet) return;
     for (const link of tweet.querySelectorAll('a[href*="/i/account_analytics"], a[href*="/quick_promote"], a[href*="/i/premium"]')) {
       if (link.closest('article') !== tweet) continue;
-      if (link.closest('[data-testid="tweetText"], [data-testid="card.wrapper"], [data-testid="User-Name"], [data-slot="embedded-tweet-frame"]')) continue;
+      if (link.closest('div.letterforms-chirp, [data-testid="tweetText"], [data-testid="card.wrapper"], [data-testid="User-Name"], [data-slot="embedded-tweet-frame"]')) continue;
       const isPremiumLink = (link.getAttribute('href') || '').includes('/i/premium');
       const isStyledButtonSibling = Boolean(link.closest('div[style] > button ~ div'));
       if (isPremiumLink && !isStyledButtonSibling) {
@@ -226,7 +309,7 @@ const USER_CONTENT_LINK_EXCLUDE_SEL = '[data-testid="tweetText"], [data-testid="
       let box = null;
       let cur = link.parentElement;
       while (cur && cur !== tweet) {
-        if (cur.matches('[data-testid="tweetText"], [data-testid="card.wrapper"]')) {
+        if (cur.matches('div.letterforms-chirp, [data-testid="tweetText"], [data-testid="card.wrapper"]')) {
           box = null;
           break;
         }
@@ -244,13 +327,17 @@ const USER_CONTENT_LINK_EXCLUDE_SEL = '[data-testid="tweetText"], [data-testid="
   }
 
   function isPromotedCell(cell, sig = '', force = false) {
-    const promoSig = `${sig}|${cell.getElementsByTagName('a').length}|${cell.getElementsByTagName('svg').length}|${cell.getElementsByTagName('span').length}`;
+    const promoKey = getPromotedCacheKey(cell);
+    if (hasRememberedId(hiddenPromotedIds, promoKey)) return true;
+
+    const promoSig = `${sig}|${cell.getElementsByTagName('*').length}|${(cell.textContent || '').length}`;
     if (!force) {
       const cached = promotedCellCache.get(cell);
       if (cached && cached.sig === promoSig) return cached.result;
     }
     const result = computeIsPromotedCell(cell);
     promotedCellCache.set(cell, { sig: promoSig, result });
+    if (result) rememberHiddenId(hiddenPromotedIds, promoKey);
     return result;
   }
 
@@ -275,30 +362,38 @@ const USER_CONTENT_LINK_EXCLUDE_SEL = '[data-testid="tweetText"], [data-testid="
     const notif = !tweet && !trend && !userCell ? cell.querySelector(SELECTORS.notification) : null;
     const scope = tweet || trend || userCell || notif;
 
-    // Explore Spotlight/Takeover or xweb notification cell without tweet/trend/userCell
+    // Non-tweet / non-trend / non-userCell row (Explore Spotlight, notification
+    // cell, or comment-section / modal ad card without <article>)
     if (!scope) {
-      if (!EXPLORE_ROUTE_RE.test(location.pathname) && !location.pathname.startsWith('/notifications')) return false;
-      if (cell.querySelector(PROMOTED_SIGNAL_SEL)) return true;
+      for (const sigEl of cell.querySelectorAll(`${PROMOTED_SIGNAL_SEL}, [data-testid*="promoted" i]`)) {
+        if (!sigEl.closest(USER_CONTENT_LINK_EXCLUDE_SEL)) return true;
+      }
       const pt = cell.querySelector(SELECTORS.placementTracking);
       if (pt && !pt.querySelector('video, [data-testid="videoPlayer"]')) return true;
-      return hasAdLabelText(cell, 'a, span', 'h1, h2, h3, [role="heading"], [data-testid="tweetText"], [data-testid="User-Name"], [dir="auto"]', true);
+      const nonTweetExcl = 'h1, h2, h3, [role="heading"], div.letterforms-chirp, [data-testid="tweetText"], [data-testid="User-Name"], [role="group"], [data-testid="card.wrapper"], [data-slot="embedded-tweet-frame"]';
+      if (hasAdLabelText(cell, 'a, span, div, p', nonTweetExcl, false, AD_FROM_LABEL_RE)) return true;
+      return hasAdLabelText(cell, 'a, span, div, p', `${nonTweetExcl}, [dir="auto"]`, true);
     }
 
     // Strict UserCell detection: require an explicit promoted/ad indicator so normal accounts are never hidden
     if (userCell && !tweet && !trend) {
-      if (userCell.querySelector(`${SELECTORS.placementTracking}, ${PROMOTED_SIGNAL_SEL}`)) return true;
-      return hasAdLabelText(userCell, 'span', '[data-testid="User-Name"], a[href], [dir="auto"]', true);
+      if (userCell.querySelector(`${SELECTORS.placementTracking}, [data-testid*="promoted" i], ${PROMOTED_SIGNAL_SEL}`)) return true;
+      return hasAdLabelText(userCell, 'span, div', '[data-testid="User-Name"], a[href], [dir="auto"]', true);
     }
 
     // Fast targeted checks for tweet / trend / notification ad disclosures before scanning leaf text nodes.
     // Tweet scope excludes the rocket icon (own-tweet Promote button, see above).
     if (tweet) {
-      if (scope.querySelector(TWEET_PROMOTED_SIGNAL_SEL)) return true;
-      // A business.x.com / ads.x.com link counts as a promoted signal only
-      // outside user content (post text, link card, quoted tweet): an
-      // ordinary post linking those domains in its own text stays visible.
-      for (const link of scope.querySelectorAll(PROMOTED_BUSINESS_LINK_SEL)) {
+      for (const link of scope.querySelectorAll(`${TWEET_PROMOTED_SIGNAL_SEL}, ${PROMOTED_BUSINESS_LINK_SEL}`)) {
         if (!link.closest(USER_CONTENT_LINK_EXCLUDE_SEL)) return true;
+      }
+      // Card-footer ad disclosures ("Ad from domain.com") sometimes live inside
+      // card.wrapper; check only explicit attributed labels outside card titles.
+      for (const card of scope.querySelectorAll('[data-testid="card.wrapper"]')) {
+        if (card.closest('[data-slot="embedded-tweet-frame"]')) continue;
+        if (hasAdLabelText(card, 'a, span, div, p', CARD_ATTR_EXCLUDE_SEL, false, AD_FROM_LABEL_RE, `${CARD_ATTR_EXCLUDE_SEL}, video, [data-testid="videoPlayer"]`)) {
+          return true;
+        }
       }
     } else if (scope.querySelector(PROMOTED_SIGNAL_SEL)) return true;
     if (notif) {
@@ -306,13 +401,15 @@ const USER_CONTENT_LINK_EXCLUDE_SEL = '[data-testid="tweetText"], [data-testid="
       if (pt && !pt.querySelector('video, [data-testid="videoPlayer"]')) return true;
     }
 
-    const excludeSel = `[data-testid="tweetText"], [data-testid="User-Name"], [role="group"], [data-testid="card.wrapper"], [data-slot="embedded-tweet-frame"], video, [data-testid="videoPlayer"]${notif ? ', [dir="auto"]' : ''}`;
+    const excludeSel = `div.letterforms-chirp, [data-testid="tweetText"], [data-testid="User-Name"], [role="group"], [data-testid="card.wrapper"], [data-slot="embedded-tweet-frame"], video, [data-testid="videoPlayer"]${notif ? ', [dir="auto"]' : ''}`;
 
     // The author link + "···" button pair exists on every organic tweet,
-    // so it is never an ad signal on its own. (The former dots+confirmed
-    // branch was unreachable: the fast-path check above already returns
-    // for every confirmed signal.) Only a matched disclosure label counts.
-    return hasAdLabelText(scope, 'a, span', excludeSel, false);
+    // so it is never an ad signal on its own. Only a matched disclosure label counts.
+    if (hasAdLabelText(scope, 'a, span, div, p', excludeSel, false)) return true;
+    if (tweet && cell !== tweet) {
+      return hasAdLabelText(cell, 'a, span, div, p', `${excludeSel}, article`, false);
+    }
+    return false;
   }
 
   // === SECTION: Repost Detection ===
@@ -540,7 +637,7 @@ const USER_CONTENT_LINK_EXCLUDE_SEL = '[data-testid="tweetText"], [data-testid="
   function maybeSkipSensitiveProfileGate() {
     const active = getSettings();
     if (!active.enabled || !active.autoShowSensitiveMedia) return;
-    if (L.getRouteName(location.pathname, true) !== 'profile') return;
+    if (L.getRouteName(location.pathname) !== 'profile') return;
     if (lastSkippedProfilePath === location.pathname) return;
 
     const primary = document.querySelector(SELECTORS.primaryCol);
@@ -713,9 +810,18 @@ const USER_CONTENT_LINK_EXCLUDE_SEL = '[data-testid="tweetText"], [data-testid="
   function tagFollowerMetricCounts(changedCells = null) {
     const roots = new Set();
     if (Array.isArray(changedCells)) {
-      // Incremental tick: scan only changed cells in main, not all of it.
+      // Incremental tick: scan changed cells plus the profile header's metric
+      // row on profile routes (stops at the first metric link above the feed).
       for (const cell of changedCells) {
         if (cell?.isConnected) roots.add(cell);
+      }
+      if (L.getRouteName(location.pathname) === 'profile') {
+        const main = document.querySelector(SELECTORS.primaryCol);
+        const firstMetric = main?.querySelector(METRIC_LINK_SEL);
+        if (firstMetric && !firstMetric.closest('ul')) {
+          const headerRow = firstMetric.parentElement?.parentElement || firstMetric.parentElement;
+          if (headerRow) roots.add(headerRow);
+        }
       }
     } else {
       const main = document.querySelector(SELECTORS.primaryCol);
@@ -760,16 +866,17 @@ const USER_CONTENT_LINK_EXCLUDE_SEL = '[data-testid="tweetText"], [data-testid="
     const active = getSettings();
     if (!active.enabled) return;
 
+    const activeRoute = document.documentElement?.getAttribute('data-bf-route') || L.getRouteName(location.pathname);
     const needPromoted = active.hidePromotedPosts;
     const needSuggestions = active.hideTopicsToFollow;
-    const needDiscover = active.hideDiscoverMore && STATUS_ROUTE_RE.test(location.pathname);
+    const needDiscover = active.hideDiscoverMore && activeRoute === 'status';
     const needPostGrok = active.hidePostGrok;
-    const needReposts = active.hideHomeReposts && HOME_ROUTE_RE.test(location.pathname);
+    const needReposts = active.hideHomeReposts && activeRoute === 'home';
     const needAutoExpand = active.autoExpandPosts;
     const needUpgrade = active.hideUpgradeNags || active.hideVerifiedNags;
     const needAnalyticsUpsell = active.hideUpgradeNags || active.hideAnalyticsUpsells;
     const needCreatorSub = active.hideUpgradeNags || active.hideCreatorSubs;
-    const needInlineComposer = active.hideInlineComposer && HOME_ROUTE_RE.test(location.pathname);
+    const needInlineComposer = active.hideInlineComposer && activeRoute === 'home';
     const needSensitive = active.autoShowSensitiveMedia;
     const needFollowerCounts = active.hideFollowerCounts;
 
@@ -806,7 +913,7 @@ const USER_CONTENT_LINK_EXCLUDE_SEL = '[data-testid="tweetText"], [data-testid="
         // the stamp fast path below without DOM queries.
         const changedInPrimary = changedCells.filter((c) => c.isConnected && primary.contains(c));
         if (changedInPrimary.length) {
-          cells = sortCellsVisualOrder(Array.from(primary.querySelectorAll(SELECTORS.cell)));
+          cells = sortCellsVisualOrder(L.collectCellsInRoot(primary, SELECTORS.modalCell));
           const baseDirty = new Set(changedInPrimary);
           dirtySet = new Set(changedInPrimary);
           for (let i = 0; i < cells.length; i++) {
@@ -820,7 +927,7 @@ const USER_CONTENT_LINK_EXCLUDE_SEL = '[data-testid="tweetText"], [data-testid="
           cells = [];
         }
       } else {
-        cells = Array.from(primary.querySelectorAll(SELECTORS.cell));
+        cells = L.collectCellsInRoot(primary, SELECTORS.modalCell);
         // Sequential detectors (repost threads, suggestions, Discover
         // More) depend on neighbor order — sort recycled rows by their
         // numeric index instead of trusting DOM order.
@@ -858,6 +965,7 @@ const USER_CONTENT_LINK_EXCLUDE_SEL = '[data-testid="tweetText"], [data-testid="
               inDiscover = false;
             } else {
               if (prevHidden !== 'discover') cell.dataset.bfHidden = 'discover';
+              if (cell.dataset.bfDiscoverMode !== 'discover') cell.dataset.bfDiscoverMode = 'discover';
               continue;
             }
           }
@@ -887,6 +995,22 @@ const USER_CONTENT_LINK_EXCLUDE_SEL = '[data-testid="tweetText"], [data-testid="
         if (!sig) {
           const t = getTxt();
           if (!getHasTweet() && !t) {
+            if (cell.dataset.bfCellSig) {
+              cell.dataset.bfCellSig = '';
+              delete cell.dataset.bfChecked;
+              delete cell.dataset.bfHidden;
+              delete cell.dataset.bfPostGrok;
+              delete cell.dataset.bfSugEnd;
+              delete cell.dataset.bfRepostOpen;
+              delete cell.dataset.bfDiscoverMode;
+              sweepInnerStamps(cell);
+              adRecheckScheduled.delete(cell);
+            }
+            if (needReposts && hidPrevRepost && cell.querySelector('[role="separator"]')) {
+              cell.dataset.bfHidden = 'repost';
+              cell.dataset.bfRepostOpen = '1';
+              continue;
+            }
             // Empty separator cells exit here, before the Discover block:
             // they still end a Discover run so replies below stay visible.
             if (isDiscoverEndCell(cell)) {
@@ -921,14 +1045,19 @@ const USER_CONTENT_LINK_EXCLUDE_SEL = '[data-testid="tweetText"], [data-testid="
 
         if (needReposts) {
           const tweet = getTweet();
+          const statusId = extractCellStatusId(cell);
           if (tweet) {
-            if (isRepostTweet(tweet)) {
+            if (isRepostTweet(tweet) || hasRememberedId(hiddenRepostIds, statusId)) {
+              inSuggestion = false;
+              rememberHiddenId(hiddenRepostIds, statusId);
               cell.dataset.bfHidden = 'repost';
               cell.dataset.bfRepostOpen = '1';
               hidPrevRepost = true;
               continue;
             }
             if (hidPrevRepost && isReplyToPreviousTweet(tweet)) {
+              inSuggestion = false;
+              rememberHiddenId(hiddenRepostIds, statusId);
               cell.dataset.bfHidden = 'repost';
               cell.dataset.bfRepostOpen = '1';
               continue;
@@ -936,17 +1065,13 @@ const USER_CONTENT_LINK_EXCLUDE_SEL = '[data-testid="tweetText"], [data-testid="
             hidPrevRepost = false;
             delete cell.dataset.bfRepostOpen;
             if (cell.dataset.bfHidden === 'repost') delete cell.dataset.bfHidden;
-          } else if (hidPrevRepost) {
+          } else if (hidPrevRepost || (statusId && hasRememberedId(hiddenRepostIds, `thread:${statusId}`))) {
             const isThreadLink = Boolean(cell.querySelector('a[href*="/status/"]'));
-            const isSeparatorOnly = Boolean(cell.querySelector('[role="separator"]')) && !getTxt();
-            if (isThreadLink || isSeparatorOnly) {
+            if (isThreadLink) {
+              if (statusId) rememberHiddenId(hiddenRepostIds, `thread:${statusId}`);
               cell.dataset.bfHidden = 'repost';
-              if (isThreadLink) {
-                hidPrevRepost = false;
-                delete cell.dataset.bfRepostOpen;
-              } else {
-                cell.dataset.bfRepostOpen = '1';
-              }
+              hidPrevRepost = false;
+              delete cell.dataset.bfRepostOpen;
               continue;
             }
             hidPrevRepost = false;
@@ -1111,15 +1236,15 @@ const USER_CONTENT_LINK_EXCLUDE_SEL = '[data-testid="tweetText"], [data-testid="
     if (needPromoted) {
       if (incremental) {
         for (const cell of changedCells) {
-          if (cell.isConnected && cell.closest('[role="dialog"], [aria-modal="true"]')) {
+          if (cell.isConnected && cell.closest(SELECTORS.modalSurface)) {
             const promoted = isPromotedCell(cell);
             syncPromotedHidden(cell, promoted);
             if (!promoted) scheduleAdRecheck(cell);
           }
         }
       } else {
-        for (const modal of document.querySelectorAll('[role="dialog"], [aria-modal="true"]')) {
-          for (const cell of modal.querySelectorAll(SELECTORS.cell)) {
+        for (const modal of document.querySelectorAll(SELECTORS.modalSurface)) {
+          for (const cell of L.collectCellsInRoot(modal, SELECTORS.modalCell)) {
             const promoted = isPromotedCell(cell);
             syncPromotedHidden(cell, promoted);
             if (!promoted) scheduleAdRecheck(cell);

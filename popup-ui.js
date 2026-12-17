@@ -844,6 +844,208 @@
     };
   }
 
+  // === SECTION: Rolling Counter ===
+
+  /* Rolling counter (bencho.dev/blocks/rolling-counter): odometer digit roll,
+     tap/hold-to-accelerate +/- steppers, click-to-reset, and bound bump. */
+  function createRollingCounter({ label, iconHtml, min, max, step = 1, value, defaultVal, unit = '', onChange }) {
+    const clamp = (v) => Math.min(max, Math.max(min, v));
+    const snap = (v) => {
+      const n = Math.round((clamp(v) - min) / step) * step + min;
+      return Number(n.toFixed(4));
+    };
+    const formatNum = (n) => (Number.isInteger(step) ? String(Math.round(n)) : n.toFixed(1));
+    const resetTarget = typeof defaultVal === 'number' ? snap(defaultVal) : snap(min);
+
+    const row = document.createElement('div');
+    row.className = 'row';
+
+    const mainLeft = document.createElement('div');
+    mainLeft.className = 'row-main';
+    if (iconHtml) {
+      const iconSpan = document.createElement('span');
+      iconSpan.className = 'row-icon';
+      iconSpan.setAttribute('aria-hidden', 'true');
+      host.replaceSvgContent(iconSpan, iconHtml);
+      mainLeft.appendChild(iconSpan);
+    }
+    const title = document.createElement('span');
+    title.className = 'row-label';
+    title.textContent = label;
+    mainLeft.appendChild(title);
+
+    const counter = document.createElement('div');
+    counter.className = 'bf-counter';
+
+    const decBtn = document.createElement('button');
+    decBtn.type = 'button';
+    decBtn.className = 'bf-counter-btn';
+    decBtn.setAttribute('aria-label', `Decrease ${label}`);
+    decBtn.textContent = '−';
+
+    const readout = document.createElement('button');
+    readout.type = 'button';
+    readout.className = 'bf-counter-readout';
+    readout.setAttribute('role', 'spinbutton');
+    readout.setAttribute('aria-label', label);
+    readout.setAttribute('aria-valuemin', String(min));
+    readout.setAttribute('aria-valuemax', String(max));
+    readout.title = `Click to reset to ${formatNum(resetTarget)}${unit}`;
+
+    const setFlowNumber = createNumberFlow(readout, unit);
+
+    const incBtn = document.createElement('button');
+    incBtn.type = 'button';
+    incBtn.className = 'bf-counter-btn';
+    incBtn.setAttribute('aria-label', `Increase ${label}`);
+    incBtn.textContent = '+';
+
+    counter.append(decBtn, readout, incBtn);
+    row.append(mainLeft, counter);
+
+    let current = snap(Number(value));
+    let lastEmitted = current;
+    let holdTimer = 0;
+    let holdStart = 0;
+    let emitTimer = 0;
+    let bumpTimer = 0;
+
+    function triggerBump(dir) {
+      if (host.prefersReducedMotion()) return;
+      counter.style.setProperty('--bump-x', `${dir * 3}px`);
+      counter.classList.add('is-bumping');
+      clearTimeout(bumpTimer);
+      bumpTimer = setTimeout(() => counter.classList.remove('is-bumping'), 140);
+    }
+
+    function paint() {
+      const txt = formatNum(current);
+      setFlowNumber(txt);
+      readout.setAttribute('aria-valuenow', String(current));
+      readout.setAttribute('aria-valuetext', `${txt}${unit}`);
+      decBtn.disabled = current <= min;
+      incBtn.disabled = current >= max;
+    }
+
+    function emitChange(immediate = false) {
+      clearTimeout(emitTimer);
+      if (immediate) {
+        if (current !== lastEmitted) {
+          lastEmitted = current;
+          onChange(current);
+        }
+        return;
+      }
+      emitTimer = setTimeout(() => {
+        if (current !== lastEmitted) {
+          lastEmitted = current;
+          onChange(current);
+        }
+      }, 60);
+    }
+
+    function stepBy(delta, immediate = true) {
+      const next = snap(current + delta);
+      if (next === current) {
+        triggerBump(delta > 0 ? 1 : -1);
+        return false;
+      }
+      current = next;
+      paint();
+      emitChange(immediate);
+      return true;
+    }
+
+    function stopHold() {
+      clearTimeout(holdTimer);
+      holdTimer = 0;
+    }
+
+    function bindHoldButton(btn, dir) {
+      let didStep = false;
+      const tick = () => {
+        if (!stepBy(dir * step, false)) {
+          stopHold();
+          return;
+        }
+        const elapsed = performance.now() - holdStart;
+        const interval = Math.max(55, 130 - Math.floor(elapsed / 120) * 12);
+        holdTimer = setTimeout(tick, interval);
+      };
+
+      btn.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0 || btn.disabled) return;
+        e.preventDefault();
+        stopHold();
+        didStep = true;
+        stepBy(dir * step, false);
+        holdStart = performance.now();
+        holdTimer = setTimeout(tick, 340);
+      });
+
+      const endHold = () => {
+        if (!didStep) return;
+        didStep = false;
+        stopHold();
+        emitChange(true);
+      };
+      btn.addEventListener('pointerup', endHold);
+      btn.addEventListener('pointercancel', endHold);
+      btn.addEventListener('pointerleave', endHold);
+
+      btn.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          stepBy(dir * step, true);
+        }
+      });
+    }
+
+    bindHoldButton(decBtn, -1);
+    bindHoldButton(incBtn, 1);
+
+    readout.addEventListener('click', () => {
+      if (current === resetTarget) return;
+      current = resetTarget;
+      paint();
+      emitChange(true);
+    });
+
+    readout.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowRight' || e.key === 'ArrowUp') { e.preventDefault(); stepBy(step, true); }
+      else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') { e.preventDefault(); stepBy(-step, true); }
+      else if (e.key === 'Home') { e.preventDefault(); current = min; paint(); emitChange(true); }
+      else if (e.key === 'End') { e.preventDefault(); current = max; paint(); emitChange(true); }
+    });
+
+    const flushOnHide = () => emitChange(true);
+    const flushOnVis = () => { if (document.visibilityState === 'hidden') emitChange(true); };
+    window.addEventListener('pagehide', flushOnHide);
+    document.addEventListener('visibilitychange', flushOnVis);
+
+    paint();
+
+    return {
+      element: row,
+      setValue(v) {
+        const nextVal = snap(Number(v));
+        if (nextVal !== current) {
+          current = nextVal;
+          lastEmitted = nextVal;
+          paint();
+        }
+      },
+      destroy() {
+        stopHold();
+        clearTimeout(emitTimer);
+        clearTimeout(bumpTimer);
+        window.removeEventListener('pagehide', flushOnHide);
+        document.removeEventListener('visibilitychange', flushOnVis);
+        emitChange(true);
+      }
+    };
+  }
+
   // === SECTION: Public API ===
 
   globalThis.BarefeedPopupUI = {
@@ -851,6 +1053,7 @@
     createToggle,
     createBeuiTabs,
     createNumberFlow,
-    createWakeSlider
+    createWakeSlider,
+    createRollingCounter
   };
 })();

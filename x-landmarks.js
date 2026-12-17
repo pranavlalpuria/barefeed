@@ -19,7 +19,9 @@
     sidebarCol: 'main + aside, [data-bf-shell="sidebar"]',
     searchForm: 'form[role="search"]',
     searchInput: 'form[role="search"] input[type="search"], form[role="search"] input[role="combobox"], form[role="search"] input',
-    cell: 'main section ul > li[data-index], main [data-navigation-stop][data-href]',
+    cell: 'main ul > li[data-index], main [data-navigation-stop][data-href]',
+    modalSurface: '[role="dialog"], [aria-modal="true"], [data-slot="xds-modal-surface"]',
+    modalCell: 'ul > li[data-index], [data-navigation-stop][data-href]',
     tweet: 'article',
     engagementGroup: 'article [role="group"]',
     showMoreBtn: '[data-testid="tweet-text-show-more-link"]',
@@ -48,7 +50,7 @@
 
   // === SECTION: Routes ===
 
-  const EXEMPT_ROUTE_RE = /^\/(i\/grok|messages|i\/chat|compose|settings)(\/|$)/i;
+  const DESKTOP_SIDEBAR_MIN_WIDTH = 1024;
   const STATUS_ROUTE_RE = /^\/([^/]+\/status\/\d+|i\/articles\/)/i;
   const HOME_ROUTE_RE = /^\/(home)?$/i;
   const SEARCH_ROUTE_RE = /^\/search(\/|$)/i;
@@ -72,14 +74,27 @@
     return true;
   }
 
-  function getRouteName(path, exemptWideRoutes = false) {
-    if (exemptWideRoutes && EXEMPT_ROUTE_RE.test(path)) return 'exempt';
+  function getRouteName(path) {
     if (HOME_ROUTE_RE.test(path)) return 'home';
     if (SEARCH_ROUTE_RE.test(path)) return 'search';
     if (STATUS_ROUTE_RE.test(path)) return 'status';
     if (EXPLORE_ROUTE_RE.test(path)) return 'explore';
     if (isProfilePath(path)) return 'profile';
     return 'other';
+  }
+
+  // On desktop (>=1024px), regular Xweb pages mount <main> + <aside>; wide full
+  // pages (Grok, Chat, Calls, Articles, etc.) mount <main> without <aside>.
+  // Popovers/modals leave the underlying <main> + <aside> in the DOM, so they
+  // never trigger this exemption.
+  function isWideFullPage() {
+    if (window.innerWidth < DESKTOP_SIDEBAR_MIN_WIDTH) return false;
+    const main = document.querySelector('main');
+    if (!main) return false;
+    const aside = main.nextElementSibling?.tagName === 'ASIDE'
+      ? main.nextElementSibling
+      : document.querySelector('main + aside');
+    return !aside;
   }
 
   // === SECTION: Dark-mode detection ===
@@ -167,14 +182,24 @@
     return useHref.toLowerCase();
   }
 
-  function getPrimaryNav() {
-    return document.querySelector('nav[data-bf-primary-nav="true"]')
-      || document.querySelector('nav[aria-label="Primary"]')
-      || Array.from(document.querySelectorAll('nav')).find((n) =>
-        !isFooterNav(n) &&
-        Boolean(n.querySelector('a[href="/home"], a[href="/explore"]'))
+  function isPrimaryAppNav(nav) {
+    if (!nav || isFooterNav(nav)) return false;
+    return Boolean(
+      nav.querySelector(
+        'a[href="/home"], a[href="/explore"], a[href="/notifications"], a[href="/messages"], a[href="/i/chat"]'
       )
-      || null;
+    );
+  }
+
+  function getPrimaryNav() {
+    const stamped = document.querySelector('nav[data-bf-primary-nav="true"]');
+    if (stamped) {
+      if (isPrimaryAppNav(stamped)) return stamped;
+      stamped.removeAttribute('data-bf-primary-nav');
+    }
+    const primary = document.querySelector('nav[aria-label="Primary"]');
+    if (primary && isPrimaryAppNav(primary)) return primary;
+    return Array.from(document.querySelectorAll('nav')).find(isPrimaryAppNav) || null;
   }
 
   // === SECTION: Left nav identification ===
@@ -341,13 +366,14 @@
     const nav = getPrimaryNav();
 
     let columns = mainGrid?.parentElement || null;
-    let hops = 0;
-    while (columns && nav && !columns.contains(nav) && hops < 4) {
-      columns = columns.parentElement;
-      hops += 1;
+    if (nav) {
+      let ancestor = columns;
+      while (ancestor && ancestor !== document.body && ancestor !== document.documentElement && !ancestor.contains(nav)) {
+        ancestor = ancestor.parentElement;
+      }
+      if (ancestor && ancestor.contains(nav)) columns = ancestor;
     }
-    if (!columns) columns = mainGrid?.parentElement || null;
-    const root = columns?.parentElement || null;
+    const root = columns && columns !== document.body ? columns.parentElement : null;
 
     let navWrap = null;
     let accountWrap = null;
@@ -358,7 +384,7 @@
     if (nav) {
       navWrap = nav.parentElement;
 
-      const searchRoot = columns || document;
+      const searchRoot = (columns && columns.contains(nav)) ? columns : document;
       const accountBtn = searchRoot.querySelector('[data-bf-account-menu="true"]')
         || Array.from(searchRoot.querySelectorAll(SELECTORS.xdsMenuTrigger)).find((btn) =>
           !main.contains(btn) &&
@@ -366,27 +392,44 @@
           Boolean(btn.querySelector('img[src*="profile_images"], [data-slot*="avatar" i]'))
         )
         || null;
-      const postLink = searchRoot.querySelector(SELECTORS.postBtn);
-      const logoLink = Array.from(searchRoot.querySelectorAll('a[href="/home"]')).find((a) => !nav.contains(a)) || null;
+      const postLink = Array.from(searchRoot.querySelectorAll(SELECTORS.postBtn)).find((a) =>
+        !main.contains(a) && !(aside && aside.contains(a))
+      ) || null;
+      const logoLink = Array.from(searchRoot.querySelectorAll('a[href="/home"]')).find((a) =>
+        !nav.contains(a) && !main.contains(a) && !(aside && aside.contains(a))
+      ) || null;
 
       if (accountBtn) accountWrap = accountBtn.parentElement;
       if (logoLink) logoWrap = logoLink.parentElement;
 
-      rail = navWrap;
-      while (rail && rail.parentElement && rail.parentElement !== columns && rail.parentElement !== document.body) {
-        const parent = rail.parentElement;
-        const holdsAll =
-          (!postLink || parent.contains(postLink)) &&
-          (!accountBtn || parent.contains(accountBtn)) &&
-          (!logoLink || parent.contains(logoLink));
-        if (!holdsAll) break;
-        rail = parent;
+      const holdsAll = (el) =>
+        (!postLink || el.contains(postLink)) &&
+        (!accountBtn || el.contains(accountBtn)) &&
+        (!logoLink || el.contains(logoLink));
+
+      const banner = nav.closest('header[role="banner"]');
+      if (banner && !banner.contains(main) && holdsAll(banner)) {
+        rail = banner;
+      } else {
+        rail = navWrap;
+        while (
+          rail &&
+          rail.parentElement &&
+          rail.parentElement !== columns &&
+          rail.parentElement !== document.body &&
+          !rail.parentElement.contains(main) &&
+          !holdsAll(rail)
+        ) {
+          rail = rail.parentElement;
+        }
       }
 
-      if (rail && columns && rail !== columns) {
-        let col = rail;
-        while (col.parentElement && col.parentElement !== columns) col = col.parentElement;
-        if (col !== rail) navCol = col;
+      if (columns && columns.contains(nav)) {
+        let col = rail || navWrap;
+        while (col && col.parentElement && col.parentElement !== columns) {
+          col = col.parentElement;
+        }
+        if (col && col !== rail && !col.contains(main)) navCol = col;
       }
     }
 
@@ -426,9 +469,62 @@
     }
   }
 
+  function getOutermostArticle(article, boundary = null) {
+    let cur = article;
+    while (cur && cur.parentElement) {
+      const outer = cur.parentElement.closest('article');
+      if (!outer || (boundary && !boundary.contains(outer))) break;
+      cur = outer;
+    }
+    return cur;
+  }
+
+  function findCellAncestor(el, boundary = null) {
+    if (!(el instanceof Element)) return null;
+    const liRow = el.closest('li[data-index]');
+    if (liRow && (!boundary || boundary.contains(liRow))) return liRow;
+    const navRow = el.closest('[data-navigation-stop][data-href]');
+    if (navRow && (!boundary || boundary.contains(navRow))) return navRow;
+    const article = el.closest('article');
+    if (
+      article &&
+      (!boundary || boundary.contains(article)) &&
+      !article.closest('[data-slot="embedded-tweet-frame"]')
+    ) {
+      return getOutermostArticle(article, boundary);
+    }
+    return null;
+  }
+
+  function collectCellsInRoot(root, baseSelector = SELECTORS.modalCell) {
+    if (!root || typeof root.querySelectorAll !== 'function') return [];
+    const seen = new Set();
+    const out = [];
+    for (const el of root.querySelectorAll(baseSelector)) {
+      const outerLi = el.matches('li[data-index]') ? el : el.closest('li[data-index]');
+      const cell = (outerLi && root.contains(outerLi)) ? outerLi : el;
+      if (!seen.has(cell)) {
+        seen.add(cell);
+        out.push(cell);
+      }
+    }
+    for (const article of root.querySelectorAll('article')) {
+      if (article.closest('li[data-index], [data-navigation-stop][data-href], [data-slot="embedded-tweet-frame"]')) continue;
+      const top = getOutermostArticle(article, root);
+      if (!seen.has(top)) {
+        seen.add(top);
+        out.push(top);
+      }
+    }
+    return out;
+  }
+
   globalThis.BarefeedLandmarks = Object.freeze({
     SELECTORS,
+    findCellAncestor,
+    collectCellsInRoot,
     getRouteName,
+    isWideFullPage,
     isProfilePath,
     resolveXDark,
     isDarkBackgroundColor,

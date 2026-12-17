@@ -46,16 +46,14 @@
     mono: 'ui-monospace, "SF Mono", Consolas, Menlo, Monaco, monospace'
   });
 
-  const SAFE_SVG_TAGS = new Set(['path', 'circle', 'rect', 'polygon', 'polyline', 'line', 'ellipse']);
-  const SAFE_SVG_ATTRS = ['d', 'cx', 'cy', 'r', 'rx', 'ry', 'x', 'y', 'width', 'height', 'points', 'x1', 'y1', 'x2', 'y2', 'fill-rule', 'clip-rule'];
+  const SAFE_SVG_TAGS = S.SAFE_SVG_TAGS;
+  const SAFE_SVG_ATTRS = S.SAFE_SVG_ATTRS;
 
   const STATUS_ROUTE_RE = /^\/([^/]+\/status\/\d+|i\/articles\/)/i;
   const HOME_ROUTE_RE = /^\/(home)?$/i;
   const UNREAD_TITLE_RE = /^\(\d+\+?\)\s*/;
 
-
-
-  const PRE_PAPER_STORAGE_KEY = 'bf_pre_paper_mode_v1';
+  let prePaperSnapshot = null;
 
   let settings = S.sanitizeSettings(null);
   let previewSettings = null;
@@ -90,6 +88,7 @@
 
   function maybeResetInitialScroll() {
     if (initialScrollResetDone) return;
+    if (!document.querySelector('main')) return;
     initialScrollResetDone = true;
     removeEventListener('wheel', markUserScrolled, { capture: true });
     removeEventListener('touchmove', markUserScrolled, { capture: true });
@@ -113,12 +112,15 @@
   let observedRoot = null;
   let rafScheduled = false;
   let rafId = 0;
-  // True after one pre-paint timeline stamp this frame (see observer).
-  let earlyStampDone = false;
+  // Bounded pre-paint stamp passes per frame (see observer) so recycled
+  // or late-mounted rows collapse before paint without risking runaway loops.
+  const MAX_EARLY_STAMP_PASSES = 6;
+  let earlyStampPasses = 0;
   let toastTimer = null;
 
   const dirty = {
     nav: true,
+    hug: true,
     sidebar: true,
     menu: true,
     timeline: true,
@@ -131,7 +133,7 @@
   const pendingLinkRoots = new Set();
 
   function markAllDirty(full = true) {
-    dirty.nav = dirty.sidebar = dirty.menu = dirty.timeline = dirty.dm = dirty.links = true;
+    dirty.nav = dirty.hug = dirty.sidebar = dirty.menu = dirty.timeline = dirty.dm = dirty.links = true;
     if (full) {
       dirty.fullTimeline = true;
       dirty.fullLinks = true;
@@ -168,9 +170,7 @@
   }
 
   function getRouteName(path) {
-    // Wide routes are always exempt from width rules. (The former forced-true
-    // `exemptWideRoutes` setting was dead — no UI or setter — and was removed.)
-    return L.getRouteName(path, true);
+    return L.isWideFullPage() ? 'exempt' : L.getRouteName(path);
   }
 
 
@@ -181,11 +181,43 @@
     } catch {}
   }
 
-  function updateRouteAttribute() {
+  const MODAL_SELECTOR = '[role="dialog"], [aria-modal="true"], [data-slot="xds-modal-surface"], [role="alertdialog"], [data-app-frame][aria-hidden="true"], [data-app-frame][data-base-ui-inert]';
+  let lastNonModalRoute = '';
+  let lastNonModalMain = null;
+  let lastNonModalSection = null;
+
+  function updateRouteAttribute(allowCommit = true) {
     const root = document.documentElement;
-    const route = getRouteName(location.pathname);
-    if (root.getAttribute('data-bf-route') !== route) {
+    const currentRoute = root.getAttribute('data-bf-route');
+    const main = document.querySelector('main');
+    const hasModal = Boolean(document.querySelector(MODAL_SELECTOR));
+    const sameBackgroundSection = Boolean(
+      lastNonModalSection &&
+      main &&
+      main === lastNonModalMain &&
+      main.contains(lastNonModalSection)
+    );
+
+    // Popovers/modals (Reply, Compose, Settings, Share, Premium) change the URL
+    // while keeping the background <main> and its <section> mounted. Keep the
+    // background route whenever a modal is open OR the previous <section> is
+    // still mounted inside the same <main> (handles multi-frame transitions).
+    let route;
+    if ((hasModal || sameBackgroundSection) && main && main === lastNonModalMain && lastNonModalRoute) {
+      route = lastNonModalRoute;
+    } else {
+      route = getRouteName(location.pathname);
+      if (!hasModal && allowCommit) {
+        lastNonModalRoute = route;
+        lastNonModalMain = main;
+        lastNonModalSection = main?.querySelector('section') || null;
+      }
+    }
+
+    if (currentRoute !== route) {
       root.setAttribute('data-bf-route', route);
+      dirty.timeline = true;
+      dirty.fullTimeline = true;
     }
   }
 
@@ -254,7 +286,7 @@
       'data-bf-hide-timeline-borders': active.hideTimelineBorders,
       'data-bf-hide-post-borders': active.hidePostBorders,
       'data-bf-font-family': active.fontFamily,
-      'data-bf-custom-font-size': active.fontSize !== 15,
+      'data-bf-custom-font-size': active.fontSize !== 100,
       'data-bf-hide-engagements': active.hideEngagements,
       'data-bf-hide-reply-count': active.hideReplyCount,
       'data-bf-hide-repost-count': active.hideRepostCount,
@@ -314,7 +346,7 @@
     runSafe(() => { if (!active.enabled || !active.unshortenTcoLinks) restoreTcoLinks(); });
     runSafe(() => cleanupFeatureArtifacts(active));
     root.style.setProperty('--bf-font-family', FONT_STACKS[active.fontFamily] || FONT_STACKS.default);
-    root.style.setProperty('--bf-font-size', `${active.fontSize}px`);
+    root.style.setProperty('--bf-font-size', `${active.fontSize}%`);
 
     updateRouteAttribute();
     runSafe(() => L.tagLayoutLandmarks());
@@ -337,11 +369,12 @@
     const sidebar = document.querySelector(SELECTORS.sidebarCol);
     if (!sidebar) return;
 
+    const active = previewSettings || settings;
     const searchForm = sidebar.querySelector(SELECTORS.searchForm);
     const hasSearch = String(Boolean(searchForm));
     if (sidebar.dataset.bfHasSearch !== hasSearch) sidebar.dataset.bfHasSearch = hasSearch;
 
-    if (settings.enabled && !settings.showRightSidebar && searchForm) {
+    if (active.enabled && !active.showRightSidebar && searchForm) {
       let curr = searchForm;
       while (curr && curr !== sidebar) {
         if (curr.dataset.bfSidebarDrop) delete curr.dataset.bfSidebarDrop;
@@ -411,7 +444,7 @@
       }
 
       cardRoot.dataset.bfSbCard = info.key;
-      const shouldHide = Boolean(settings.hiddenSidebarKeys[info.key]);
+      const shouldHide = Boolean(active.hiddenSidebarKeys[info.key]);
       const hideStr = shouldHide ? 'true' : 'false';
       if (cardRoot.dataset.bfSbHidden !== hideStr) cardRoot.dataset.bfSbHidden = hideStr;
 
@@ -429,13 +462,15 @@
       }
     }
 
-    const markPromo = settings.enabled && settings.hidePromotedPosts;
-    for (const row of sidebar.querySelectorAll('[data-navigation-stop][data-href]')) {
-      const isPromo = markPromo && Boolean(row.querySelector('svg[data-icon*="rocket" i], use[href*="rocket" i], a[href*="twclid="]'));
-      if (isPromo) {
-        if (row.dataset.bfHidden !== 'promoted') row.dataset.bfHidden = 'promoted';
-      } else if (row.dataset.bfHidden === 'promoted') {
-        delete row.dataset.bfHidden;
+    const markPromo = active.enabled && active.hidePromotedPosts;
+    if (markPromo || sidebar.querySelector('[data-bf-hidden="promoted"]')) {
+      for (const row of sidebar.querySelectorAll('[data-navigation-stop][data-href]')) {
+        const isPromo = markPromo && Boolean(row.querySelector('svg[data-icon*="rocket" i], use[href*="rocket" i], a[href*="twclid="]'));
+        if (isPromo) {
+          if (row.dataset.bfHidden !== 'promoted') row.dataset.bfHidden = 'promoted';
+        } else if (row.dataset.bfHidden === 'promoted') {
+          delete row.dataset.bfHidden;
+        }
       }
     }
   }
@@ -468,14 +503,19 @@
     return L.getPrimaryNav();
   }
 
-  // The ··· icon lives inside the account button, so return its outermost wrapper
-  // below that button: never the account button itself, or every click would match.
+  // The ··· icon lives inside the account button; stop climbing before any
+  // container that also holds the name/handle text or avatar.
   function getAccountDotsTarget(accountBtn) {
     if (!accountBtn) return null;
     const icon = accountBtn.querySelector('svg[data-icon="icon-more-dots-hor"], use[href="#icon-more-dots-hor"]');
     if (!icon) return null;
     let dotsTarget = icon.closest('svg') || icon;
-    while (dotsTarget.parentElement && dotsTarget.parentElement !== accountBtn) {
+    while (
+      dotsTarget.parentElement &&
+      dotsTarget.parentElement !== accountBtn &&
+      !dotsTarget.parentElement.textContent.trim() &&
+      !dotsTarget.parentElement.querySelector('img, [data-slot*="avatar" i]')
+    ) {
       dotsTarget = dotsTarget.parentElement;
     }
     return dotsTarget;
@@ -483,7 +523,12 @@
 
   function tagPrimaryChrome() {
     const nav = getPrimaryNav();
-    if (nav) {
+    if (!nav) {
+      clearAttrs(
+        '[data-bf-primary-nav], [data-bf-account-menu], [data-bf-account-dots]',
+        ['data-bf-primary-nav', 'data-bf-account-menu', 'data-bf-account-dots']
+      );
+    } else {
       if (nav.dataset.bfPrimaryNav !== 'true') nav.dataset.bfPrimaryNav = 'true';
       const railRoot = nav.closest('header[role="banner"]') || nav.parentElement?.parentElement;
       if (railRoot) {
@@ -579,6 +624,7 @@
     const nav = getPrimaryNav();
     if (!nav) return;
 
+    const active = previewSettings || settings;
     const discovered = [];
     const seen = new Set();
 
@@ -590,10 +636,10 @@
       if (!key) continue;
 
       const finalLabel = rawLabel || key.charAt(0).toUpperCase() + key.slice(1);
-      el.dataset.bfNavItem = key;
-      el.dataset.bfNavLabel = finalLabel;
+      if (el.dataset.bfNavItem !== key) el.dataset.bfNavItem = key;
+      if (el.dataset.bfNavLabel !== finalLabel) el.dataset.bfNavLabel = finalLabel;
 
-      const hiddenAttr = settings.hiddenNavKeys[key] ? 'true' : 'false';
+      const hiddenAttr = active.hiddenNavKeys[key] ? 'true' : 'false';
       if (el.dataset.bfNavHidden !== hiddenAttr) el.dataset.bfNavHidden = hiddenAttr;
 
       if (!seen.has(key)) {
@@ -603,7 +649,7 @@
           label: finalLabel,
           href: (el.getAttribute('href') || '').toLowerCase(),
           order: discovered.length,
-          icon: extractSafeSvg(el)
+          el
         });
       }
     }
@@ -612,11 +658,16 @@
       const sig = discovered.map((d) => `${d.order}:${d.key}:${d.label}`).join('|');
       if (sig !== lastSavedNavSignature) {
         lastSavedNavSignature = sig;
-        S.setDetectedNav({ items: discovered, updatedAt: Date.now() });
-        checkNewNavItems(discovered);
+        dirty.hug = true;
+        const payload = discovered.map(({ el, ...rest }) => ({
+          ...rest,
+          icon: extractSafeSvg(el)
+        }));
+        S.setDetectedNav({ items: payload, updatedAt: Date.now() });
+        checkNewNavItems(payload);
       }
     }
-    applyNavOrder(settings);
+    applyNavOrder(active);
   }
 
   function applyNavOrder(activeSettings) {
@@ -672,11 +723,141 @@
     return FONT_STACKS.default;
   }
 
+  const guardedMoreMenus = new WeakMap();
+
+  function findMenuScroller(menu, boundary) {
+    let el = menu;
+    while (el && el !== document.body && el !== document.documentElement) {
+      if (el.scrollHeight > el.clientHeight + 2) return el;
+      if (boundary && el === boundary) break;
+      el = el.parentElement;
+    }
+    return menu;
+  }
+
+  function restoreMenuScroll(scroller, targetTop) {
+    if (!scroller || !scroller.isConnected) return;
+    scroller.scrollTop = targetTop;
+    queueMicrotask(() => {
+      if (scroller.isConnected && scroller.scrollTop !== targetTop) scroller.scrollTop = targetTop;
+    });
+    requestAnimationFrame(() => {
+      if (scroller.isConnected && scroller.scrollTop !== targetTop) scroller.scrollTop = targetTop;
+    });
+  }
+
+  function attachMoreScrollGuard(menu, closingTarget) {
+    let state = guardedMoreMenus.get(closingTarget);
+    if (state) {
+      state.menu = menu;
+      const scroller = findMenuScroller(menu, closingTarget);
+      if (scroller) {
+        state.scrollEl = scroller;
+        state.lastScrollTop = scroller.scrollTop;
+      }
+      return;
+    }
+
+    state = {
+      menu,
+      scrollEl: findMenuScroller(menu, closingTarget),
+      lastScrollTop: 0,
+      lastScrollAt: 0,
+      lastUserScrollUpAt: 0,
+      lastKeyNavAt: 0,
+      lastTouchAt: 0,
+      focusJumpUntil: 0,
+      pointerDownOnTrack: false
+    };
+    guardedMoreMenus.set(closingTarget, state);
+
+    const syncIdleReset = () => {
+      const scroller = state.scrollEl;
+      if (scroller && scroller.scrollTop === 0 && state.lastScrollTop > 0 && performance.now() - state.lastScrollAt > 300) {
+        state.lastScrollTop = 0;
+      }
+    };
+
+    closingTarget.addEventListener('wheel', (e) => {
+      syncIdleReset();
+      if (e.deltaY < 0) state.lastUserScrollUpAt = performance.now();
+    }, { capture: true, passive: true });
+
+    closingTarget.addEventListener('touchstart', () => {
+      syncIdleReset();
+      state.lastTouchAt = performance.now();
+    }, { capture: true, passive: true });
+
+    closingTarget.addEventListener('touchmove', () => {
+      state.lastTouchAt = performance.now();
+    }, { capture: true, passive: true });
+
+    closingTarget.addEventListener('pointerdown', (e) => {
+      syncIdleReset();
+      if (!e.target?.closest?.('[role="menuitem"], .bf-more-item')) {
+        state.pointerDownOnTrack = true;
+        const clearTrackDrag = () => { state.pointerDownOnTrack = false; };
+        window.addEventListener('pointerup', clearTrackDrag, { passive: true, once: true });
+        window.addEventListener('pointercancel', clearTrackDrag, { passive: true, once: true });
+      }
+    }, { capture: true });
+
+    closingTarget.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowUp' || e.key === 'PageUp' || e.key === 'Home') {
+        state.lastUserScrollUpAt = performance.now();
+        if (e.key === 'PageUp' || e.key === 'Home') state.lastKeyNavAt = performance.now();
+      }
+    }, { capture: true });
+
+    closingTarget.addEventListener('focusin', (e) => {
+      const target = e.target;
+      const isMenuContainerFocus =
+        target === state.menu ||
+        target === closingTarget ||
+        target?.hasAttribute?.('data-base-ui-focus-guard') ||
+        !target?.closest?.('[role="menuitem"]');
+      if (!isMenuContainerFocus) return;
+      state.focusJumpUntil = performance.now() + 120;
+      const scroller = state.scrollEl || findMenuScroller(state.menu, closingTarget);
+      if (scroller && state.lastScrollTop > 0 && scroller.scrollTop < state.lastScrollTop) {
+        restoreMenuScroll(scroller, state.lastScrollTop);
+      }
+    }, { capture: true });
+
+    closingTarget.addEventListener('scroll', (e) => {
+      const scroller = e.target;
+      if (!(scroller instanceof Element)) return;
+      state.scrollEl = scroller;
+      if (closingTarget.dataset.bfMenuClosing) return;
+
+      const top = scroller.scrollTop;
+      const now = performance.now();
+      const dropped = state.lastScrollTop - top;
+      const allowKeyJump = now - state.lastKeyNavAt < 150;
+      const userScrollingUp =
+        state.pointerDownOnTrack ||
+        (now - state.lastTouchAt < 250) ||
+        (now - state.lastUserScrollUpAt < 250 && now > state.focusJumpUntil && (allowKeyJump || !(top === 0 && dropped > 120)));
+
+      if (dropped > 0 && !userScrollingUp) {
+        restoreMenuScroll(scroller, state.lastScrollTop);
+        return;
+      }
+      state.lastScrollTop = top;
+      state.lastScrollAt = now;
+    }, { capture: true });
+  }
+
   function syncMoreMenu() {
     const menu = findMoreMenu();
     if (!menu) return;
+    const closingTarget = menu.closest('[data-slot="xds-menu-content"]') || menu;
+    if (menu.dataset.bfMenuClosing) delete menu.dataset.bfMenuClosing;
+    if (closingTarget.dataset.bfMenuClosing) delete closingTarget.dataset.bfMenuClosing;
+    attachMoreScrollGuard(menu, closingTarget);
 
-    const shouldCollapse = settings.enabled && settings.collapseHiddenToMore;
+    const active = previewSettings || settings;
+    const shouldCollapse = active.enabled && active.collapseHiddenToMore;
     const nav = shouldCollapse ? getPrimaryNav() : null;
 
     const toInject = [];
@@ -693,7 +874,7 @@
       const added = new Set();
       for (const origEl of nav.querySelectorAll('[data-bf-nav-item]')) {
         const key = origEl.dataset.bfNavItem;
-        if (!key || added.has(key) || !settings.hiddenNavKeys[key]) continue;
+        if (!key || added.has(key) || !active.hiddenNavKeys[key]) continue;
         const label = origEl.dataset.bfNavLabel || key;
         const href = (origEl.getAttribute('href') || '').toLowerCase();
         if ((href && existingHrefs.has(href)) || existingLabels.has(label.toLowerCase())) continue;
@@ -702,7 +883,7 @@
       }
     }
 
-    const sig = shouldCollapse ? toInject.map((x) => x.key).join(',') : 'OFF';
+    const sig = shouldCollapse ? `${active.fontFamily || 'default'}:${toInject.map((x) => x.key).join(',')}` : 'OFF';
     if (menu.dataset.bfSignature === sig) return;
     menu.dataset.bfSignature = sig;
 
@@ -722,7 +903,7 @@
       link.setAttribute('role', 'menuitem');
       link.setAttribute('data-bf-injected', 'true');
       link.href = origEl.getAttribute('href') || '#';
-      link.style.fontFamily = settings.fontFamily === 'default' ? nativeFont : (FONT_STACKS[settings.fontFamily] || nativeFont);
+      link.style.fontFamily = active.fontFamily === 'default' ? nativeFont : (FONT_STACKS[active.fontFamily] || nativeFont);
 
       const iconWrap = document.createElement('span');
       iconWrap.className = 'bf-more-icon';
@@ -737,8 +918,33 @@
       link.addEventListener('click', (e) => {
         e.preventDefault();
         e.stopPropagation();
+        const isPointerClick = e.detail > 0;
+        const moreTrigger = document.querySelector(SELECTORS.moreBtn);
+        if (isPointerClick) {
+          const navRoot = getPrimaryNav() || document;
+          const dropTriggerFocus = (ev) => {
+            const target = ev?.target;
+            if (target?.matches?.(SELECTORS.moreBtn)) target.blur();
+          };
+          navRoot.addEventListener('focusin', dropTriggerFocus, true);
+          setTimeout(() => navRoot.removeEventListener('focusin', dropTriggerFocus, true), 350);
+        }
+        closingTarget.dataset.bfMenuClosing = 'true';
         document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true }));
-        requestAnimationFrame(() => origEl.click());
+        if (isPointerClick) moreTrigger?.blur?.();
+        requestAnimationFrame(() => {
+          if (isPointerClick) {
+            if (document.activeElement?.matches?.(SELECTORS.moreBtn)) {
+              document.activeElement.blur();
+            } else {
+              moreTrigger?.blur?.();
+            }
+          }
+          origEl.click();
+          setTimeout(() => {
+            if (closingTarget.isConnected) delete closingTarget.dataset.bfMenuClosing;
+          }, 250);
+        });
       });
 
       frag.appendChild(link);
@@ -763,10 +969,11 @@
     const current = document.title;
     if (!current) return;
 
+    const active = previewSettings || settings;
     if (UNREAD_TITLE_RE.test(current) || !rawTitle || current !== rawTitle.replace(UNREAD_TITLE_RE, '')) {
       rawTitle = current;
     }
-    const target = (settings.enabled && settings.hideTitleNotifications)
+    const target = (active.enabled && active.hideTitleNotifications)
       ? rawTitle.replace(UNREAD_TITLE_RE, '')
       : rawTitle;
 
@@ -795,7 +1002,8 @@
   }
 
   function attachTitleObserver() {
-    if (!settings.enabled || !settings.hideTitleNotifications) {
+    const active = previewSettings || settings;
+    if (!active.enabled || !active.hideTitleNotifications) {
       detachTitleObserver();
       return;
     }
@@ -829,11 +1037,13 @@
   }
 
   function cleanupFeatureArtifacts(active) {
-    const onHome = HOME_ROUTE_RE.test(location.pathname);
+    const activeRoute = document.documentElement?.getAttribute('data-bf-route') || getRouteName(location.pathname);
+    const onHome = activeRoute === 'home';
+    const onStatus = activeRoute === 'status';
     const hiddenToClear = [];
     if (!active.enabled || !active.hidePromotedPosts) hiddenToClear.push('promoted');
     if (!active.enabled || !active.hideTopicsToFollow) hiddenToClear.push('suggestion');
-    if (!active.enabled || !active.hideDiscoverMore || !STATUS_ROUTE_RE.test(location.pathname)) hiddenToClear.push('discover');
+    if (!active.enabled || !active.hideDiscoverMore || !onStatus) hiddenToClear.push('discover');
     if (!active.enabled || !active.hideHomeReposts || !onHome) hiddenToClear.push('repost');
     if (!active.enabled || (!active.hideUpgradeNags && !active.hideVerifiedNags)) hiddenToClear.push('upgrade');
     if (!active.enabled || (!active.hideUpgradeNags && !active.hideAnalyticsUpsells)) hiddenToClear.push('analytics-upsell');
@@ -865,7 +1075,11 @@
     if (!active.enabled || !active.hideTitleNotifications) {
       detachTitleObserver();
     }
+    if (!active.enabled || active.navLabels !== 'on-hover' || active.zenThreadMode || activeRoute === 'exempt') {
+      document.documentElement?.removeAttribute('data-bf-rail-hug');
+    }
     if (!active.enabled) {
+      applyNavOrder(active);
       L.clearLayoutLandmarks?.();
       clearAttrs(
         '[data-bf-has-search], [data-bf-sb-card], [data-bf-sb-hidden]',
@@ -879,6 +1093,7 @@
         '[data-bf-checked], [data-bf-cell-sig], [data-bf-checked-repost]',
         ['data-bf-checked', 'data-bf-cell-sig', 'data-bf-checked-repost']
       );
+      clearAttrs('[data-bf-menu-closing]', ['data-bf-menu-closing']);
       for (const el of document.querySelectorAll('[data-bf-injected="true"]')) el.remove();
       for (const menu of document.querySelectorAll('[data-bf-is-more-menu]')) {
         menu.removeAttribute('data-bf-is-more-menu');
@@ -893,23 +1108,14 @@
      Scoped MutationObserver
      -------------------------------------------------------------------------- */
 
-  function extractPresetSlice(src) {
-    const out = {};
-    if (S.PRESET_BASE && src) {
-      for (const k of Object.keys(S.PRESET_BASE)) out[k] = src[k];
-    }
-    return out;
-  }
-
   function enterPaperMode() {
     if (!S.PRESETS?.paper) return;
     if (settings.activeMode !== 'paper') {
-      try {
-        window.localStorage.setItem(PRE_PAPER_STORAGE_KEY, JSON.stringify({
-          activeMode: settings.activeMode || 'bare',
-          slice: extractPresetSlice(settings)
-        }));
-      } catch {}
+      prePaperSnapshot = {
+        activeMode: settings.activeMode || 'bare',
+        slice: S.extractPresetSlice(settings)
+      };
+      S.setPrePaperMode(prePaperSnapshot).catch(() => {});
     }
     previewSettings = null;
     applySettingsUpdate(S.sanitizeSettings({ ...settings, ...S.PRESETS.paper, activeMode: 'paper' }), { persist: true });
@@ -917,12 +1123,9 @@
   }
 
   function exitPaperMode() {
-    let prev = null;
-    try {
-      const raw = window.localStorage.getItem(PRE_PAPER_STORAGE_KEY);
-      if (raw) prev = JSON.parse(raw);
-      window.localStorage.removeItem(PRE_PAPER_STORAGE_KEY);
-    } catch {}
+    const prev = prePaperSnapshot;
+    prePaperSnapshot = null;
+    S.setPrePaperMode(null).catch(() => {});
     const targetMode = prev?.activeMode && ['bare', 'quiet', 'custom'].includes(prev.activeMode)
       ? prev.activeMode
       : 'bare';
@@ -960,12 +1163,75 @@
     document.body.appendChild(btn);
   }
 
+  let lastHugMeasureKey = '';
+
+  function updateRailHug() {
+    const root = document.documentElement;
+    if (!root) return;
+    const active = previewSettings || settings;
+    const route = root.getAttribute('data-bf-route') || getRouteName(location.pathname);
+    if (!active.enabled || active.navLabels !== 'on-hover' || active.zenThreadMode || route === 'exempt') {
+      lastHugMeasureKey = '';
+      root.removeAttribute('data-bf-rail-hug');
+      return;
+    }
+
+    const rail = document.querySelector('[data-bf-shell="nav-col"], [data-bf-shell="nav-rail"]');
+    const main = document.querySelector('main');
+    const nav = getPrimaryNav();
+    if (!rail || !main || !nav) {
+      lastHugMeasureKey = '';
+      root.removeAttribute('data-bf-rail-hug');
+      return;
+    }
+    // Never shift the rail while the user is actively hovering it.
+    if (rail.matches(':hover') || rail.querySelector('[data-bf-shell="nav-rail"]:hover')) return;
+
+    const visibleItems = nav.querySelectorAll('[data-bf-nav-item]:not([data-bf-nav-hidden="true"])');
+    const hugKey = `${window.innerWidth}|${active.timelineWidth}|${active.navLabels}|${active.showRightSidebar}|${route}|${visibleItems.length}`;
+    if (hugKey === lastHugMeasureKey) return;
+    lastHugMeasureKey = hugKey;
+
+    let maxLabelW = 0;
+    for (const item of visibleItems) {
+      const labelEl = item.querySelector(':scope > span > span:nth-child(2), :scope > div > div:nth-child(2), :scope > span > div:nth-child(2), :scope > div > span:nth-child(2)');
+      if (labelEl) {
+        const w = labelEl.scrollWidth;
+        if (w > maxLabelW) maxLabelW = w;
+      }
+    }
+    const expandedW = maxLabelW > 0 ? Math.min(240, maxLabelW + 96) : 200;
+
+    const prevHug = root.getAttribute('data-bf-rail-hug');
+    if (prevHug === 'true') root.removeAttribute('data-bf-rail-hug');
+    const railRect = rail.getBoundingClientRect();
+    const mainRect = main.getBoundingClientRect();
+    if (railRect.width <= 0 || mainRect.width <= 0) {
+      lastHugMeasureKey = '';
+      if (prevHug === 'true') root.setAttribute('data-bf-rail-hug', 'true');
+      return;
+    }
+
+    const isRtl = getComputedStyle(root).direction === 'rtl';
+    const wouldOverlap = isRtl
+      ? (railRect.right - expandedW < mainRect.right + 8)
+      : (railRect.left + expandedW > mainRect.left - 8);
+
+    if (wouldOverlap) {
+      if (prevHug !== 'true') root.setAttribute('data-bf-rail-hug', 'true');
+    } else if (prevHug !== null) {
+      root.removeAttribute('data-bf-rail-hug');
+    }
+  }
+
   function onDomTick() {
     rafScheduled = false;
     rafId = 0;
-    earlyStampDone = false;
+    earlyStampPasses = 0;
     if (!settings.enabled) return;
-    runSafe(attachTitleObserver);
+    if (!titleObserver || !observedTitleEl?.isConnected) runSafe(attachTitleObserver);
+
+    runSafe(updateRouteAttribute);
 
     if (location.pathname !== lastPathname) {
       const prevPathname = lastPathname;
@@ -978,12 +1244,12 @@
         routeHandled = true;
       });
       if (routeHandled) lastPathname = location.pathname;
-      runSafe(updateRouteAttribute);
       runSafe(() => cleanupFeatureArtifacts(previewSettings || settings));
       markAllDirty(true);
     }
 
     const needNav = dirty.nav;
+    const needHug = dirty.hug;
     const needSidebar = dirty.sidebar;
     const needMenu = dirty.menu;
     const needTimeline = dirty.timeline;
@@ -994,7 +1260,7 @@
     const changedCells = fullTimeline ? null : Array.from(dirtyCells);
     const linkRoots = fullLinks ? null : Array.from(pendingLinkRoots);
 
-    dirty.nav = dirty.sidebar = dirty.menu = dirty.timeline = dirty.dm = dirty.links = false;
+    dirty.nav = dirty.hug = dirty.sidebar = dirty.menu = dirty.timeline = dirty.dm = dirty.links = false;
     dirty.fullTimeline = dirty.fullLinks = false;
     dirtyCells.clear();
     pendingLinkRoots.clear();
@@ -1014,6 +1280,10 @@
     if (needNav || needSidebar) runSafe(tagPrimaryChrome);
     if (needNav || needSidebar) runSafe(() => L.tagLayoutLandmarks());
     if (needNav) runSafe(scanAndSyncNavItems);
+    if (needHug || dirty.hug) {
+      dirty.hug = false;
+      runSafe(updateRailHug);
+    }
     if (needSidebar) runSafe(classifySidebarModules);
     if (needMenu) runSafe(syncMoreMenu);
     if (needTimeline || needMenu) runSafe(() => TL.maybeSwitchToFollowing());
@@ -1052,7 +1322,7 @@
     }
     rafScheduled = false;
     rafId = 0;
-    earlyStampDone = false;
+    earlyStampPasses = 0;
   }
 
   function isBarefeedNode(node) {
@@ -1111,12 +1381,12 @@
           continue;
         }
 
-        const inModal = Boolean(t.closest('[role="dialog"], [aria-modal="true"]'));
-        if (!inModal && t.closest('#layers, [data-base-ui-portal], [role="menu"], [data-slot="xds-menu-content"]')) {
+        const modalHost = t.closest(SELECTORS.modalSurface);
+        if (!modalHost && t.closest('#layers, [data-base-ui-portal], [role="menu"], [data-slot="xds-menu-content"]')) {
           dirty.menu = true;
           for (const n of m.addedNodes) {
             if (!(n instanceof Element) || isBarefeedNode(n)) continue;
-            if (n.matches('[role="dialog"], [aria-modal="true"]') || n.querySelector('[role="dialog"], [aria-modal="true"]')) {
+            if (n.matches(SELECTORS.modalSurface) || n.querySelector(SELECTORS.modalSurface)) {
               dirty.timeline = true;
               dirty.fullTimeline = true;
             }
@@ -1134,31 +1404,32 @@
           continue;
         }
 
-        const primaryHost = inModal || t.closest(SELECTORS.primaryCol);
+        const primaryHost = modalHost || t.closest(SELECTORS.primaryCol);
         if (primaryHost) {
           dirty.timeline = true;
           if (trackLinks && !dirty.fullLinks) dirty.links = true;
 
-          const cell = t.closest(SELECTORS.cell);
+          const cell = L.findCellAncestor(t, primaryHost);
           if (cell) {
             dirtyCells.add(cell);
             if (trackLinks && !dirty.fullLinks) pendingLinkRoots.add(cell);
           } else {
             for (const n of m.addedNodes) {
               if (!(n instanceof Element) || isBarefeedNode(n)) continue;
-              if (n.matches(SELECTORS.cell)) {
-                dirtyCells.add(n);
+              const addedCell = L.findCellAncestor(n, primaryHost);
+              if (addedCell) {
+                dirtyCells.add(addedCell);
               } else {
-                const subCells = n.querySelectorAll(SELECTORS.cell);
+                const subCells = L.collectCellsInRoot(n, SELECTORS.modalCell);
                 if (subCells.length > 0) {
                   for (const sc of subCells) dirtyCells.add(sc);
-                } else if (!n.closest('section')) {
+                } else if (modalHost || !n.closest('section')) {
                   dirty.fullTimeline = true;
                 }
               }
               if (trackLinks && !dirty.fullLinks) pendingLinkRoots.add(n);
             }
-            if (m.addedNodes.length === 0 && !t.closest('section')) {
+            if (m.addedNodes.length === 0 && (modalHost || !t.closest('section'))) {
               dirty.fullTimeline = true;
             }
           }
@@ -1182,8 +1453,8 @@
             matchedShellChild = true;
           }
           if (
-            n.matches(`${SELECTORS.primaryCol}, [role="dialog"], [aria-modal="true"]`) ||
-            n.querySelector(`${SELECTORS.primaryCol}, [role="dialog"], [aria-modal="true"]`)
+            n.matches(`${SELECTORS.primaryCol}, ${SELECTORS.modalSurface}`) ||
+            n.querySelector(`${SELECTORS.primaryCol}, ${SELECTORS.modalSurface}`)
           ) {
             dirty.timeline = true;
             dirty.dm = true;
@@ -1205,13 +1476,22 @@
       // hidden row X mounts above the viewport paints at full height for one
       // frame, then collapses to 1px — the height change above the viewport
       // yanks the scroll position by one row for a frame (scroll-up jump).
-      // Stamping here means only the 1px height ever draws. One pass per
-      // frame caps the cost; the rAF tick still handles everything else.
-      if (hasWork && settings.enabled && !earlyStampDone && dirty.timeline && dirtyCells.size > 0) {
-        earlyStampDone = true;
+      // Allow multiple microtask batches per frame up to MAX_EARLY_STAMP_PASSES
+      // so second-wave recycled/virtualized rows also collapse before paint
+      // while capping worst-case loop cost; rAF still handles any overflow.
+      if (hasWork && settings.enabled && earlyStampPasses < MAX_EARLY_STAMP_PASSES && dirty.timeline && dirtyCells.size > 0) {
+        earlyStampPasses += 1;
         const cells = Array.from(dirtyCells);
         runSafe(() => TL.classifyTimelineCells(cells, dirty.dm));
         for (const cell of cells) dirtyCells.delete(cell);
+      }
+
+      if (hasWork && settings.enabled && (dirty.nav || dirty.sidebar || dirty.timeline)) {
+        if (!document.querySelector('[data-bf-shell="root"]')) {
+          runSafe(tagPrimaryChrome);
+          runSafe(() => L.tagLayoutLandmarks());
+        }
+        runSafe(() => updateRouteAttribute(false));
       }
 
       if (hasWork) scheduleDomTick();
@@ -1378,11 +1658,11 @@
      60/120Hz Cross-Platform Image Zoom & Pan Engine (see zoom.js)
      -------------------------------------------------------------------------- */
 
-  TL.init({ getSettings: () => settings });
+  TL.init({ getSettings: () => previewSettings || settings });
 
   if (globalThis.BarefeedZoom) {
     globalThis.BarefeedZoom.init({
-      getSettings: () => settings,
+      getSettings: () => previewSettings || settings,
       getSelectors: () => SELECTORS
     });
     globalThis.BarefeedZoom.syncListeners(Boolean(settings.enabled && settings.imageZoom));
@@ -1465,7 +1745,7 @@
     if (
       settings.enabled &&
       !settings.zenThreadMode &&
-      settings.showSearchBar &&
+      settings.showSearchBar !== 'false' &&
       !isEditable &&
       !event.metaKey && !event.ctrlKey && !event.altKey &&
       event.key === '/'
@@ -1630,6 +1910,9 @@
             });
           }
           applySettingsToRoot();
+          if (previewSettings?.hidePostGrok || previewSettings?.autoExpandPosts) {
+            document.querySelectorAll('[data-bf-checked]').forEach((el) => el.removeAttribute('data-bf-checked'));
+          }
           // JS-hidden items need a classify tick to update (M6); root
           // attributes alone only cover CSS-gated features.
           markAllDirty(true);
@@ -1681,7 +1964,10 @@
     updateRouteAttribute();
     scheduleDomTick();
   }, { passive: true });
-  window.addEventListener('resize', scheduleDomTick, { passive: true });
+  window.addEventListener('resize', () => {
+    dirty.hug = true;
+    scheduleDomTick();
+  }, { passive: true });
 
   if (typeof window.matchMedia === 'function') {
     const osDarkMq = window.matchMedia('(prefers-color-scheme: dark)');
@@ -1719,9 +2005,12 @@
     applySettingsToRoot();
     scheduleDomTick();
   }).catch(() => {});
+  S.getPrePaperMode?.().then((saved) => {
+    if (saved && typeof saved === 'object') prePaperSnapshot = saved;
+  }).catch(() => {});
 
   const POPUP_ONLY_KEYS = new Set(['theme', 'shortcut', 'quickToggles', 'schemaVersion']);
-  const NAV_SYNC_KEYS = new Set(['hiddenNavKeys', 'navOrder', 'collapseHiddenToMore', 'fontFamily']);
+  const NAV_SYNC_KEYS = new Set(['hiddenNavKeys', 'navOrder', 'collapseHiddenToMore', 'fontFamily', 'navLabels', 'timelineWidth', 'showRightSidebar', 'zenThreadMode']);
   const SIDEBAR_SYNC_KEYS = new Set(['showRightSidebar', 'hiddenSidebarKeys', 'hidePromotedPosts']);
   const TIMELINE_SYNC_KEYS = new Set([
     'hidePromotedPosts', 'hideTopicsToFollow', 'hideDiscoverMore', 'hideHomeReposts',
@@ -1754,7 +2043,6 @@
       // are not mounted yet, the tick retries as before.
       if (next.enabled && next.feedMode !== 'default') TL.maybeSwitchToFollowing();
     }
-    writeLocalCache(settings);
     // setSettings throws on a failed local write; this in-page persist is
     // best-effort (cache + root attrs already applied), so never surface an
     // unhandled rejection into the page tick.
@@ -1763,6 +2051,7 @@
     const changedKeys = Object.keys(next).filter((k) => !sameSettingVal(prev[k], next[k]));
     if (!changedKeys.length || changedKeys.every((k) => POPUP_ONLY_KEYS.has(k))) return;
 
+    writeLocalCache(settings);
     applySettingsToRoot();
     if (!next.enabled) return;
 
@@ -1775,6 +2064,7 @@
     let needTick = false;
     if (changedKeys.some((k) => NAV_SYNC_KEYS.has(k))) {
       dirty.nav = true;
+      dirty.hug = true;
       dirty.menu = true;
       needTick = true;
     }

@@ -12,7 +12,8 @@ Zero-build, zero-dependency Manifest V3 browser extension for X.com (Chrome/Chro
 - `content.js` — Core X.com engine: zero-flash root attributes, single `MutationObserver` (`onDomTick`), signal detectors, and live cleanup.
 - `clipboard-main.js` — Approved `MAIN`-world helper strictly for stripping tracking params on clipboard copy using `BarefeedUrlCleaner` (do not expand without explicit approval).
 - `background.js` — MV3 service worker for toolbar badge/icon state and the toggle command.
-- `popup.html` — Popup markup (links `popup.css` and loads `schema.js`, `popup-ui.js`, `popup.js`).
+- `theme-init.js` — Synchronous `<head>` script that sets `data-theme` before paint to prevent dark-mode flash under MV3 CSP.
+- `popup.html` — Popup markup (links `popup.css` and loads `theme-init.js`, `schema.js`, `popup-ui.js`, `popup.js`).
 - `popup.css` — Popup styles and theme tokens (never put popup styles in `styles.css`).
 - `popup-ui.js` — Reusable popup UI controls (`createToggle`, `createBeuiTabs`, `createNumberFlow`, `createWakeSlider`).
 - `popup.js` — Lightweight popup UI & settings controller (zero feed scanning or heavy logic).

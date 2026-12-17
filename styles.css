@@ -10,7 +10,7 @@
   --bf-timeline-width: 700px;
   --bf-sidebar-gap: 28px;
   --bf-font-family: inherit;
-  --bf-font-size: 15px;
+  --bf-font-size: 100%;
   --bf-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
@@ -22,21 +22,21 @@
 /* "Get Verified" & Upgrade Nags + Own-Post Analytics Upsells + Creator Subscription Upsells */
 html[data-bf-enabled="true"]:is([data-bf-hide-upgrade-nags="true"], [data-bf-hide-verified-nags="true"])
   :is(main, [role="dialog"], [aria-modal="true"]) :is(
-    [data-bf-hidden="upgrade"],
+    [data-bf-hidden="upgrade"]:not(li[data-index]):not([data-navigation-stop][data-href]),
     [data-testid="verified_profile_upsell"],
     [data-testid="verified_profile_visitor_upsell"],
     aside:has(a[href*="/i/premium"], a[href*="/i/verified"]),
-    a[href*="/i/verified-choose"]:not([data-testid="tweetText"] *),
-    a[href*="/i/premium_sign_up?referring_page=profile"]:not([data-testid="tweetText"] *),
-    [data-slot="xds-callout"]:has(a[href*="/i/premium"], a[href*="/i/verified"]):not(:has(article, [data-testid="tweetText"])),
-    div:has(> [data-slot="xds-callout"] a[href*="/i/premium"], > [data-slot="xds-callout"] a[href*="/i/verified"]):not(:has(article, [data-testid="tweetText"]))
+    a[href*="/i/verified-choose"]:not([data-testid="tweetText"] *):not(div.letterforms-chirp *),
+    a[href*="/i/premium_sign_up?referring_page=profile"]:not([data-testid="tweetText"] *):not(div.letterforms-chirp *),
+    [data-slot="xds-callout"]:has(a[href*="/i/premium"], a[href*="/i/verified"]):not(:has(article, [data-testid="tweetText"], div.letterforms-chirp)),
+    div:has(> [data-slot="xds-callout"] a[href*="/i/premium"], > [data-slot="xds-callout"] a[href*="/i/verified"]):not(:has(article, [data-testid="tweetText"], div.letterforms-chirp))
   ),
 html[data-bf-enabled="true"]:is([data-bf-hide-upgrade-nags="true"], [data-bf-hide-verified-nags="true"])
   main :is(
     nav + div:has(a[href*="/i/premium"]):not(:has(article, section)),
     /* Sidebar-scoped only: an unscoped div:has(premium link) matches every
        ancestor wrapper of the link and can hide a real page section. */
-    [data-bf-shell="sidebar"] div:has(a[href*="/i/premium"]):not(:has(article, section, [data-testid="tweetText"]))
+    [data-bf-shell="sidebar"] :is(section, aside, [data-bf-sb-card]):has(a[href*="/i/premium"]):not(:has(article, [data-testid="tweetText"], div.letterforms-chirp))
   ),
 html[data-bf-enabled="true"]:is([data-bf-hide-upgrade-nags="true"], [data-bf-hide-verified-nags="true"])
   [aria-live="polite"][role="status"]:has(a[href*="/i/premium"]),
@@ -57,11 +57,11 @@ html[data-bf-enabled="true"]:is([data-bf-hide-upgrade-nags="true"], [data-bf-hid
   :is(#layers [role="menuitem"], [data-base-ui-portal] [role="menuitem"], [data-slot="xds-menu-content"] [data-slot="xds-menu-item"]):has(a[href*="/i/premium"]),
 html[data-bf-enabled="true"]:is([data-bf-hide-upgrade-nags="true"], [data-bf-hide-analytics-upsells="true"])
   :is(main, [role="dialog"], [aria-modal="true"]) :is(
-    [data-bf-hidden="analytics-upsell"],
+    [data-bf-hidden="analytics-upsell"]:not(li[data-index]):not([data-navigation-stop][data-href]),
     [data-testid="analytics-preview"],
     [data-testid="profileAnalyticsUpsell"],
-    a[href*="/quick_promote"]:not([data-testid="tweetText"] *),
-    article :is([data-testid="promoteButton"], a[href*="/i/account_analytics"]:not([data-testid="tweetText"] *), a[href*="/quick_promote"]:not([data-testid="tweetText"] *), button:has(svg[data-icon*="rocket" i], use[href*="rocket" i]))
+    a[href*="/quick_promote"]:not([data-testid="tweetText"] *):not(div.letterforms-chirp *),
+    article :is([data-testid="promoteButton"], a[href*="/i/account_analytics"]:not([data-testid="tweetText"] *):not(div.letterforms-chirp *), a[href*="/quick_promote"]:not([data-testid="tweetText"] *):not(div.letterforms-chirp *), button:has(svg[data-icon*="rocket" i], use[href*="rocket" i]))
   ),
 html[data-bf-enabled="true"]:is([data-bf-hide-upgrade-nags="true"], [data-bf-hide-analytics-upsells="true"])
   :is(
@@ -72,12 +72,12 @@ html[data-bf-enabled="true"]:is([data-bf-hide-upgrade-nags="true"], [data-bf-hid
   ),
 html[data-bf-enabled="true"]:is([data-bf-hide-upgrade-nags="true"], [data-bf-hide-creator-subs="true"])
   :is(main, [role="dialog"], [aria-modal="true"]) :is(
-    [data-bf-hidden="creator-sub"],
+    [data-bf-hidden="creator-sub"]:not(li[data-index]):not([data-navigation-stop][data-href]),
     [data-testid="superFollowsUpsell"],
     button:has(svg[data-icon="icon-superfollow"], use[href="#icon-superfollow"]),
     [data-testid$="-subscribe"],
     [role="button"][style*="border-color: rgb(201, 54, 204)"],
-    a[href*="/creator-subscriptions"]:not([data-testid="tweetText"] *)
+    a[href*="/creator-subscriptions"]:not([data-testid="tweetText"] *):not(div.letterforms-chirp *)
   ),
 html[data-bf-enabled="true"]:is([data-bf-hide-upgrade-nags="true"], [data-bf-hide-creator-subs="true"])
   main [role="tablist"] > div:has(> a[href$="/superfollows"], > a[href$="/subscriptions"]) > a,
@@ -114,14 +114,21 @@ html[data-bf-enabled="true"][data-bf-hide-live-spaces="true"]
   [data-testid="AudioSpacebarScreen"],
 html[data-bf-enabled="true"][data-bf-hide-live-spaces="true"]
   :is(main, [data-bf-shell="sidebar"], [role="dialog"], [aria-modal="true"])
-  :is([data-testid*="AudioSpace" i], [data-testid="liveEventCard"], a[href^="/i/spaces/"], button:has(svg[data-icon*="space" i], use[href*="space" i])):not([data-testid="tweetText"]):not([data-testid="tweetText"] *) {
+  :is([data-testid*="AudioSpace" i], [data-testid="liveEventCard"], button:has(svg[data-icon*="space" i], use[href*="space" i])):not([data-testid="tweetText"]):not([data-testid="tweetText"] *):not(div.letterforms-chirp):not(div.letterforms-chirp *),
+html[data-bf-enabled="true"][data-bf-hide-live-spaces="true"]
+  :is(main, [data-bf-shell="sidebar"], [role="dialog"], [aria-modal="true"])
+  a:is([href^="/i/spaces/"], [href^="/i/broadcasts/"]):has(.x-avatar, img[src*="profile_images"])
+  > svg:has([data-icon*="space" i], [data-icon*="live" i], use[href*="space" i], use[href*="live" i], circle) {
   display: none !important;
 }
 
 html[data-bf-enabled="true"][data-bf-hide-live-spaces="true"]
-  :is([data-testid*="UserAvatar-Container"], [data-slot*="avatar" i]) :is([style*="rgb(120, 86, 255)"], [style*="rgb(249, 24, 128)"]) {
-  background: transparent !important;
+  :is(main, [data-bf-shell="sidebar"], [role="dialog"], [aria-modal="true"])
+  a:is([href^="/i/spaces/"], [href^="/i/broadcasts/"]):has(.x-avatar, img[src*="profile_images"]) span {
+  padding: 0 !important;
+  box-shadow: none !important;
   border-color: transparent !important;
+  outline: none !important;
 }
 
 /* Inline Post Composer, Grok post actions, New Posts pill, Follower/Verified, Unread Nav Badges */
@@ -140,7 +147,7 @@ html[data-bf-enabled="true"][data-bf-hide-post-grok="true"]
 html[data-bf-enabled="true"][data-bf-hide-post-grok="true"]
   article div[aria-labelledby] a:is([href^="/i/imagine"], [href^="https://grok.com/imagine"], [href^="/i/grok-redirect"]),
 html[data-bf-enabled="true"][data-bf-hide-post-grok="true"]
-  article [data-testid="tweetText"] a:is([href^="/i/imagine"], [href^="https://grok.com/imagine"], [href^="/i/grok-redirect"]),
+  article :is([data-testid="tweetText"], div.letterforms-chirp) a:is([href^="/i/imagine"], [href^="https://grok.com/imagine"], [href^="/i/grok-redirect"]),
 html[data-bf-enabled="true"][data-bf-hide-post-grok="true"]
   #layers [role="menuitem"]:is([href^="/i/imagine"], [href^="https://grok.com/imagine"], [href^="/i/grok-redirect"]),
 html[data-bf-enabled="true"][data-bf-hide-post-grok="true"]
@@ -173,7 +180,7 @@ html[data-bf-enabled="true"][data-bf-hide-unread-badges="true"]
 }
 
 html[data-bf-enabled="true"][data-bf-hide-follower-counts="true"]
-  :is(main, #layers) a:is([href$="/following"], [href$="/followers"], [href$="/verified_followers"]) {
+  :is(main, #layers, [data-base-ui-portal]) a:is([href$="/following"], [href$="/followers"], [href$="/verified_followers"]) {
   white-space: pre-line !important;
 }
 
@@ -329,6 +336,13 @@ html[data-bf-enabled="true"][data-bf-show-post-button="false"]
   background-color: var(--x-border-divider, rgba(128, 128, 128, 0.22));
 }
 
+html[data-bf-enabled="true"] [data-bf-menu-closing="true"] {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+  transition: none !important;
+}
+
 /* === SECTION: In-Page Toast === */
 /* ============================================================================
    8. APPLE-STYLED IN-PAGE TOAST (Flat, Monochrome Tile #1d1d1f, Zero Shadow)
@@ -339,6 +353,9 @@ html[data-bf-enabled="true"][data-bf-show-post-button="false"]
   bottom: 24px;
   left: 50%;
   transform: translateX(-50%) translateY(12px) scale(0.96);
+  max-width: calc(100vw - 32px);
+  white-space: normal;
+  text-align: center;
   z-index: 2147483647;
   padding: 10px 20px;
   border-radius: 9999px;
@@ -518,9 +535,10 @@ html[data-bf-enabled="true"][data-bf-image-zoom="true"] [data-bf-zoom-viewport="
 
 @media (prefers-reduced-motion: reduce) {
   html[data-bf-enabled="true"] [data-bf-shell="sidebar"] form[role="search"],
+  html[data-bf-enabled="true"] [data-bf-shell="sidebar"] form[role="search"]:focus-within > :not([role="group"]),
   html[data-bf-enabled="true"] article [role="group"],
-  html[data-bf-enabled="true"] :is(nav[data-bf-primary-nav="true"], nav:has(a[href="/home"], a[href="/explore"])) a > div > div:nth-child(2),
-  html[data-bf-enabled="true"] :is(nav[data-bf-primary-nav="true"], nav:has(a[href="/home"], a[href="/explore"])) button > div > div:nth-child(2),
+  html[data-bf-enabled="true"] :is(nav[data-bf-primary-nav="true"], nav:has(a[href="/home"], a[href="/explore"])) a > :is(span, div) > :is(span, div):nth-child(2),
+  html[data-bf-enabled="true"] :is(nav[data-bf-primary-nav="true"], nav:has(a[href="/home"], a[href="/explore"])) button > :is(span, div) > :is(span, div):nth-child(2),
   html[data-bf-enabled="true"] [data-bf-shell="nav-rail"] [data-bf-account-menu="true"] > span:nth-child(2),
   html[data-bf-enabled="true"] [data-bf-shell="nav-rail"] [data-bf-account-menu="true"] [data-bf-account-dots="true"],
   html[data-bf-enabled="true"] [data-bf-shell="nav-rail"] :is(a[href="/compose/post"], a[href^="/compose/post?"]),
@@ -572,7 +590,23 @@ html[data-bf-enabled="true"]:not([data-bf-route="exempt"]) {
   --x-timeline-max-width: min(var(--bf-timeline-width, 700px), 100vw) !important;
 }
 
-/* Single-column centered shell when Right Sidebar is hidden or Zen Mode is ON */
+/* Single-column centered shell when Right Sidebar is hidden or Zen Mode is ON.
+   Only hug the left edge when On-Hover expansion at the rail's natural spot
+   would overlap <main> (stamped data-bf-rail-hug="true"). */
+html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-nav-labels="on-hover"][data-bf-rail-hug="true"][data-bf-show-right-sidebar="false"]:not([data-bf-zen-thread="true"])
+  [data-bf-shell="root"] {
+  width: 100% !important;
+  max-width: none !important;
+  margin-inline: 0 !important;
+}
+
+html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-nav-labels="on-hover"][data-bf-rail-hug="true"]:not([data-bf-zen-thread="true"])
+  [data-bf-shell="columns"] > :is([data-bf-shell="nav-col"], [data-bf-shell="nav-rail"]) {
+  justify-self: start !important;
+  margin-inline-start: 0 !important;
+  padding-inline-start: 8px !important;
+}
+
 html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-show-right-sidebar="false"]:not([data-bf-zen-thread="true"])
   [data-bf-shell="columns"] {
   grid-template-columns: minmax(auto, 1fr) minmax(0, min(var(--bf-timeline-width, 700px), 100vw)) 1fr !important;
@@ -660,7 +694,7 @@ html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-show-right-si
 
 /* Right Sidebar hidden: hide cards & footer, float compact Search Bar top-right */
 html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-show-right-sidebar="false"]
-  [data-bf-shell="sidebar"] :is(section, nav[data-bf-sidebar-footer="true"], nav:has(a[href*="tos"], a[href*="privacy"], a[href*="rules"])) {
+  [data-bf-shell="sidebar"] :is(section, nav[data-bf-sidebar-footer="true"], nav:has(a[href*="tos"], a[href*="privacy"], a[href*="rules"]), [data-bf-sidebar-drop="true"]) {
   display: none !important;
 }
 
@@ -711,6 +745,21 @@ html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-show-right-si
 html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-show-right-sidebar="false"][data-bf-show-search-bar="true"]:not([data-bf-zen-thread="true"])
   [data-bf-shell="sidebar"] form[role="search"]:focus-within {
   width: 350px !important;
+}
+
+html[data-bf-enabled="true"]
+  [data-bf-shell="sidebar"] form[role="search"]:focus-within > :not([role="group"]) {
+  transition:
+    opacity 160ms var(--bf-ease-out),
+    transform 180ms var(--bf-ease-out) !important;
+}
+
+@starting-style {
+  html[data-bf-enabled="true"]
+    [data-bf-shell="sidebar"] form[role="search"]:focus-within > :not([role="group"]) {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
 }
 
 /* Individual right-sidebar cards hidden via dynamic toggles */
@@ -816,7 +865,7 @@ html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-zen-thread="t
 }
 
 html[data-bf-enabled="true"][data-bf-hide-verified-badges="true"]
-  :is(main, [data-bf-shell="sidebar"], [role="dialog"]) :is(
+  :is(main, [data-bf-shell="sidebar"], [role="dialog"], #layers, [data-base-ui-portal]) :is(
     [data-testid="icon-verified"],
     svg[data-testid="verificationBadge"],
     svg[data-icon*="verified" i],
@@ -833,7 +882,7 @@ html[data-bf-enabled="true"][data-bf-hide-verified-badges="true"]
    small square affiliate badge link inside the author name header, so a
    Tailwind rename alone never silently breaks this toggle. */
 html[data-bf-enabled="true"][data-bf-hide-company-badges="true"]
-  :is(main, [data-bf-shell="sidebar"], [role="dialog"]) a.rounded-xs:has(img[src*="profile_images"]),
+  :is(main, [data-bf-shell="sidebar"], [role="dialog"], #layers, [data-base-ui-portal]) a.rounded-xs:has(img[src*="profile_images"]),
 html[data-bf-enabled="true"][data-bf-hide-company-badges="true"]
   :is([data-testid="User-Name"], [data-testid="UserName"]) a:has(img[src*="profile_images"]) {
   display: none !important;
@@ -861,10 +910,14 @@ html[data-bf-enabled="true"]:is([data-bf-font-family="system"], [data-bf-font-fa
 }
 
 html[data-bf-enabled="true"][data-bf-custom-font-size="true"]
-  article div.letterforms-chirp,
+  article div.letterforms-chirp {
+  font-size: var(--bf-font-size, 100%) !important;
+  line-height: 1.5 !important;
+}
+
 html[data-bf-enabled="true"][data-bf-custom-font-size="true"]
   article div.letterforms-chirp span {
-  font-size: var(--bf-font-size, 15px) !important;
+  font-size: inherit !important;
   line-height: 1.5 !important;
 }
 
@@ -875,8 +928,6 @@ html[data-bf-enabled="true"][data-bf-plain-post-text="true"]
 }
 
 /* Ads, Unread Dots & Subscribe to Premium (xweb) */
-html[data-bf-enabled="true"][data-bf-hide-promoted="true"]
-  main section ul > li[data-index][data-bf-hidden="promoted"],
 html[data-bf-enabled="true"][data-bf-hide-suggestions="true"]
   main section ul > li[data-index][data-bf-hidden="suggestion"],
 html[data-bf-enabled="true"][data-bf-hide-discover-more="true"]
@@ -894,27 +945,24 @@ html[data-bf-enabled="true"][data-bf-route="home"][data-bf-hide-inline-composer=
   height: 1px !important;
   min-height: 0 !important;
   overflow: hidden !important;
+  overflow-anchor: none !important;
   opacity: 0 !important;
   pointer-events: none !important;
 }
 
-/* Modal promoted cells live outside main, so the feed 1px rule above
-   (main ancestor required) never matches them. Same 1px-collapse
-   contract, dialog-scoped — never display:none on feed rows. */
+/* Promoted cells in main and inside photo/thread modals share the same
+   1px-collapse contract — never display:none on virtualized rows. */
 html[data-bf-enabled="true"][data-bf-hide-promoted="true"]
-  :is([role="dialog"], [aria-modal="true"]) :is(li[data-index], [data-navigation-stop][data-href])[data-bf-hidden="promoted"] {
+  :is([role="dialog"], [aria-modal="true"], [data-slot="xds-modal-surface"]) :is(li[data-index], [data-navigation-stop][data-href], article)[data-bf-hidden="promoted"],
+html[data-bf-enabled="true"][data-bf-hide-promoted="true"]
+  main :is(ul > li[data-index], [data-navigation-stop][data-href], article)[data-bf-hidden="promoted"] {
   height: 1px !important;
   min-height: 0 !important;
+  margin-block: 0 !important;
+  padding-block: 0 !important;
+  border-block-width: 0 !important;
   overflow: hidden !important;
-  opacity: 0 !important;
-  pointer-events: none !important;
-}
-
-html[data-bf-enabled="true"][data-bf-hide-promoted="true"]
-  main [data-navigation-stop][data-href][data-bf-hidden="promoted"] {
-  height: 1px !important;
-  min-height: 0 !important;
-  overflow: hidden !important;
+  overflow-anchor: none !important;
   opacity: 0 !important;
   pointer-events: none !important;
 }
@@ -970,21 +1018,20 @@ html[data-bf-enabled="true"][data-bf-show-account-switcher="false"]
   display: none !important;
 }
 
-/* Post button collapsed to a 52px circle (icon only) in Never / On-Hover modes.
-   X hides the feather SVG at wide viewports and shows only the "Post" text,
-   so the collapsed state forces the native icon visible and shrinks the
-   label text (including on inner spans with their own font size) to zero. */
-html[data-bf-enabled="true"][data-bf-show-post-button="true"][data-bf-nav-labels="never"]
-  :is(a[href="/compose/post"], a[href^="/compose/post?"]),
-html[data-bf-enabled="true"][data-bf-show-post-button="true"][data-bf-nav-labels="on-hover"]
-  [data-bf-shell="nav-rail"]:not(:hover) :is(a[href="/compose/post"], a[href^="/compose/post?"]),
-html[data-bf-enabled="true"][data-bf-show-post-button="true"][data-bf-nav-labels="on-hover"][data-bf-route="exempt"]
-  :is(a[href="/compose/post"], a[href^="/compose/post?"]) {
+/* Post button collapsed to a 52px circle (icon only) in Never, wide/exempt
+   pages, and resting On-Hover mode. Guarded with :has(svg) so a Post button
+   without an SVG never collapses to an empty circle. */
+html[data-bf-enabled="true"][data-bf-show-post-button="true"]:is([data-bf-nav-labels="never"], [data-bf-nav-labels="on-hover"][data-bf-route="exempt"])
+  :is(a[href="/compose/post"], a[href^="/compose/post?"]):has(svg),
+html[data-bf-enabled="true"][data-bf-show-post-button="true"][data-bf-nav-labels="on-hover"]:not([data-bf-route="exempt"])
+  [data-bf-shell="nav-rail"]:not(:has(:is(nav[data-bf-primary-nav="true"], a[href="/compose/post"], a[href^="/compose/post?"], [data-bf-shell="logo-wrap"]):hover, nav[data-bf-primary-nav="true"] button[aria-haspopup="menu"]:is([aria-expanded="true"], [data-popup-open]))) :is(a[href="/compose/post"], a[href^="/compose/post?"]):has(svg) {
   width: 52px !important;
   min-width: 52px !important;
+  max-width: 52px !important;
   height: 52px !important;
   min-height: 52px !important;
   padding: 0 !important;
+  gap: 0 !important;
   border-radius: 9999px !important;
   display: inline-flex !important;
   align-items: center !important;
@@ -992,65 +1039,66 @@ html[data-bf-enabled="true"][data-bf-show-post-button="true"][data-bf-nav-labels
   overflow: hidden !important;
   font-size: 0 !important;
   line-height: 0 !important;
-  transition: width 240ms cubic-bezier(0.22, 1, 0.36, 1), padding 240ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+  transition: min-width 220ms var(--bf-ease-out), max-width 220ms var(--bf-ease-out), padding 220ms var(--bf-ease-out) !important;
 }
 
-/* Collapsed Post button: keep the native feather centered with no label gap. */
-html[data-bf-enabled="true"][data-bf-show-post-button="true"][data-bf-nav-labels="never"]
-  :is(a[href="/compose/post"], a[href^="/compose/post?"]) > div,
-html[data-bf-enabled="true"][data-bf-show-post-button="true"][data-bf-nav-labels="on-hover"]
-  [data-bf-shell="nav-rail"]:not(:hover) :is(a[href="/compose/post"], a[href^="/compose/post?"]) > div,
-html[data-bf-enabled="true"][data-bf-show-post-button="true"][data-bf-nav-labels="on-hover"][data-bf-route="exempt"]
-  :is(a[href="/compose/post"], a[href^="/compose/post?"]) > div {
-  display: flex !important;
+/* Collapsed Post button: keep the native feather centered and visible. */
+html[data-bf-enabled="true"][data-bf-show-post-button="true"]:is([data-bf-nav-labels="never"], [data-bf-nav-labels="on-hover"][data-bf-route="exempt"])
+  :is(a[href="/compose/post"], a[href^="/compose/post?"]):has(svg) :is(div, span):has(svg),
+html[data-bf-enabled="true"][data-bf-show-post-button="true"][data-bf-nav-labels="on-hover"]:not([data-bf-route="exempt"])
+  [data-bf-shell="nav-rail"]:not(:has(:is(nav[data-bf-primary-nav="true"], a[href="/compose/post"], a[href^="/compose/post?"], [data-bf-shell="logo-wrap"]):hover, nav[data-bf-primary-nav="true"] button[aria-haspopup="menu"]:is([aria-expanded="true"], [data-popup-open]))) :is(a[href="/compose/post"], a[href^="/compose/post?"]):has(svg) :is(div, span):has(svg) {
+  display: inline-flex !important;
   align-items: center !important;
   justify-content: center !important;
+  opacity: 1 !important;
+  visibility: visible !important;
+  transform: none !important;
   gap: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
 }
 
-html[data-bf-enabled="true"][data-bf-show-post-button="true"][data-bf-nav-labels="never"]
+html[data-bf-enabled="true"][data-bf-show-post-button="true"]:is([data-bf-nav-labels="never"], [data-bf-nav-labels="on-hover"][data-bf-route="exempt"])
   :is(a[href="/compose/post"], a[href^="/compose/post?"]) svg,
-html[data-bf-enabled="true"][data-bf-show-post-button="true"][data-bf-nav-labels="on-hover"]
-  [data-bf-shell="nav-rail"]:not(:hover) :is(a[href="/compose/post"], a[href^="/compose/post?"]) svg,
-html[data-bf-enabled="true"][data-bf-show-post-button="true"][data-bf-nav-labels="on-hover"][data-bf-route="exempt"]
-  :is(a[href="/compose/post"], a[href^="/compose/post?"]) svg {
+html[data-bf-enabled="true"][data-bf-show-post-button="true"][data-bf-nav-labels="on-hover"]:not([data-bf-route="exempt"])
+  [data-bf-shell="nav-rail"]:not(:has(:is(nav[data-bf-primary-nav="true"], a[href="/compose/post"], a[href^="/compose/post?"], [data-bf-shell="logo-wrap"]):hover, nav[data-bf-primary-nav="true"] button[aria-haspopup="menu"]:is([aria-expanded="true"], [data-popup-open]))) :is(a[href="/compose/post"], a[href^="/compose/post?"]) svg {
   display: block !important;
+  opacity: 1 !important;
+  visibility: visible !important;
+  transform: none !important;
+  min-width: 22px !important;
+  min-height: 22px !important;
   flex-shrink: 0 !important;
+  margin: 0 !important;
 }
 
-html[data-bf-enabled="true"][data-bf-show-post-button="true"][data-bf-nav-labels="never"]
-  :is(a[href="/compose/post"], a[href^="/compose/post?"]) > div :is(span, div),
-html[data-bf-enabled="true"][data-bf-show-post-button="true"][data-bf-nav-labels="on-hover"]
-  [data-bf-shell="nav-rail"]:not(:hover) :is(a[href="/compose/post"], a[href^="/compose/post?"]) > div :is(span, div),
-html[data-bf-enabled="true"][data-bf-show-post-button="true"][data-bf-nav-labels="on-hover"][data-bf-route="exempt"]
-  :is(a[href="/compose/post"], a[href^="/compose/post?"]) > div :is(span, div) {
-  font-size: 0 !important;
-  line-height: 0 !important;
+html[data-bf-enabled="true"][data-bf-show-post-button="true"]:is([data-bf-nav-labels="never"], [data-bf-nav-labels="on-hover"][data-bf-route="exempt"])
+  :is(a[href="/compose/post"], a[href^="/compose/post?"]):has(svg) :is(span, div):not(:has(svg)),
+html[data-bf-enabled="true"][data-bf-show-post-button="true"][data-bf-nav-labels="on-hover"]:not([data-bf-route="exempt"])
+  [data-bf-shell="nav-rail"]:not(:has(:is(nav[data-bf-primary-nav="true"], a[href="/compose/post"], a[href^="/compose/post?"], [data-bf-shell="logo-wrap"]):hover, nav[data-bf-primary-nav="true"] button[aria-haspopup="menu"]:is([aria-expanded="true"], [data-popup-open]))) :is(a[href="/compose/post"], a[href^="/compose/post?"]):has(svg) :is(span, div):not(:has(svg)) {
+  display: none !important;
 }
 
-/* Post button expanded pill on rail hover (On-Hover mode): same hover signal
-   that reveals the nav labels, so the pill and labels always agree. Hovering
-   the button itself also expands it. Exempt routes keep the collapsed circle. */
+/* Post button expanded pill on rail hover or open More menu (non-exempt On-Hover).
+   Animates max-width with fit-content at the exact same 220ms curve as nav-wrap
+   so Post expands in lockstep with the nav labels instead of snapping ahead. */
 html[data-bf-enabled="true"][data-bf-show-post-button="true"][data-bf-nav-labels="on-hover"]:not([data-bf-route="exempt"])
-  [data-bf-shell="nav-rail"]:hover :is(a[href="/compose/post"], a[href^="/compose/post?"]),
-html[data-bf-enabled="true"][data-bf-show-post-button="true"][data-bf-nav-labels="on-hover"]:not([data-bf-route="exempt"])
-  :is(a[href="/compose/post"], a[href^="/compose/post?"]):hover {
-  width: 100% !important;
-  min-width: max-content !important;
-  max-width: 230px !important;
-  height: auto !important;
-  min-height: 48px !important;
+  [data-bf-shell="nav-rail"]:has(:is(nav[data-bf-primary-nav="true"], a[href="/compose/post"], a[href^="/compose/post?"], [data-bf-shell="logo-wrap"]):hover, nav[data-bf-primary-nav="true"] button[aria-haspopup="menu"]:is([aria-expanded="true"], [data-popup-open])) :is(a[href="/compose/post"], a[href^="/compose/post?"]) {
+  width: fit-content !important;
+  min-width: min(136px, calc(100vw - 32px)) !important;
+  max-width: min(224px, calc(100vw - 32px)) !important;
+  align-self: flex-start !important;
+  height: 52px !important;
+  min-height: 52px !important;
   padding-block: 0 !important;
-  padding-inline: 18px !important;
+  padding-inline: 22px !important;
   border-radius: 9999px !important;
   overflow: hidden !important;
-  transition: width 240ms cubic-bezier(0.22, 1, 0.36, 1), padding 240ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+  transition: min-width 220ms var(--bf-ease-out), max-width 220ms var(--bf-ease-out), padding 220ms var(--bf-ease-out) !important;
 }
 
 html[data-bf-enabled="true"][data-bf-show-post-button="true"][data-bf-nav-labels="on-hover"]:not([data-bf-route="exempt"])
-  [data-bf-shell="nav-rail"]:hover :is(a[href="/compose/post"], a[href^="/compose/post?"]) > div,
-html[data-bf-enabled="true"][data-bf-show-post-button="true"][data-bf-nav-labels="on-hover"]:not([data-bf-route="exempt"])
-  :is(a[href="/compose/post"], a[href^="/compose/post?"]):hover > div {
+  [data-bf-shell="nav-rail"]:has(:is(nav[data-bf-primary-nav="true"], a[href="/compose/post"], a[href^="/compose/post?"], [data-bf-shell="logo-wrap"]):hover, nav[data-bf-primary-nav="true"] button[aria-haspopup="menu"]:is([aria-expanded="true"], [data-popup-open])) :is(a[href="/compose/post"], a[href^="/compose/post?"]) > :is(div, span) {
   display: inline-flex !important;
   align-items: center !important;
   justify-content: center !important;
@@ -1085,46 +1133,47 @@ html[data-bf-enabled="true"][data-bf-hide-engagements="false"][data-bf-hide-like
 html[data-bf-enabled="true"]:is([data-bf-hide-engagements="true"], [data-bf-hide-view-counts="true"])
   article [role="group"] > div:has(> a[href$="/analytics"]),
 html[data-bf-enabled="true"]:is([data-bf-hide-engagements="true"], [data-bf-hide-view-counts="true"])
+  article span[aria-hidden="true"]:has(+ a[href$="/analytics"]),
+html[data-bf-enabled="true"]:is([data-bf-hide-engagements="true"], [data-bf-hide-view-counts="true"])
   article a[href$="/analytics"] {
   display: none !important;
 }
 
 html[data-bf-enabled="true"][data-bf-hover-post-actions="true"]
-  article [role="group"] {
+  article [role="group"]:has([data-engagement-action]) {
   opacity: 0 !important;
   transition: opacity 180ms var(--bf-ease-out) !important;
 }
 
 html[data-bf-enabled="true"][data-bf-hover-post-actions="true"]
-  article:is(:hover, :focus-within) [role="group"] {
+  article:is(:hover, :focus-within) [role="group"]:has([data-engagement-action]) {
   opacity: 1 !important;
 }
 
 /* Left Sidebar Style: Never | On-Hover | Always, Spacing & Center Vertically */
-html[data-bf-enabled="true"][data-bf-nav-labels="on-hover"]
-  [data-bf-shell="nav-col"] {
+html[data-bf-enabled="true"]:is([data-bf-nav-labels="never"], [data-bf-nav-labels="on-hover"])
+  [data-bf-shell="nav-col"],
+html[data-bf-enabled="true"]:is([data-bf-nav-labels="never"], [data-bf-nav-labels="on-hover"][data-bf-route="exempt"])
+  [data-bf-shell="nav-rail"],
+html[data-bf-enabled="true"][data-bf-nav-labels="on-hover"]:not([data-bf-route="exempt"])
+  [data-bf-shell="nav-rail"]:has([data-bf-shell="nav-wrap"]) {
   width: 72px !important;
+  min-width: 72px !important;
   overflow: visible !important;
 }
 
-html[data-bf-enabled="true"][data-bf-nav-labels="never"]
-  [data-bf-shell="nav-rail"],
-html[data-bf-enabled="true"][data-bf-nav-labels="on-hover"]
-  [data-bf-shell="nav-rail"]:not(:hover),
-html[data-bf-enabled="true"][data-bf-nav-labels="on-hover"][data-bf-route="exempt"]
-  [data-bf-shell="nav-rail"] {
+html[data-bf-enabled="true"]:is([data-bf-nav-labels="never"], [data-bf-nav-labels="on-hover"][data-bf-route="exempt"])
+  :is([data-bf-shell="nav-rail"], [data-bf-shell="nav-wrap"], [data-bf-shell="account-wrap"], nav[data-bf-primary-nav="true"]),
+html[data-bf-enabled="true"][data-bf-nav-labels="on-hover"]:not([data-bf-route="exempt"])
+  [data-bf-shell="nav-rail"]:not(:has(:is(nav[data-bf-primary-nav="true"], a[href="/compose/post"], a[href^="/compose/post?"], [data-bf-shell="logo-wrap"]):hover, nav[data-bf-primary-nav="true"] button[aria-haspopup="menu"]:is([aria-expanded="true"], [data-popup-open]), [data-bf-shell="account-wrap"]:hover)) {
   --x-sidebar-open: 0 !important;
+  --x-sidebar-expanded: 0 !important;
 }
 
 html[data-bf-enabled="true"][data-bf-nav-labels="on-hover"]:not([data-bf-route="exempt"])
-  [data-bf-shell="nav-rail"]:hover {
+  [data-bf-shell="nav-rail"]:has(:is(nav[data-bf-primary-nav="true"], a[href="/compose/post"], a[href^="/compose/post?"], [data-bf-shell="logo-wrap"]):hover, nav[data-bf-primary-nav="true"] button[aria-haspopup="menu"]:is([aria-expanded="true"], [data-popup-open]), [data-bf-shell="account-wrap"]:hover) {
   --x-sidebar-open: 1 !important;
-  z-index: 30 !important;
-}
-
-html[data-bf-enabled="true"][data-bf-nav-labels="on-hover"]:not([data-bf-route="exempt"])
-  [data-bf-shell="nav-rail"] {
-  transition: --x-sidebar-open 220ms var(--bf-ease-out) !important;
+  z-index: 20 !important;
 }
 
 html[data-bf-enabled="true"][data-bf-nav-labels="on-hover"]:not([data-bf-route="exempt"])
@@ -1132,46 +1181,73 @@ html[data-bf-enabled="true"][data-bf-nav-labels="on-hover"]:not([data-bf-route="
 html[data-bf-enabled="true"][data-bf-nav-labels="on-hover"]:not([data-bf-route="exempt"])
   [data-bf-shell="nav-rail"] [data-bf-shell="account-wrap"] {
   transition:
-    --x-sidebar-open 220ms var(--bf-ease-out),
-    width 220ms var(--bf-ease-out),
+    max-width 220ms var(--bf-ease-out),
     background-color 220ms var(--bf-ease-out) !important;
 }
 
+html[data-bf-enabled="true"]:is([data-bf-nav-labels="never"], [data-bf-nav-labels="on-hover"][data-bf-route="exempt"])
+  :is([data-bf-shell="nav-wrap"], [data-bf-shell="account-wrap"]),
 html[data-bf-enabled="true"][data-bf-nav-labels="on-hover"]:not([data-bf-route="exempt"])
-  [data-bf-shell="nav-rail"] [data-bf-shell="nav-wrap"]:not(:hover),
+  [data-bf-shell="nav-rail"]:not(:has(:is(nav[data-bf-primary-nav="true"], a[href="/compose/post"], a[href^="/compose/post?"], [data-bf-shell="logo-wrap"]):hover, nav[data-bf-primary-nav="true"] button[aria-haspopup="menu"]:is([aria-expanded="true"], [data-popup-open]))) [data-bf-shell="nav-wrap"],
 html[data-bf-enabled="true"][data-bf-nav-labels="on-hover"]:not([data-bf-route="exempt"])
   [data-bf-shell="nav-rail"] [data-bf-shell="account-wrap"]:not(:hover) {
   --x-sidebar-open: 0 !important;
   --x-sidebar-expanded: 0 !important;
-  width: 72px !important;
+  container-type: normal !important;
+  width: fit-content !important;
+  min-width: 72px !important;
+  max-width: 72px !important;
+  overflow-x: clip !important;
 }
 
 html[data-bf-enabled="true"][data-bf-nav-labels="on-hover"]:not([data-bf-route="exempt"])
-  [data-bf-shell="nav-rail"] [data-bf-shell="nav-wrap"]:hover,
+  [data-bf-shell="nav-rail"]:has(:is(nav[data-bf-primary-nav="true"], a[href="/compose/post"], a[href^="/compose/post?"], [data-bf-shell="logo-wrap"]):hover, nav[data-bf-primary-nav="true"] button[aria-haspopup="menu"]:is([aria-expanded="true"], [data-popup-open])) [data-bf-shell="nav-wrap"],
 html[data-bf-enabled="true"][data-bf-nav-labels="on-hover"]:not([data-bf-route="exempt"])
   [data-bf-shell="nav-rail"] [data-bf-shell="account-wrap"]:hover {
   --x-sidebar-open: 1 !important;
   --x-sidebar-expanded: 1 !important;
-  width: 256px !important;
+  container-type: normal !important;
+  width: fit-content !important;
+  min-width: 72px !important;
+  max-width: min(240px, calc(100vw - 32px)) !important;
+  padding-inline-end: 8px !important;
+  overflow-x: visible !important;
   background-color: var(--x-bg-primary) !important;
   border-radius: 16px;
   corner-shape: squircle;
 }
 
 html[data-bf-enabled="true"][data-bf-nav-labels="on-hover"]:not([data-bf-route="exempt"])
-  nav[data-bf-primary-nav="true"] :is(a, button) > span > span:nth-child(2),
+  [data-bf-shell="nav-rail"] [data-bf-shell="account-wrap"]:hover {
+  max-width: min(260px, calc(100vw - 32px)) !important;
+}
+
+html[data-bf-enabled="true"]:is([data-bf-nav-labels="never"], [data-bf-nav-labels="on-hover"][data-bf-route="exempt"])
+  nav[data-bf-primary-nav="true"] :is(a, button) > :is(span, div),
 html[data-bf-enabled="true"][data-bf-nav-labels="on-hover"]:not([data-bf-route="exempt"])
+  [data-bf-shell="nav-rail"]:not(:has(:is(nav[data-bf-primary-nav="true"], a[href="/compose/post"], a[href^="/compose/post?"], [data-bf-shell="logo-wrap"]):hover, nav[data-bf-primary-nav="true"] button[aria-haspopup="menu"]:is([aria-expanded="true"], [data-popup-open]))) nav[data-bf-primary-nav="true"] :is(a, button) > :is(span, div) {
+  gap: 0 !important;
+}
+
+html[data-bf-enabled="true"]:is([data-bf-nav-labels="never"], [data-bf-nav-labels="on-hover"])
+  nav[data-bf-primary-nav="true"] :is(a, button) > :is(span, div) > :is(span, div):nth-child(2),
+html[data-bf-enabled="true"]:is([data-bf-nav-labels="never"], [data-bf-nav-labels="on-hover"])
   button[data-bf-account-menu="true"] > span:nth-child(2) {
   opacity: 0 !important;
+  max-width: 0 !important;
+  overflow: hidden !important;
+  white-space: nowrap !important;
   pointer-events: none !important;
   transition: opacity 160ms var(--bf-ease-out) !important;
 }
 
 html[data-bf-enabled="true"][data-bf-nav-labels="on-hover"]:not([data-bf-route="exempt"])
-  [data-bf-shell="nav-wrap"]:hover nav[data-bf-primary-nav="true"] :is(a, button) > span > span:nth-child(2),
+  [data-bf-shell="nav-rail"]:has(:is(nav[data-bf-primary-nav="true"], a[href="/compose/post"], a[href^="/compose/post?"], [data-bf-shell="logo-wrap"]):hover, nav[data-bf-primary-nav="true"] button[aria-haspopup="menu"]:is([aria-expanded="true"], [data-popup-open])) nav[data-bf-primary-nav="true"] :is(a, button) > :is(span, div) > :is(span, div):nth-child(2),
 html[data-bf-enabled="true"][data-bf-nav-labels="on-hover"]:not([data-bf-route="exempt"])
   [data-bf-shell="account-wrap"]:hover button[data-bf-account-menu="true"] > span:nth-child(2) {
   opacity: 1 !important;
+  max-width: none !important;
+  overflow: visible !important;
   pointer-events: auto !important;
   transition: opacity 180ms var(--bf-ease-out) 40ms !important;
 }
@@ -1282,10 +1358,17 @@ html[data-bf-enabled="true"][data-bf-route="home"][data-bf-hide-home-reposts="tr
 html[data-bf-enabled="true"][data-bf-hide-suggestions="true"]
   main [data-navigation-stop][data-href][data-bf-hidden="suggestion"],
 html[data-bf-enabled="true"][data-bf-hide-discover-more="true"]
-  main [data-navigation-stop][data-href][data-bf-hidden="discover"] {
+  main [data-navigation-stop][data-href][data-bf-hidden="discover"],
+html[data-bf-enabled="true"]:is([data-bf-hide-upgrade-nags="true"], [data-bf-hide-verified-nags="true"])
+  main [data-navigation-stop][data-href][data-bf-hidden="upgrade"],
+html[data-bf-enabled="true"]:is([data-bf-hide-upgrade-nags="true"], [data-bf-hide-analytics-upsells="true"])
+  main [data-navigation-stop][data-href][data-bf-hidden="analytics-upsell"],
+html[data-bf-enabled="true"]:is([data-bf-hide-upgrade-nags="true"], [data-bf-hide-creator-subs="true"])
+  main [data-navigation-stop][data-href][data-bf-hidden="creator-sub"] {
   height: 1px !important;
   min-height: 0 !important;
   overflow: hidden !important;
+  overflow-anchor: none !important;
   opacity: 0 !important;
   pointer-events: none !important;
 }
@@ -1298,20 +1381,16 @@ html[data-bf-enabled="true"]:is([data-bf-hide-upgrade-nags="true"], [data-bf-hid
 
 /* Inline xweb photos (incl. carousel slides stamped as zoom viewports):
    pan-y at rest so touchscreen timeline scroll works over photos;
-   touch-action none only while zoomed past 1x. */
+   touch-action none is applied via [data-bf-zoom-viewport="true"][data-bf-zoomed="true"] above. */
 html[data-bf-enabled="true"][data-bf-image-zoom="true"]
-  article a[href*="/photo/"]:has(img[src*="pbs.twimg.com/media"]) {
+  article a[href*="/photo/"]:has(img) {
   overflow: hidden !important;
   touch-action: pan-y;
 }
 
-html[data-bf-enabled="true"][data-bf-image-zoom="true"]
-  article a[href*="/photo/"]:has(img[src*="pbs.twimg.com/media"])[data-bf-zoomed="true"] {
-  touch-action: none !important;
-}
-
 @media (prefers-reduced-motion: reduce) {
   html[data-bf-enabled="true"] [data-bf-shell="sidebar"] form[role="search"],
+  html[data-bf-enabled="true"] [data-bf-shell="sidebar"] form[role="search"]:focus-within > :not([role="group"]),
   html[data-bf-enabled="true"] article [role="group"],
   html[data-bf-enabled="true"] [data-bf-shell="nav-rail"] {
     transition-duration: 0.01ms !important;

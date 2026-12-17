@@ -19,6 +19,38 @@ All notable user-facing changes to Barefeed will be documented in this file.
 - Added an `xweb` Selector Health Check to Layout Diagnostics (`=== SELECTOR HEALTH ===`): counts-only `OK (count)` / `MISSING` lines for the core anchors (primary nav, main, sidebar, search input, feed rows, articles, engagement groups, account menu, Post button, dock launchers, shell landmarks), with no usernames, handles, or post text.
 
 ### Changed
+- Reduced layout flicker and background work on X.com and in the popup by caching left-rail overlap checks, stamping layout landmarks before first paint, trimming broad `:has()` selectors, skipping redundant DOM/storage updates, and sharing helper code across modules.
+- Preserved the background page route (`data-bf-route`) while popovers/modals are open over `<main>`, so Home-only rules like **Hide Inline Composer** and **Hide Home Reposts** no longer flicker back on when opening Reply, Compose, Settings, Share, or Premium dialogs.
+- Replaced the hardcoded exempt URL list with structural desktop wide-page detection (`<main>` without `<aside>` at `>=1024px`), so popovers/modals like Settings, Premium, and Share/Reply never disable Barefeed on the background page while wide pages like Grok, Chat, Calls, and Articles are exempted automatically.
+- Refined the popup monochrome surface ladder and state contrast across switches, `.btn-pearl` buttons, tab/counter tracks, and `.wks-bar` sliders, surfaced active child counts (`N on`) on collapsed accordions, and added a bottom scroll fade to `.viewport`.
+- Unified the header and action placement across all seven popup submenus, adding conditional header actions for Quick Toggles (`Reset`) and Customized Settings (`Reset All`), aligning Keyboard Shortcuts, and promoting `Copy` in Layout Diagnostics.
+- Refined popup spacing on a strict 4px grid (`20px` outer rail), softened dark-mode text contrast, unified disabled opacity, and enlarged compact stepper/action hit targets.
+- Aligned popup spacing (`24px` views / `20px` header), concentric corner radii, tap targets, reduced-motion press resets, and toast wrapping with Apple Human Interface Guidelines and `DESIGN.md`.
+- Updated **Views** (`hideViewCounts`) label to **Views (opened posts)** and hid the preceding `·` separator on post detail pages when view counts are hidden.
+- Fixed clicking **Reply** or **Post** (`/compose/*`) temporarily resetting **Hide Right Sidebar**, **Timeline Width**, and **Left Sidebar** layout rules behind the compose modal.
+- Fixed **Hide Live Spaces** hiding entire profile avatars that have an active Space/Live ring; it now strips only the purple ring, inner padding, and corner Spaces badge while keeping the profile picture visible.
+- Moved the popup dark-mode pre-paint script to `theme-init.js` for MV3 CSP compliance.
+- Added a snappy fade and slide-in animation to the sidebar search empty-state dropdown to match recent searches.
+- Redesigned the Navigation Items sub-page with a top-right `···` action menu, dimmed inactive rows, muted drag handles, compact switches, inset dividers, and a bottom reorder hint.
+- Redesigned expandable submenus with a left vertical guide line, smaller muted child rows and compact toggles, auto-collapse with hidden chevrons when locked, uniform `0.35` disabled contrast, and a subtle dark-grey **Hide Profile** button.
+- Converted **Account Switcher** to a chevron-free conditional reveal and replaced the **Search Bar** toggle/submenu with a full-width 3-way **Hidden | Faded | Visible** segmented pill.
+- Updated the **Plain Post Text** icon to a monochrome Clear Formatting (`T` + slash) outline.
+- Replaced the **Post Font Size** slider with a Bencho-style rolling odometer counter pill (`80%`–`140%` in `5%` steps, `100%` default with click-to-reset and automatic v4 migration from pixel values).
+- Removed the Feature Spotlight suggestion tray from the Dashboard cockpit.
+
+### Fixed
+- Fixed **Actions Until Hover** (and **Paper** / **Quiet** modes) hiding video player controls (`[role="group"]` inside `<article>`) and leaving a blank overlay over videos by scoping the rule to tweet engagement bars (`:has([data-engagement-action])`).
+- Fixed dragging an item to the very top in **Navigation Items** or **Quick Toggles** stopping at the second slot instead of the first.
+- Fixed scroll-up stutter/jump glitches by caching hidden repost-thread and ad IDs in bounded LRU sets, allowing bounded multi-batch pre-paint stamping per frame, and disabling scroll anchoring on collapsed 1px rows.
+- Fixed promoted ads still appearing in post comment sections and inside the photo/media viewer comment drawer.
+- Fixed left-rail collapse/hover consistency across regular and full-width X pages (keeping wide/exempt pages icon-only, keeping the rail in its natural spot unless hover expansion would overlap `<main>`—in which case it hugs the left edge with label-fitted dynamic width, syncing the Post pill transition, and ignoring custom sub-nav pages like Community Notes), and prevented More menu scroll-to-top jumps, menu ghosting, and stuck focus rings on injected items.
+- Fixed `/` search shortcut firing when Search Bar is Hidden, `BarefeedZoom` reading `previewSettings` during mode previews, and migrating legacy keys in partial JSON imports before merging with current settings.
+- Synced the Settings Popup Theme pill on reset/import/external changes, added a Navigation Order row in Customized Settings, and deduplicated Layout Diagnostics copy against the in-flight report.
+- Fixed pausing Barefeed leaving custom left-nav `order` styles applied, hiding non-`<section>` right-sidebar cards via `[data-bf-sidebar-drop="true"]`, mode preview support for left/right sidebar JS state, and More menu font updates.
+- Fixed clutter exclusions for `letterforms-chirp` post text, verified/company badges inside HoverCards, profile-header follower count tagging on incremental ticks, and mode preview support for tab unread counts and post Grok actions.
+- Fixed feed mode previews, virtualized row collapsing for upgrade/upsell cards, recycled empty-cell cleanup, repost-thread separator hiding, `Discover More` state caching, and `letterforms-chirp` post-text exclusions.
+- Centered the collapsed **Post** button icon on X.com, matched its expanded pill height (`52px`), removed the `--x-sidebar-open` transition delay, and scoped `On-Hover` expansion so hovering the empty space between Post and the profile avatar does nothing.
+- Scoped the `···` account-menu target in **Avatar opens Profile** to the `···` icon itself instead of the whole name/handle wrapper.
 - Remaining popup and X page corners now use smooth iPhone-style rounding, keeping the same roundness amounts as before.
 - Popup theme switching (Auto/Light/Dark) now cross-fades with a soft blur (the old theme blurs out while the new theme sharpens in, over 320ms) instead of a plain fade; reduced-motion users still get an instant switch.
 - Search now opens flush to the left with a round X button on the right to close it (no back arrow), popup focus rings appear only during keyboard navigation, and the search field's keyboard ring is one smooth squircle instead of a clipped double outline.
@@ -52,6 +84,13 @@ All notable user-facing changes to Barefeed will be documented in this file.
 - Matched the Layout Diagnostics row in Settings to the Backup & Restore row above it: removed the inline Copy pill, so the row is now a single tappable row labelled "Copy · Save" that opens the diagnostics page (which keeps its Refresh, Copy, and Save .txt buttons).
 
 ### Fixed
+- Fixed **Actions Until Hover** (and **Paper** / **Quiet** modes) hiding video player controls (`[role="group"]` inside `<article>`) and leaving a blank overlay over videos by scoping the rule to tweet engagement bars (`:has([data-engagement-action])`).
+- Fixed dragging an item to the very top in **Navigation Items** or **Quick Toggles** stopping at the second slot instead of the first.
+- Fixed `/` search shortcut firing when Search Bar is Hidden, `BarefeedZoom` reading `previewSettings` during mode previews, and migrating legacy keys in partial JSON imports before merging with current settings.
+- Synced the Settings Popup Theme pill on reset/import/external changes, added a Navigation Order row in Customized Settings, and deduplicated Layout Diagnostics copy against the in-flight report.
+- Fixed pausing Barefeed leaving custom left-nav `order` styles applied, hiding non-`<section>` right-sidebar cards via `[data-bf-sidebar-drop="true"]`, mode preview support for left/right sidebar JS state, and More menu font updates.
+- Fixed clutter exclusions for `letterforms-chirp` post text, verified/company badges inside HoverCards, profile-header follower count tagging on incremental ticks, and mode preview support for tab unread counts and post Grok actions.
+- Fixed feed mode previews, virtualized row collapsing for upgrade/upsell cards, recycled empty-cell cleanup, repost-thread separator hiding, `Discover More` state caching, and `letterforms-chirp` post-text exclusions.
 - Unified popup padding on an 8-point grid: Settings drill rows, sub-row indents (28px → 30px), button and pill-button side padding, notice/spotlight/hint box padding, tab padding, slider inset, and Exit Zen pill sides now use one value per component type; removed dead drawer styles and inline padding overrides on button grids.
 - Restored the popup header's original progressive blur when scrolling: brought back the softer second blur layer and fixed a stray closing brace that had ended the header blur block early, so the browser dropped its blur, fade masks, and tint background entirely.
 - Aligned the Modes subtitle ("Your saved settings…") with the MODES title above the pill: both text lines now share the same 8px left inset in `popup.css`, while the full-width pill track stays flush with the cards around it.

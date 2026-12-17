@@ -95,7 +95,7 @@
 
   // === SECTION: Storage Keys & Constants ===
 
-  const SCHEMA_VERSION = 3;
+  const SCHEMA_VERSION = 4;
   const STORAGE_KEY = 'barefeedSettings';
   const DETECTED_NAV_KEY = 'barefeedDetectedNav';
   const DETECTED_SIDEBAR_KEY = 'barefeedDetectedSidebar';
@@ -103,7 +103,13 @@
   const NEW_NAV_NOTICE_KEY = 'barefeedNewNavNotice';
   const OS_DARK_KEY = 'barefeedOsDark';
   const SPOTLIGHT_ACK_KEY = 'barefeedSpotlightAck';
+  const PRE_PAPER_KEY = 'barefeedPrePaperMode';
   const CACHE_KEY = 'bf_settings_cache_v1';
+  const SAFE_SVG_TAGS = new Set(['path', 'circle', 'rect', 'polygon', 'polyline', 'line', 'ellipse']);
+  const SAFE_SVG_ATTRS = Object.freeze([
+    'd', 'cx', 'cy', 'r', 'rx', 'ry', 'x', 'y', 'width', 'height',
+    'points', 'x1', 'y1', 'x2', 'y2', 'fill-rule', 'clip-rule'
+  ]);
   const THEME_CACHE_KEY = 'bf_popup_theme_v1';
   const ACTIVE_TAB_KEY = 'bf_popup_tab_v1';
   const VALID_TABS = Object.freeze(['cockpit', 'feed', 'clutter', 'sidebar']);
@@ -248,16 +254,16 @@
       type: 'slider',
       tab: 'feed',
       group: 'Appearance',
-      default: 15,
-      min: 13,
-      max: 20,
-      step: 0.5,
-      unit: 'px',
+      default: 100,
+      min: 80,
+      max: 140,
+      step: 5,
+      unit: '%',
       presettable: true,
       trackCustomized: true,
       label: 'Post Font Size',
       icon: 'fontSize',
-      keywords: 'font size text scale reading px 15 default tweet post larger smaller'
+      keywords: 'font size text scale reading percent 100 default tweet post larger smaller'
     },
     {
       key: 'plainPostText',
@@ -448,7 +454,7 @@
         { key: 'hideReplyCount', default: false, presettable: true, trackCustomized: true, label: 'Replies', keywords: 'reply count replies tweets posts' },
         { key: 'hideRepostCount', default: false, presettable: true, trackCustomized: true, label: 'Reposts', keywords: 'repost retweet count retweets tweets posts' },
         { key: 'hideLikeCount', default: false, presettable: true, trackCustomized: true, label: 'Likes', keywords: 'like count likes hearts tweets posts' },
-        { key: 'hideViewCounts', default: false, presettable: true, trackCustomized: true, label: 'Views', keywords: 'hide view count views impressions analytics tweets posts' }
+        { key: 'hideViewCounts', default: false, presettable: true, trackCustomized: true, label: 'Views (opened posts)', keywords: 'hide view count views impressions analytics tweets posts opened detail date' }
       ]
     },
     {
@@ -551,8 +557,8 @@
       default: true,
       presettable: true,
       trackCustomized: true,
-      label: 'Live & Spaces',
-      standaloneLabel: 'Hide Live & Spaces',
+      label: 'Live Spaces',
+      standaloneLabel: 'Hide Live Spaces',
       quickLabel: 'Spaces',
       stateLabels: ['Shown', 'Hidden'],
       icon: 'spaces',
@@ -984,7 +990,7 @@
     bare: Object.freeze({}),
     paper: Object.freeze({
       timelineWidth: 720,
-      fontSize: 16,
+      fontSize: 105,
       headerTabs: 'hidden',
       zenThreadMode: true,
       hideTimelineBorders: true,
@@ -1177,9 +1183,30 @@
         raw.quickToggles = raw.quickToggles.filter((k) => k !== 'restoreDimTheme');
       }
     },
+    4: (raw) => {
+      const px = Number(raw.fontSize);
+      if (!Number.isNaN(px) && px > 0 && px <= 30) {
+        raw.fontSize = Math.min(140, Math.max(80, Math.round(((px / 15) * 100) / 5) * 5));
+      }
+    },
   };
 
   const INVALID_CUSTOM_NAV_RE = /^custom_(download_data|download_your_data|your_profile|about|settings|privacy|terms|terms_of_service|cookie_policy|cookies|accessibility|ads_info|blog|brand_resources|careers|developers|directory|help|help_center|imprint|status|logout|log_out|sign_out|login|sign_in)$/i;
+
+  function migrateSettings(input) {
+    if (!input || typeof input !== 'object') return {};
+    const raw = { ...input };
+    const startVersion = Number.isInteger(raw.schemaVersion) && raw.schemaVersion >= 1
+      ? raw.schemaVersion
+      : 1;
+    for (let v = startVersion + 1; v <= SCHEMA_VERSION; v++) {
+      if (typeof MIGRATIONS[v] === 'function') {
+        MIGRATIONS[v](raw);
+      }
+    }
+    raw.schemaVersion = SCHEMA_VERSION;
+    return raw;
+  }
 
   function sanitizeSettings(input) {
     const out = {
@@ -1192,15 +1219,7 @@
     };
 
     if (input && typeof input === 'object') {
-      const raw = { ...input };
-      const startVersion = Number.isInteger(raw.schemaVersion) && raw.schemaVersion >= 1
-        ? raw.schemaVersion
-        : 1;
-      for (let v = startVersion + 1; v <= SCHEMA_VERSION; v++) {
-        if (typeof MIGRATIONS[v] === 'function') {
-          MIGRATIONS[v](raw);
-        }
-      }
+      const raw = migrateSettings(input);
 
       for (const [key, defVal] of Object.entries(DEFAULT_SETTINGS)) {
         if (['hiddenNavKeys', 'hiddenSidebarKeys', 'navOrder', 'shortcut', 'quickToggles', 'schemaVersion'].includes(key)) continue;
@@ -1450,6 +1469,16 @@
     return val && typeof val === 'object' && !Array.isArray(val) ? val : {};
   };
   const setSpotlightAck = (ackMap) => setLocalKey(SPOTLIGHT_ACK_KEY, ackMap && typeof ackMap === 'object' ? ackMap : {});
+  const getPrePaperMode = () => getLocalKey(PRE_PAPER_KEY);
+  const setPrePaperMode = (val) => setLocalKey(PRE_PAPER_KEY, val && typeof val === 'object' ? val : null);
+
+  function extractPresetSlice(src) {
+    const out = {};
+    if (PRESET_BASE && src) {
+      for (const k of Object.keys(PRESET_BASE)) out[k] = src[k];
+    }
+    return out;
+  }
 
   function onSettingsChanged(callback) {
     if (!extApi?.storage?.onChanged) return;
@@ -1472,6 +1501,8 @@
     DETECTED_NAV_KEY,
     DETECTED_SIDEBAR_KEY,
     CACHE_KEY,
+    SAFE_SVG_TAGS,
+    SAFE_SVG_ATTRS,
     THEME_CACHE_KEY,
     ACTIVE_TAB_KEY,
     VALID_TABS,
@@ -1484,8 +1515,10 @@
     PRESET_BASE,
     PRESETS,
     QUICK_TOGGLE_OPTIONS,
+    extractPresetSlice,
     parseMessage,
     migrateModeName,
+    migrateSettings,
     sanitizeSettings,
     formatShortcut,
     countCustomized,
@@ -1503,6 +1536,8 @@
     setOsDark,
     getSpotlightAck,
     setSpotlightAck,
+    getPrePaperMode,
+    setPrePaperMode,
     onSettingsChanged
   });
 })();

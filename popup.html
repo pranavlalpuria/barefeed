@@ -6,13 +6,7 @@
   <meta name="color-scheme" content="light dark" />
   <title>Barefeed</title>
   <!-- Paint the saved theme before CSS/JS load so dark users never see a white flash. -->
-  <script>
-    try {
-      var t = localStorage.getItem('bf_popup_theme_v1') || 'auto';
-      var dark = t === 'dark' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
-      document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
-    } catch {}
-  </script>
+  <script src="theme-init.js"></script>
   <style>html{background:#f5f5f7}html[data-theme="dark"]{background:#000}</style>
   <link rel="stylesheet" href="popup.css" />
 </head>
@@ -79,6 +73,22 @@
             <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
           </svg>
         </button>
+        <div id="navMoreWrap" class="bf-dropdown-wrap nav-more-wrap">
+          <button id="navMoreBtn" class="icon-btn" type="button" aria-label="Navigation actions" aria-haspopup="menu" aria-expanded="false" title="Actions">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <circle cx="5" cy="12" r="1.8"></circle>
+              <circle cx="12" cy="12" r="1.8"></circle>
+              <circle cx="19" cy="12" r="1.8"></circle>
+            </svg>
+          </button>
+          <div id="navMoreMenu" class="bf-dropdown-menu" role="menu">
+            <button id="showAllNavBtn" class="bf-dropdown-item" type="button" role="menuitem">Show All</button>
+            <button id="resetNavBtn" class="bf-dropdown-item" type="button" role="menuitem">Reset Defaults</button>
+            <button id="resetNavOrderBtn" class="bf-dropdown-item" type="button" role="menuitem">Reset Order</button>
+          </div>
+        </div>
+        <button id="resetQuickBtn" class="header-action-btn" type="button" hidden>Reset</button>
+        <button id="resetAllCustomizedBtn" class="header-action-btn" type="button" hidden>Reset All</button>
         <div id="masterToggleMount"></div>
       </div>
       <span id="headerScrolledTitle" class="header-scrolled-title" aria-hidden="true"></span>
@@ -129,33 +139,6 @@
             </div>
           </div>
         </section>
-
-        <section id="spotlightSection" class="section-group cockpit-section">
-          <div id="spotlightCard" class="spotlight-card" data-collapsed="false">
-            <div class="spotlight-expanded">
-              <div class="spotlight-header">
-                <div class="spotlight-title-wrap">
-                  <span id="spotlightTitle" class="spotlight-title"></span>
-                  <span id="spotlightActivePill" class="spotlight-active-pill" hidden>Active</span>
-                </div>
-                <div class="spotlight-stepper">
-                  <button id="spotlightPrevBtn" class="spotlight-step-btn" type="button" aria-label="Previous tip">&#8249;</button>
-                  <span id="spotlightCounter">1 / 5</span>
-                  <button id="spotlightNextBtn" class="spotlight-step-btn" type="button" aria-label="Next tip">&#8250;</button>
-                </div>
-              </div>
-              <div class="spotlight-body">
-                <span id="spotlightDesc" class="spotlight-desc"></span>
-                <button id="spotlightActionBtn" class="spotlight-action-btn" type="button"></button>
-              </div>
-            </div>
-            <div class="spotlight-collapsed">
-              <span id="spotlightSummaryText">5/5 tips explored</span>
-              <span>·</span>
-              <button id="spotlightViewBtn" class="spotlight-view-btn" type="button">View</button>
-            </div>
-          </div>
-        </section>
       </div>
 
       <div id="tabContent"></div>
@@ -163,48 +146,17 @@
     </div>
 
     <div id="viewQuickEdit" class="view view-sub">
-      <div class="subview-bar">
-        <button class="back-btn" data-back="true" type="button">‹ Back</button>
-        <span class="subview-title">Quick Toggles</span>
-        <span style="width:52px;"></span>
-      </div>
-      <div class="nav-actions-bar">
-        <div class="nav-actions-left">
-          <button id="resetQuickBtn" class="btn-pearl btn-sm" type="button">Reset Defaults</button>
-        </div>
-        <span id="quickCountBadge" class="tweak-badge">4 / 6 selected</span>
-      </div>
       <div id="quickEditList"></div>
     </div>
 
     <div id="viewNavItems" class="view view-sub">
-      <div class="subview-bar">
-        <button class="back-btn" data-back="true" type="button">‹ Navigation</button>
-        <span class="subview-title">Navigation Items</span>
-        <span style="width:70px;"></span>
-      </div>
-      <div class="nav-actions-bar">
-        <div class="nav-actions-left">
-          <button id="showAllNavBtn" class="btn-pearl btn-sm" type="button">Show All</button>
-          <button id="resetNavBtn" class="btn-pearl btn-sm" type="button">Reset Defaults</button>
-          <button id="resetNavOrderBtn" class="btn-pearl btn-sm" type="button">Reset Order</button>
-        </div>
-      </div>
       <div class="section-group">
-        <div class="section-title">
-          <span>Sidebar Items</span>
-          <span id="navSyncHint" class="tweak-badge">ON = visible</span>
-        </div>
         <div id="navItemsCard" class="card"></div>
+        <p id="navFooterHint" class="nav-footer-hint">Drag rows to reorder your sidebar.</p>
       </div>
     </div>
 
     <div id="viewBackup" class="view view-sub">
-      <div class="subview-bar">
-        <button class="back-btn" data-back="true" type="button">‹ Back</button>
-        <span class="subview-title">Settings</span>
-        <span style="width:52px;"></span>
-      </div>
 
       <div class="section-group">
         <div class="section-title"><span>Preferences</span></div>
@@ -369,12 +321,6 @@
     </div>
 
     <div id="viewShortcuts" class="view view-sub">
-      <div class="subview-bar">
-        <button class="back-btn" data-back="true" type="button">‹ Settings</button>
-        <span class="subview-title">Keyboard Shortcuts</span>
-        <span style="width:70px;"></span>
-      </div>
-
       <div class="section-group">
         <div class="section-title"><span>Global Toggle</span></div>
         <div class="card">
@@ -402,27 +348,16 @@
       <div class="section-group">
         <div class="section-title"><span>Built-in X Shortcuts</span></div>
         <div class="card">
-          <div id="shortcutCheatsheet" class="shortcut-cheatsheet" style="margin-top:0;padding-top:10px;padding-inline-start:30px;border-top:none;"></div>
+          <div id="shortcutCheatsheet" class="shortcut-cheatsheet"></div>
         </div>
       </div>
     </div>
 
     <div id="viewCustomized" class="view view-sub">
-      <div class="subview-bar">
-        <button class="back-btn" data-back="true" type="button">‹ Settings</button>
-        <span class="subview-title">Customized Settings</span>
-        <span style="width:70px;"></span>
-      </div>
       <div id="customizedList"></div>
     </div>
 
     <div id="viewBackupData" class="view view-sub">
-      <div class="subview-bar">
-        <button class="back-btn" data-back="true" type="button">‹ Settings</button>
-        <span class="subview-title">Backup &amp; Restore</span>
-        <span style="width:70px;"></span>
-      </div>
-
       <div class="section-group">
         <div class="section-title"><span>Export</span></div>
         <div class="card">
@@ -437,8 +372,8 @@
         <div class="section-title"><span>Import</span></div>
         <div class="card">
           <div class="settings-subview-card-body">
-            <textarea id="jsonInput" class="json-textarea" style="margin-bottom:0;" aria-label="Import settings" placeholder="Paste settings here or choose a file..."></textarea>
-            <div id="importStatus" class="inline-status" style="margin-bottom:0;"></div>
+            <textarea id="jsonInput" class="json-textarea" aria-label="Import settings" placeholder="Paste settings here or choose a file..."></textarea>
+            <div id="importStatus" class="inline-status"></div>
             <div class="btn-grid">
               <button id="applyJsonBtn" class="btn-pill" type="button">Import Settings</button>
               <button id="pickFileBtn" class="btn-pearl" type="button">Choose File</button>
@@ -450,12 +385,6 @@
     </div>
 
     <div id="viewDiagnostics" class="view view-sub">
-      <div class="subview-bar">
-        <button class="back-btn" data-back="true" type="button">‹ Settings</button>
-        <span class="subview-title">Layout Diagnostics</span>
-        <span style="width:70px;"></span>
-      </div>
-
       <div class="section-group">
         <div class="section-title">
           <span>Snapshot</span>
@@ -463,10 +392,10 @@
         </div>
         <div class="card">
           <div class="settings-subview-card-body">
-            <textarea id="diagPreview" class="diag-textarea" style="height:220px;margin-bottom:0;" readonly aria-label="Layout diagnostics report" placeholder="Collecting diagnostics..."></textarea>
+            <textarea id="diagPreview" class="diag-textarea" readonly aria-label="Layout diagnostics report" placeholder="Collecting diagnostics..."></textarea>
             <div class="btn-grid-3">
               <button id="refreshDiagBtn" class="btn-pearl btn-sm" type="button">Refresh</button>
-              <button id="copyDiagDetailsBtn" class="btn-pearl btn-sm" type="button">Copy</button>
+              <button id="copyDiagDetailsBtn" class="btn-pill btn-sm" type="button">Copy</button>
               <button id="downloadDiagBtn" class="btn-pearl btn-sm" type="button">Save .txt</button>
             </div>
           </div>
