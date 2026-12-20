@@ -1,95 +1,6 @@
-/* ============================================================================
-   Barefeed — schema.js
-   Single source of truth for defaults, migrations, storage (sync + local),
-   shortcut formatting, and declarative popup metadata.
-   Loaded by background.js, content.js, and popup.html.
-   ============================================================================ */
+/* Single source of truth for defaults, migrations, presets, and storage helpers. */
 (() => {
   'use strict';
-
-  /**
-   * @typedef {'auto' | 'light' | 'dark'} ThemeMode
-   * @typedef {'sticky' | 'unpinned' | 'hidden'} HeaderTabsMode
-   * @typedef {'default' | 'auto-following' | 'following-only'} FeedMode
-   * @typedef {'default' | 'system' | 'serif' | 'mono'} FontFamilyMode
-   * @typedef {'never' | 'on-hover' | 'always'} NavLabelsMode
-   * @typedef {'compact' | 'standard' | 'relaxed'} NavSpacingMode
-   * @typedef {'bare' | 'paper' | 'quiet' | 'custom'} ActiveMode
-   *
-   * @typedef {{
-   *   enabled: boolean,
-   *   key: string,
-   *   code: string,
-   *   alt: boolean,
-   *   meta: boolean,
-   *   ctrl: boolean,
-   *   shift: boolean
-   * }} ShortcutConfig
-   *
-   * @typedef {{ type: 'BF_THEME_HINT', isDark: boolean }} ThemeHintMessage
-   * @typedef {{ type: 'BF_TOGGLE_TOAST', enabled: boolean }} ToggleToastMessage
-   * @typedef {{ type: 'BF_GET_DIAGNOSTICS' }} GetDiagnosticsMessage
-   * @typedef {{
-   *   type: 'BF_PREVIEW_MODE',
-   *   mode: ActiveMode,
-   *   customSnapshot: Record<string, unknown> | null
-   * }} PreviewModeMessage
-   * @typedef {{ type: 'BF_CLEAR_PREVIEW' }} ClearPreviewMessage
-   * @typedef {
-   *   ThemeHintMessage |
-   *   ToggleToastMessage |
-   *   GetDiagnosticsMessage |
-   *   PreviewModeMessage |
-   *   ClearPreviewMessage
-   * } BarefeedMessage
-   *
-   * @typedef {{
-   *   type: 'slider',
-   *   key: string,
-   *   label: string,
-   *   icon: string,
-   *   min: number,
-   *   max: number,
-   *   step: number,
-   *   defaultVal: number,
-   *   unit: string,
-   *   keywords?: string
-   * }} SliderMetaItem
-   * @typedef {{
-   *   type: 'segmented' | 'dropdown',
-   *   key: string,
-   *   label: string,
-   *   icon: string,
-   *   desc?: string,
-   *   options: ReadonlyArray<{ value: string, label: string, fontPreview?: string }>,
-   *   keywords?: string
-   * }} OptionMetaItem
-   * @typedef {{
-   *   type: 'switch' | 'sidebar-group' | 'drilldown',
-   *   key?: string,
-   *   id?: string,
-   *   label: string,
-   *   standaloneLabel?: string,
-   *   quickLabel?: string,
-   *   stateLabels?: ReadonlyArray<string>,
-   *   icon: string,
-   *   desc?: string,
-   *   dependsOn?: string,
-   *   keywords?: string
-   * }} SimpleMetaItem
-   * @typedef {{
-   *   type: 'switch-group',
-   *   key: string,
-   *   label: string,
-   *   quickLabel?: string,
-   *   icon: string,
-   *   desc?: string,
-   *   dependsOn?: string,
-   *   keywords?: string,
-   *   children: ReadonlyArray<{ key: string, label: string, desc?: string, keywords?: string }>
-   * }} SwitchGroupMetaItem
-   * @typedef {SliderMetaItem | OptionMetaItem | SimpleMetaItem | SwitchGroupMetaItem} SettingMetaItem
-   */
 
   const extApi = globalThis.browser ?? globalThis.chrome;
 
@@ -453,7 +364,7 @@
         { key: 'hideReplyCount', default: false, presettable: true, trackCustomized: true, label: 'Replies', keywords: 'reply count replies tweets posts' },
         { key: 'hideRepostCount', default: false, presettable: true, trackCustomized: true, label: 'Reposts', keywords: 'repost retweet count retweets tweets posts' },
         { key: 'hideLikeCount', default: false, presettable: true, trackCustomized: true, label: 'Likes', keywords: 'like count likes hearts tweets posts' },
-        { key: 'hideViewCounts', default: false, presettable: true, trackCustomized: true, label: 'Views (opened posts)', keywords: 'hide view count views impressions analytics tweets posts opened detail date' }
+        { key: 'hideViewCounts', default: false, presettable: true, trackCustomized: true, label: 'Views', desc: 'Opened posts only', keywords: 'hide view count views impressions analytics tweets posts opened detail date' }
       ]
     },
     {
@@ -888,7 +799,6 @@
     if (entry.quickLabel) item.quickLabel = entry.quickLabel;
     if (entry.stateLabels) item.stateLabels = entry.stateLabels;
     if (entry.desc) item.desc = entry.desc;
-    if (entry.dependsOn) item.dependsOn = entry.dependsOn;
     if (entry.type === 'slider') {
       item.min = entry.min;
       item.max = entry.max;
@@ -966,10 +876,7 @@
   const QUICK_TOGGLE_OPTIONS = Object.freeze(
     SETTINGS_META.flatMap((group) =>
       group.items
-        .filter((item) =>
-          (item.type === 'switch' || item.type === 'switch-group' || item.type === 'sidebar-group') &&
-          !item.dependsOn
-        )
+        .filter((item) => item.type === 'switch' || item.type === 'switch-group' || item.type === 'sidebar-group')
         .map((item) => Object.freeze({
           key: item.key,
           tab: group.tab,
@@ -1136,7 +1043,7 @@
     'zero-noise': 'quiet',
   });
 
-  const CURRENT_MODE_NAMES = new Set(['bare', 'paper', 'quiet', 'custom', 'none']);
+  const CURRENT_MODE_NAMES = new Set(['bare', 'paper', 'quiet', 'custom']);
 
   function migrateModeName(raw) {
     if (typeof raw !== 'string') return '';
@@ -1225,8 +1132,10 @@
         if (!(key in raw)) continue;
         if (typeof defVal === 'boolean') out[key] = toStrictBool(raw[key], defVal);
         else if (typeof defVal === 'number') {
-          const n = Number(raw[key]);
-          if (!Number.isNaN(n)) out[key] = n;
+          const v = raw[key];
+          if (v === null || v === '' || typeof v === 'boolean') continue;
+          const n = Number(v);
+          if (Number.isFinite(n)) out[key] = n;
         } else if (typeof defVal === 'string') {
           out[key] = String(raw[key]);
         }
@@ -1342,11 +1251,7 @@
     return count;
   }
 
-  /**
-   * Validates and narrows an incoming runtime message into the BarefeedMessage union.
-   * @param {unknown} raw
-   * @returns {BarefeedMessage | null}
-   */
+  // Validates and narrows an incoming runtime message.
   function parseMessage(raw) {
     if (!raw || typeof raw !== 'object' || typeof raw.type !== 'string') return null;
     switch (raw.type) {
@@ -1479,8 +1384,13 @@
     // Per-listener dedupe memory: a shared variable let the first listener
     // mark a change as sent and starve every later listener.
     let lastEmittedSettingsJson = '';
+    let lastEmittedTs = 0;
     extApi.storage.onChanged.addListener((changes, areaName) => {
       if ((areaName === 'sync' || areaName === 'local') && changes[STORAGE_KEY]) {
+        const rawTs = changes[SETTINGS_UPDATED_AT_KEY]?.newValue;
+        const hasTs = typeof rawTs === 'number' && Number.isFinite(rawTs);
+        if (areaName === 'sync' && hasTs && rawTs < lastEmittedTs) return;
+        if (hasTs && rawTs > lastEmittedTs) lastEmittedTs = rawTs;
         const sanitized = sanitizeSettings(changes[STORAGE_KEY].newValue);
         const json = JSON.stringify(sanitized);
         if (json === lastEmittedSettingsJson) return;
@@ -1511,7 +1421,6 @@
     QUICK_TOGGLE_OPTIONS,
     extractPresetSlice,
     parseMessage,
-    migrateModeName,
     migrateSettings,
     sanitizeSettings,
     formatShortcut,

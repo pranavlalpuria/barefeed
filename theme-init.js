@@ -1,4 +1,4 @@
-// Paint the saved theme before CSS/body load so dark users never see a white flash.
+/* Sets data-theme before first paint under MV3 CSP to prevent dark-mode flash. */
 try {
   const t = localStorage.getItem('bf_popup_theme_v1') || 'auto';
   const dark = t === 'dark' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);

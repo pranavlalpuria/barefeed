@@ -1,10 +1,4 @@
-/* ============================================================================
-   Barefeed — styles.css
-   Injected at document_start. All rules are gated behind:
-     html[data-bf-enabled="true"]
-   so toggling the master switch instantly restores stock X.com.
-   Note: Only standard, Chrome & Safari valid CSS selectors are used (no > inside :is).
-   ============================================================================ */
+/* X.com stylesheet gated by html[data-bf-enabled="true"] for instant teardown. */
 
 :root {
   --bf-timeline-width: 700px;
@@ -54,7 +48,18 @@ html[data-bf-enabled="true"]:is([data-bf-hide-upgrade-nags="true"], [data-bf-hid
 html[data-bf-enabled="true"]:is([data-bf-hide-upgrade-nags="true"], [data-bf-hide-verified-nags="true"])
   #layers [role="menuitem"]:is([data-testid="highlightUpsell"], [data-testid="editWithPremium"]),
 html[data-bf-enabled="true"]:is([data-bf-hide-upgrade-nags="true"], [data-bf-hide-verified-nags="true"])
-  :is(#layers [role="menuitem"], [data-base-ui-portal] [role="menuitem"], [data-slot="xds-menu-content"] [data-slot="xds-menu-item"]):has(a[href*="/i/premium"]),
+  :is(
+    #layers [role="menuitem"],
+    [data-base-ui-portal] [role="menuitem"],
+    [data-slot="xds-menu-content"] [data-slot="xds-menu-item"]
+  ):has(a[href*="/i/premium"]),
+html[data-bf-enabled="true"]:is([data-bf-hide-upgrade-nags="true"], [data-bf-hide-verified-nags="true"])
+  :is(
+    [data-bf-shell="sidebar"] section:has(a[href*="/i/premium"], a[href*="/i/verified"]),
+    header[data-page-header] a[data-slot="xds-button"][href*="/i/premium"],
+    main a[data-slot="xds-button"][href*="/i/premium"],
+    [data-slot="xds-menu-content"]:has([data-icon="icon-trashcan"]):has([data-icon="icon-pin"]) [data-slot="xds-menu-item"]:has([data-icon="icon-sparkles"], [data-icon="icon-edit-line"])
+  ),
 html[data-bf-enabled="true"]:is([data-bf-hide-upgrade-nags="true"], [data-bf-hide-analytics-upsells="true"])
   :is(main, [role="dialog"], [aria-modal="true"]) :is(
     [data-bf-hidden="analytics-upsell"]:not(li[data-index]):not([data-navigation-stop][data-href]),
@@ -113,6 +118,8 @@ html[data-bf-enabled="true"][data-bf-route="home"][data-bf-hide-home-reposts="tr
 html[data-bf-enabled="true"][data-bf-hide-live-spaces="true"]
   [data-testid="AudioSpacebarScreen"],
 html[data-bf-enabled="true"][data-bf-hide-live-spaces="true"]
+  section:has(> [data-fleetline-rows]),
+html[data-bf-enabled="true"][data-bf-hide-live-spaces="true"]
   :is(main, [data-bf-shell="sidebar"], [role="dialog"], [aria-modal="true"])
   :is([data-testid*="AudioSpace" i], [data-testid="liveEventCard"], button:has(svg[data-icon*="space" i], use[href*="space" i])):not([data-testid="tweetText"]):not([data-testid="tweetText"] *):not(div.letterforms-chirp):not(div.letterforms-chirp *),
 html[data-bf-enabled="true"][data-bf-hide-live-spaces="true"]
@@ -134,48 +141,58 @@ html[data-bf-enabled="true"][data-bf-hide-live-spaces="true"]
 /* Inline Post Composer, Grok post actions, New Posts pill, Follower/Verified, Unread Nav Badges */
 html[data-bf-enabled="true"][data-bf-route="home"][data-bf-hide-inline-composer="true"]
   main > div > div:has([data-testid="tweetTextarea_0"]):not(:has(article)),
+html[data-bf-enabled="true"][data-bf-route="home"][data-bf-hide-inline-composer="true"]
+  main div[data-media-upload-dropzone]:not(:has(article)),
 html[data-bf-enabled="true"][data-bf-hide-post-grok="true"]
-  article button:has(svg[data-icon*="grok" i], use[href*="grok" i]),
-html[data-bf-enabled="true"][data-bf-hide-post-grok="true"]
-  article [data-testid*="grok" i],
-html[data-bf-enabled="true"][data-bf-hide-post-grok="true"]
-  article [data-testid^="followups_"],
-html[data-bf-enabled="true"][data-bf-hide-post-grok="true"]
-  article [data-testid^="followups_"] + nav,
-html[data-bf-enabled="true"][data-bf-hide-post-grok="true"]
-  article a[href="/i/grok"],
-html[data-bf-enabled="true"][data-bf-hide-post-grok="true"]
-  article div[aria-labelledby] a:is([href^="/i/imagine"], [href^="https://grok.com/imagine"], [href^="/i/grok-redirect"]),
-html[data-bf-enabled="true"][data-bf-hide-post-grok="true"]
-  article :is([data-testid="tweetText"], div.letterforms-chirp) a:is([href^="/i/imagine"], [href^="https://grok.com/imagine"], [href^="/i/grok-redirect"]),
-html[data-bf-enabled="true"][data-bf-hide-post-grok="true"]
-  #layers [role="menuitem"]:is([href^="/i/imagine"], [href^="https://grok.com/imagine"], [href^="/i/grok-redirect"]),
-html[data-bf-enabled="true"][data-bf-hide-post-grok="true"]
-  [aria-modal="true"] a:is([href^="/i/imagine"], [href^="https://grok.com/imagine"], [href^="/i/grok-redirect"]),
-html[data-bf-enabled="true"][data-bf-hide-post-grok="true"]
-  li[data-index] [data-bf-post-grok="true"],
+  :is(
+    article button:has(svg[data-icon*="grok" i], use[href*="grok" i]),
+    article [data-testid*="grok" i],
+    article [data-testid^="followups_"],
+    article [data-testid^="followups_"] + nav,
+    article a[href="/i/grok"],
+    article div[aria-labelledby] a:is([href^="/i/imagine"], [href^="https://grok.com/imagine"], [href^="/i/grok-redirect"]),
+    article :is([data-testid="tweetText"], div.letterforms-chirp) a:is([href^="/i/imagine"], [href^="https://grok.com/imagine"], [href^="/i/grok-redirect"]),
+    #layers [role="menuitem"]:is([href^="/i/imagine"], [href^="https://grok.com/imagine"], [href^="/i/grok-redirect"]),
+    [aria-modal="true"] a:is([href^="/i/imagine"], [href^="https://grok.com/imagine"], [href^="/i/grok-redirect"]),
+    :is(li[data-index], article) [data-bf-post-grok="true"],
+    main form button:has(svg[data-icon*="grok" i], svg[data-icon*="imagine" i], use[href*="grok" i], use[href*="imagine" i])
+  ),
 html[data-bf-enabled="true"][data-bf-hide-new-posts-pill="true"]
-  button:has([data-testid="pillLabel"]),
-html[data-bf-enabled="true"][data-bf-hide-new-posts-pill="true"]
-  div[role="status"]:has([data-testid="pillLabel"]),
+  :is(
+    button:has([data-testid="pillLabel"]),
+    div[role="status"]:has([data-testid="pillLabel"]),
+    :is(main, #layers, [data-base-ui-portal]) [role="status"]:has(button[aria-keyshortcuts="."])
+  ),
 html[data-bf-enabled="true"][data-bf-hide-verified-badges="true"]
-  [data-testid="icon-verified"],
-html[data-bf-enabled="true"][data-bf-hide-verified-badges="true"]
-  svg[data-testid="verificationBadge"],
+  :is(
+    [data-testid="icon-verified"],
+    svg[data-testid="verificationBadge"],
+    :is(main, [data-bf-shell="sidebar"], [role="dialog"], #layers, [data-base-ui-portal]) :is(
+      svg[data-icon*="verified" i],
+      svg:has(use[href*="verified" i]),
+      button:has(> svg[data-icon*="verified" i]),
+      span:has(> svg[data-icon*="verified" i]),
+      button:has(> svg > use[href*="verified" i]),
+      span:has(> svg > use[href*="verified" i])
+    )
+  ),
 html[data-bf-enabled="true"][data-bf-hide-company-badges="true"]
   :is([data-testid="User-Name"], [data-testid="UserName"], [data-testid="UserCell"]) span:has([data-testid="icon-verified"]) img[src*="profile_images"],
 html[data-bf-enabled="true"][data-bf-hide-company-badges="true"]
   :is([data-testid="User-Name"], [data-testid="UserName"], [data-testid="UserCell"]) :is(span, a):has(> [data-testid="icon-verified"]) + * img[src*="profile_images"],
+/* Tailwind class first (bg-btn-brand), structural fallbacks second so a
+   Tailwind rename alone never silently breaks unread dot hiding. */
 html[data-bf-enabled="true"][data-bf-hide-unread-badges="true"]
-  :is(nav[data-bf-primary-nav="true"], nav:has(a[href="/home"], a[href="/explore"])) a > div > div:first-child > div[aria-label],
-html[data-bf-enabled="true"][data-bf-hide-unread-badges="true"]
-  :is(nav[data-bf-primary-nav="true"], nav:has(a[href="/home"], a[href="/explore"])) a [aria-live="polite"],
-html[data-bf-enabled="true"][data-bf-hide-unread-badges="true"]
-  :is(nav[data-bf-primary-nav="true"], nav:has(a[href="/home"], a[href="/explore"])) a > div > div:first-child > div:not(:empty),
-html[data-bf-enabled="true"][data-bf-hide-unread-badges="true"]
-  button[data-bf-account-menu="true"] [aria-live="polite"],
-html[data-bf-enabled="true"][data-bf-hide-unread-badges="true"]
-  [data-testid="HoverCard"] button[data-testid="UserCell"] div[aria-live] {
+  :is(
+    :is(nav[data-bf-primary-nav="true"], nav:has(a[href="/home"], a[href="/explore"])) a > div > div:first-child > div[aria-label],
+    :is(nav[data-bf-primary-nav="true"], nav:has(a[href="/home"], a[href="/explore"])) a [aria-live="polite"],
+    :is(nav[data-bf-primary-nav="true"], nav:has(a[href="/home"], a[href="/explore"])) a > div > div:first-child > div:not(:empty),
+    nav[data-bf-primary-nav="true"] span.bg-btn-brand:is([aria-label], [aria-hidden="true"], .rounded-full),
+    button[data-bf-account-menu="true"] :is(span.bg-btn-brand, [aria-live="polite"], span.rounded-full:empty),
+    [data-slot="xds-dock-launcher"] :is(span.bg-btn-brand, [aria-live="polite"], span.rounded-full:empty),
+    [data-bf-nav-item] :is([aria-live="polite"], span.rounded-full:empty),
+    [data-testid="HoverCard"] button[data-testid="UserCell"] div[aria-live]
+  ) {
   display: none !important;
 }
 
@@ -292,6 +309,7 @@ html[data-bf-enabled="true"][data-bf-show-chat-drawer="false"][data-bf-show-grok
   font-weight: 500;
   line-height: 20px;
   border-radius: 8px;
+  /* Progressive enhancement in Chromium; Safari falls back cleanly to border-radius. */
   corner-shape: squircle;
   cursor: pointer;
   transition: background-color 140ms var(--bf-ease-out);
@@ -572,12 +590,8 @@ html[data-bf-enabled="true"][data-bf-hide-edit-image="true"]
   display: none !important;
 }
 
-/* === SECTION: X.com UI (xweb only) === */
-/* ============================================================================
-   X.COM UI (Tailwind + Base UI / xds-*) — the only supported architecture.
-   Layout rules target the data-bf-shell landmarks stamped by x-landmarks.js;
-   no legacy React Native Web selectors remain in this file.
-   ============================================================================ */
+/* === SECTION: X.com UI === */
+/* Layout rules target the data-bf-shell landmarks stamped by x-landmarks.js. */
 
 /* Timeline Width (--x-main-column-width & --x-timeline-max-width) */
 html[data-bf-enabled="true"]:not([data-bf-route="exempt"]) {
@@ -585,14 +599,19 @@ html[data-bf-enabled="true"]:not([data-bf-route="exempt"]) {
   --x-timeline-max-width: min(var(--bf-timeline-width, 700px), 100vw) !important;
 }
 
-/* Single-column centered shell when Right Sidebar is hidden or Zen Mode is ON.
-   Only hug the left edge when On-Hover expansion at the rail's natural spot
-   would overlap <main> (stamped data-bf-rail-hug="true"). */
-html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-nav-labels="on-hover"][data-bf-rail-hug="true"][data-bf-show-right-sidebar="false"]:not([data-bf-zen-thread="true"])
+/* Single-column centered shell when Right Sidebar is hidden or Zen Mode is ON. */
+html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-show-right-sidebar="false"]:not([data-bf-zen-thread="true"])
   [data-bf-shell="root"] {
   width: 100% !important;
   max-width: none !important;
   margin-inline: 0 !important;
+}
+
+html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-show-right-sidebar="false"]:not([data-bf-zen-thread="true"])
+  [data-bf-shell="columns"] > [data-bf-shell="nav-col"] {
+  justify-self: end !important;
+  margin-inline-start: 16px !important;
+  width: min(252px, calc(100% - 16px)) !important;
 }
 
 html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-nav-labels="on-hover"][data-bf-rail-hug="true"]:not([data-bf-zen-thread="true"])
@@ -634,33 +653,70 @@ html[data-bf-enabled="true"]:not([data-bf-route="exempt"]):is([data-bf-show-righ
 @media (min-width: 1024px) {
   html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-show-right-sidebar="true"]:not([data-bf-zen-thread="true"])
     [data-bf-shell="root"] {
-    --bf-nav-w: 256px;
-    --bf-left-reserve: 16px;
-    --bf-right-reserve: 0px;
-    width: min(calc(var(--bf-nav-w) + var(--bf-timeline-width, 700px) + 348px), calc(100vw - var(--bf-left-reserve) - var(--bf-right-reserve))) !important;
+    --bf-left-wall: 16px;
+    --bf-nav-expanded: 240px;
+    --bf-nav-gutter: 12px;
+    --bf-nav-slot: calc(var(--bf-nav-expanded) + var(--bf-nav-gutter));
+    --bf-nav-min: var(--bf-nav-slot);
+    --bf-right-reserve: var(--bf-drawer-reserve, 16px);
+    --bf-avail: calc(100vw - var(--bf-left-wall) - var(--bf-right-reserve));
+    --bf-side-min: 220px;
+    --bf-side-max: 424px;
+    --bf-side-w: clamp(
+      var(--bf-side-min),
+      calc(var(--bf-avail) - var(--bf-nav-slot) - var(--bf-timeline-width, 700px)),
+      var(--bf-side-max)
+    );
+    --bf-tl-capped: min(
+      var(--bf-timeline-width, 700px),
+      calc(var(--bf-avail) - var(--bf-nav-min) - var(--bf-side-w))
+    );
+    --bf-center-end: calc((100vw - var(--bf-tl-capped)) / 2 - var(--bf-side-w));
+    --bf-end-wall: max(var(--bf-right-reserve), var(--bf-center-end));
+    width: calc(100vw - var(--bf-left-wall) - var(--bf-end-wall)) !important;
     max-width: none !important;
-    margin-inline-start: auto !important;
-    margin-inline-end: max(var(--bf-right-reserve), calc((100vw - (var(--bf-nav-w) + var(--bf-timeline-width, 700px) + 348px)) / 2)) !important;
+    margin-inline-start: var(--bf-left-wall) !important;
+    margin-inline-end: var(--bf-end-wall) !important;
   }
 
   html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-show-right-sidebar="true"]:not([data-bf-zen-thread="true"]):is([data-bf-nav-labels="never"], [data-bf-nav-labels="on-hover"])
     [data-bf-shell="root"] {
-    --bf-nav-w: 72px;
+    --bf-nav-min: 84px;
   }
 
-  html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-show-right-sidebar="true"]:not([data-bf-zen-thread="true"]):is([data-bf-show-grok-drawer="true"], [data-bf-show-chat-drawer="true"])
-    [data-bf-shell="root"] {
-    --bf-right-reserve: 84px;
+  /* Keep left nav in its stock X.com position (252px slot) when space allows,
+     and let the 72px rail sit at its start so hover expansion uses the gutter. */
+  html[data-bf-enabled="true"]:not([data-bf-route="exempt"]):is([data-bf-nav-labels="never"], [data-bf-nav-labels="on-hover"]):not([data-bf-zen-thread="true"])
+    [data-bf-shell="columns"] > [data-bf-shell="nav-col"] {
+    justify-self: end !important;
+    width: min(252px, 100%) !important;
+    display: flex !important;
+    justify-content: flex-start !important;
   }
 
   html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-show-right-sidebar="true"]:not([data-bf-zen-thread="true"])
     [data-bf-shell="columns"] {
-    grid-template-columns: minmax(auto, 1fr) minmax(0, auto) !important;
+    grid-template-columns: minmax(var(--bf-nav-min, 252px), 1fr) minmax(0, auto) !important;
   }
 
   html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-show-right-sidebar="true"]:not([data-bf-zen-thread="true"])
     [data-bf-shell="main-grid"] {
-    grid-template-columns: minmax(0, min(var(--bf-timeline-width, 700px), 100vw)) minmax(0, 348px) !important;
+    grid-template-columns: minmax(0, var(--bf-tl-capped, min(var(--bf-timeline-width, 700px), 100vw))) minmax(0, var(--bf-side-w, 424px)) !important;
+  }
+
+  /* Let main and sidebar shrink inside main-grid on compact viewports (e.g. 1280px + 800px timeline) */
+  html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-show-right-sidebar="true"]:not([data-bf-zen-thread="true"])
+    main {
+    width: 100% !important;
+    max-width: var(--bf-tl-capped, min(var(--bf-timeline-width, 700px), 100%)) !important;
+    min-width: 0 !important;
+  }
+
+  html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-show-right-sidebar="true"]:not([data-bf-zen-thread="true"])
+    [data-bf-shell="sidebar"] {
+    min-width: 0 !important;
+    max-width: 100% !important;
+    padding-inline-start: 2px !important;
   }
 }
 
@@ -819,30 +875,7 @@ html[data-bf-enabled="true"][data-bf-hide-post-borders="true"]
   border-bottom-width: 0 !important;
 }
 
-/* Inline Composer, Post Grok, Floating Grok Dock, Verified Badges */
-html[data-bf-enabled="true"][data-bf-route="home"][data-bf-hide-inline-composer="true"]
-  main div[data-media-upload-dropzone]:not(:has(article)) {
-  display: none !important;
-}
-
-html[data-bf-enabled="true"][data-bf-hide-post-grok="true"]
-  :is(
-    article button:has(svg[data-icon*="grok" i], use[href*="grok" i]),
-    article [data-bf-post-grok="true"],
-    main form button:has(svg[data-icon*="grok" i], svg[data-icon*="imagine" i], use[href*="grok" i], use[href*="imagine" i])
-  ) {
-  display: none !important;
-}
-
-html[data-bf-enabled="true"][data-bf-hide-new-posts-pill="true"]
-  :is(main, #layers, [data-base-ui-portal]) [role="status"]:has(button[aria-keyshortcuts="."]) {
-  display: none !important;
-}
-
-html[data-bf-enabled="true"][data-bf-hide-live-spaces="true"]
-  section:has(> [data-fleetline-rows]) {
-  display: none !important;
-}
+/* Floating Grok & Chat Drawers (also hidden in Zen Mode on non-exempt routes) */
 
 html[data-bf-enabled="true"][data-bf-show-grok-drawer="false"]
   div:has(> button[data-slot="xds-dock-launcher"][data-bf-dock="grok"]),
@@ -859,20 +892,6 @@ html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-zen-thread="t
   display: none !important;
 }
 
-html[data-bf-enabled="true"][data-bf-hide-verified-badges="true"]
-  :is(main, [data-bf-shell="sidebar"], [role="dialog"], #layers, [data-base-ui-portal]) :is(
-    [data-testid="icon-verified"],
-    svg[data-testid="verificationBadge"],
-    svg[data-icon*="verified" i],
-    svg:has(use[href*="verified" i]),
-    button:has(> svg[data-icon*="verified" i]),
-    span:has(> svg[data-icon*="verified" i]),
-    button:has(> svg > use[href*="verified" i]),
-    span:has(> svg > use[href*="verified" i])
-  ) {
-  display: none !important;
-}
-
 /* Tailwind class first (rounded-xs), structural fallback second: the
    small square affiliate badge link inside the author name header, so a
    Tailwind rename alone never silently breaks this toggle. */
@@ -883,7 +902,7 @@ html[data-bf-enabled="true"][data-bf-hide-company-badges="true"]
   display: none !important;
 }
 
-/* Post Typography, Font Size & Plain Post Text (new DOM) */
+/* Post typography, font size, and plain post text */
 html[data-bf-enabled="true"]:is([data-bf-font-family="system"], [data-bf-font-family="serif"], [data-bf-font-family="mono"]) {
   --x-font-family: var(--bf-font-family) !important;
   --font-family: var(--bf-font-family) !important;
@@ -922,31 +941,35 @@ html[data-bf-enabled="true"][data-bf-plain-post-text="true"]
   font-weight: normal !important;
 }
 
-/* Ads, Unread Dots & Subscribe to Premium (xweb) */
+/* Virtualized timeline rows (li[data-index], clickable rows, and promoted
+   articles/modals): share one 1px-collapse contract — never display:none, or
+   X's virtualized scroll-height math breaks. */
 html[data-bf-enabled="true"][data-bf-hide-suggestions="true"]
   main section ul > li[data-index][data-bf-hidden="suggestion"],
+html[data-bf-enabled="true"][data-bf-hide-suggestions="true"]
+  main [data-navigation-stop][data-href][data-bf-hidden="suggestion"],
 html[data-bf-enabled="true"][data-bf-hide-discover-more="true"]
   main section ul > li[data-index][data-bf-hidden="discover"],
+html[data-bf-enabled="true"][data-bf-hide-discover-more="true"]
+  main [data-navigation-stop][data-href][data-bf-hidden="discover"],
 html[data-bf-enabled="true"][data-bf-route="home"][data-bf-hide-home-reposts="true"]
   main section ul > li[data-index][data-bf-hidden="repost"],
+html[data-bf-enabled="true"][data-bf-route="home"][data-bf-hide-home-reposts="true"]
+  main [data-navigation-stop][data-href][data-bf-hidden="repost"],
 html[data-bf-enabled="true"]:is([data-bf-hide-upgrade-nags="true"], [data-bf-hide-verified-nags="true"])
   main section ul > li[data-index][data-bf-hidden="upgrade"],
+html[data-bf-enabled="true"]:is([data-bf-hide-upgrade-nags="true"], [data-bf-hide-verified-nags="true"])
+  main [data-navigation-stop][data-href][data-bf-hidden="upgrade"],
 html[data-bf-enabled="true"]:is([data-bf-hide-upgrade-nags="true"], [data-bf-hide-analytics-upsells="true"])
   main section ul > li[data-index][data-bf-hidden="analytics-upsell"],
+html[data-bf-enabled="true"]:is([data-bf-hide-upgrade-nags="true"], [data-bf-hide-analytics-upsells="true"])
+  main [data-navigation-stop][data-href][data-bf-hidden="analytics-upsell"],
 html[data-bf-enabled="true"]:is([data-bf-hide-upgrade-nags="true"], [data-bf-hide-creator-subs="true"])
   main section ul > li[data-index][data-bf-hidden="creator-sub"],
+html[data-bf-enabled="true"]:is([data-bf-hide-upgrade-nags="true"], [data-bf-hide-creator-subs="true"])
+  main [data-navigation-stop][data-href][data-bf-hidden="creator-sub"],
 html[data-bf-enabled="true"][data-bf-route="home"][data-bf-hide-inline-composer="true"]
-  main section ul > li[data-index][data-bf-hidden="inline-composer"] {
-  height: 1px !important;
-  min-height: 0 !important;
-  overflow: hidden !important;
-  overflow-anchor: none !important;
-  opacity: 0 !important;
-  pointer-events: none !important;
-}
-
-/* Promoted cells in main and inside photo/thread modals share the same
-   1px-collapse contract — never display:none on virtualized rows. */
+  main section ul > li[data-index][data-bf-hidden="inline-composer"],
 html[data-bf-enabled="true"][data-bf-hide-promoted="true"]
   :is([role="dialog"], [aria-modal="true"], [data-slot="xds-modal-surface"]) :is(li[data-index], [data-navigation-stop][data-href], article)[data-bf-hidden="promoted"],
 html[data-bf-enabled="true"][data-bf-hide-promoted="true"]
@@ -971,35 +994,6 @@ html[data-bf-enabled="true"][data-bf-hide-promoted="true"]
 
 html[data-bf-enabled="true"][data-bf-hide-promoted="true"]
   [data-bf-shell="sidebar"] [data-testid="trend"]:has(path[d^="M19.498 3h-15"]) {
-  display: none !important;
-}
-
-/* Tailwind class first (bg-btn-brand), structural fallbacks second:
-   the polite live-region count and the empty dot inside a stamped nav
-   item / account menu / dock launcher, so a Tailwind rename alone
-   never silently breaks this toggle. */
-html[data-bf-enabled="true"][data-bf-hide-unread-badges="true"]
-  :is(
-    nav[data-bf-primary-nav="true"] span.bg-btn-brand:is([aria-label], [aria-hidden="true"], .rounded-full),
-    button[data-bf-account-menu="true"] span.bg-btn-brand,
-    [data-slot="xds-dock-launcher"] span.bg-btn-brand,
-    [data-bf-nav-item] [aria-live="polite"],
-    [data-bf-account-menu="true"] [aria-live="polite"],
-    [data-slot="xds-dock-launcher"] [aria-live="polite"],
-    [data-bf-nav-item] span.rounded-full:empty,
-    [data-bf-account-menu="true"] span.rounded-full:empty,
-    [data-slot="xds-dock-launcher"] span.rounded-full:empty
-  ) {
-  display: none !important;
-}
-
-html[data-bf-enabled="true"]:is([data-bf-hide-upgrade-nags="true"], [data-bf-hide-verified-nags="true"])
-  :is(
-    [data-bf-shell="sidebar"] section:has(a[href*="/i/premium"], a[href*="/i/verified"]),
-    header[data-page-header] a[data-slot="xds-button"][href*="/i/premium"],
-    main a[data-slot="xds-button"][href*="/i/premium"],
-    [data-slot="xds-menu-content"]:has([data-icon="icon-trashcan"]):has([data-icon="icon-pin"]) [data-slot="xds-menu-item"]:has([data-icon="icon-sparkles"], [data-icon="icon-edit-line"])
-  ) {
   display: none !important;
 }
 
@@ -1170,7 +1164,29 @@ html[data-bf-enabled="true"][data-bf-nav-labels="on-hover"]:not([data-bf-route="
 html[data-bf-enabled="true"][data-bf-nav-labels="on-hover"]:not([data-bf-route="exempt"])
   [data-bf-shell="nav-rail"]:has(:is(nav[data-bf-primary-nav="true"], a[href="/compose/post"], a[href^="/compose/post?"], [data-bf-shell="logo-wrap"]):hover, nav[data-bf-primary-nav="true"] button[aria-haspopup="menu"]:is([aria-expanded="true"], [data-popup-open]), [data-bf-shell="account-wrap"]:hover) {
   --x-sidebar-open: 1 !important;
-  z-index: 20 !important;
+  z-index: 25 !important;
+}
+
+html[data-bf-enabled="true"][data-bf-nav-labels="on-hover"]:not([data-bf-route="exempt"])
+  [data-bf-shell="nav-rail"]::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  inset-inline-start: 0;
+  width: min(240px, calc(100vw - 32px));
+  z-index: -1;
+  pointer-events: none;
+  background-color: var(--x-bg-primary, #000000);
+  border: none;
+  box-shadow: none;
+  opacity: 0;
+  transition: opacity 220ms var(--bf-ease-out);
+}
+
+html[data-bf-enabled="true"][data-bf-nav-labels="on-hover"]:not([data-bf-route="exempt"])
+  [data-bf-shell="nav-rail"]:has(:is(nav[data-bf-primary-nav="true"], a[href="/compose/post"], a[href^="/compose/post?"], [data-bf-shell="logo-wrap"]):hover, nav[data-bf-primary-nav="true"] button[aria-haspopup="menu"]:is([aria-expanded="true"], [data-popup-open]))::before {
+  opacity: 1;
 }
 
 html[data-bf-enabled="true"][data-bf-nav-labels="on-hover"]:not([data-bf-route="exempt"])
@@ -1198,9 +1214,7 @@ html[data-bf-enabled="true"][data-bf-nav-labels="on-hover"]:not([data-bf-route="
 }
 
 html[data-bf-enabled="true"][data-bf-nav-labels="on-hover"]:not([data-bf-route="exempt"])
-  [data-bf-shell="nav-rail"]:has(:is(nav[data-bf-primary-nav="true"], a[href="/compose/post"], a[href^="/compose/post?"], [data-bf-shell="logo-wrap"]):hover, nav[data-bf-primary-nav="true"] button[aria-haspopup="menu"]:is([aria-expanded="true"], [data-popup-open])) [data-bf-shell="nav-wrap"],
-html[data-bf-enabled="true"][data-bf-nav-labels="on-hover"]:not([data-bf-route="exempt"])
-  [data-bf-shell="nav-rail"] [data-bf-shell="account-wrap"]:hover {
+  [data-bf-shell="nav-rail"]:has(:is(nav[data-bf-primary-nav="true"], a[href="/compose/post"], a[href^="/compose/post?"], [data-bf-shell="logo-wrap"]):hover, nav[data-bf-primary-nav="true"] button[aria-haspopup="menu"]:is([aria-expanded="true"], [data-popup-open])) [data-bf-shell="nav-wrap"] {
   --x-sidebar-open: 1 !important;
   --x-sidebar-expanded: 1 !important;
   container-type: normal !important;
@@ -1209,14 +1223,35 @@ html[data-bf-enabled="true"][data-bf-nav-labels="on-hover"]:not([data-bf-route="
   max-width: min(240px, calc(100vw - 32px)) !important;
   padding-inline-end: 8px !important;
   overflow-x: visible !important;
-  background-color: var(--x-bg-primary) !important;
-  border-radius: 16px;
-  corner-shape: squircle;
+  background-color: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
 }
 
 html[data-bf-enabled="true"][data-bf-nav-labels="on-hover"]:not([data-bf-route="exempt"])
   [data-bf-shell="nav-rail"] [data-bf-shell="account-wrap"]:hover {
+  --x-sidebar-open: 1 !important;
+  --x-sidebar-expanded: 1 !important;
+  container-type: normal !important;
+  width: fit-content !important;
+  min-width: 72px !important;
   max-width: min(260px, calc(100vw - 32px)) !important;
+  padding-inline-end: 8px !important;
+  overflow-x: visible !important;
+  background-color: var(--x-bg-primary, #000000) !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+
+/* Suppress X's collapsed-rail tooltip pill while On-Hover labels are expanded */
+html[data-bf-enabled="true"][data-bf-nav-labels="on-hover"]:not([data-bf-route="exempt"]):has(:is(nav[data-bf-primary-nav="true"], a[href="/compose/post"], a[href^="/compose/post?"], [data-bf-shell="logo-wrap"]):hover)
+  :is(
+    [role="tooltip"],
+    [data-slot*="tooltip" i],
+    [data-base-ui-portal]:not(:has([role="menu"], [role="dialog"], [data-slot="xds-menu-content"], [data-testid="HoverCard"])),
+    #layers > div:has([data-side]):not(:has([role="menu"], [role="dialog"], [data-testid="GrokDrawer"], [data-testid="chat-drawer-root"], [data-slot="xds-dock-launcher"], [data-testid="HoverCard"]))
+  ) {
+  display: none !important;
 }
 
 html[data-bf-enabled="true"]:is([data-bf-nav-labels="never"], [data-bf-nav-labels="on-hover"][data-bf-route="exempt"])
@@ -1235,7 +1270,7 @@ html[data-bf-enabled="true"]:is([data-bf-nav-labels="never"], [data-bf-nav-label
   overflow: hidden !important;
   white-space: nowrap !important;
   pointer-events: none !important;
-  transition: opacity 160ms var(--bf-ease-out) !important;
+  transition: opacity 220ms var(--bf-ease-out) !important;
 }
 
 html[data-bf-enabled="true"][data-bf-nav-labels="on-hover"]:not([data-bf-route="exempt"])
@@ -1246,7 +1281,7 @@ html[data-bf-enabled="true"][data-bf-nav-labels="on-hover"]:not([data-bf-route="
   max-width: none !important;
   overflow: visible !important;
   pointer-events: auto !important;
-  transition: opacity 180ms var(--bf-ease-out) 40ms !important;
+  transition: opacity 220ms var(--bf-ease-out) !important;
 }
 
 html[data-bf-enabled="true"][data-bf-nav-spacing="compact"]
@@ -1308,7 +1343,7 @@ html[data-bf-enabled="true"][data-bf-center-nav="true"]
   margin-top: auto !important;
 }
 
-/* Individual Left Nav Item Hiding (Zero-Flash + Dynamic, new DOM) */
+/* Individual left nav item hiding (zero-flash and dynamic) */
 html[data-bf-enabled="true"] :is(nav[data-bf-primary-nav="true"], nav:has(a[href="/home"], a[href="/explore"])) [data-bf-nav-hidden="true"],
 html[data-bf-enabled="true"][data-bf-hide-nav-home="true"] :is(nav[data-bf-primary-nav="true"], nav:has(a[href="/home"], a[href="/explore"])) :is([data-bf-nav-item="home"], a[href="/home"]),
 html[data-bf-enabled="true"][data-bf-hide-nav-explore="true"] :is(nav[data-bf-primary-nav="true"], nav:has(a[href="/home"], a[href="/explore"])) :is([data-bf-nav-item="explore"], a[href="/explore"]),
@@ -1329,7 +1364,7 @@ html[data-bf-enabled="true"][data-bf-hide-nav-profile="true"] :is(nav[data-bf-pr
   display: none !important;
 }
 
-/* Transparent Search Bar (new DOM) */
+/* Transparent search bar */
 html[data-bf-enabled="true"][data-bf-transparent-search="true"]
   [data-bf-shell="sidebar"] form[role="search"]:not(:focus-within),
 html[data-bf-enabled="true"][data-bf-transparent-search="true"]
@@ -1347,28 +1382,7 @@ html[data-bf-enabled="true"]:not([data-bf-route="exempt"])[data-bf-show-right-si
   background-color: transparent !important;
 }
 
-/* Dynamic Feed Filters, Follower Counts, Upgrade Sub-Toggles, Edit Image & Photo Zoom (xweb) */
-/* Hidden feed rows use the same 1px collapse as promoted rows below —
-   display:none on virtualized li rows breaks X's scroll-height math. */
-html[data-bf-enabled="true"][data-bf-route="home"][data-bf-hide-home-reposts="true"]
-  main [data-navigation-stop][data-href][data-bf-hidden="repost"],
-html[data-bf-enabled="true"][data-bf-hide-suggestions="true"]
-  main [data-navigation-stop][data-href][data-bf-hidden="suggestion"],
-html[data-bf-enabled="true"][data-bf-hide-discover-more="true"]
-  main [data-navigation-stop][data-href][data-bf-hidden="discover"],
-html[data-bf-enabled="true"]:is([data-bf-hide-upgrade-nags="true"], [data-bf-hide-verified-nags="true"])
-  main [data-navigation-stop][data-href][data-bf-hidden="upgrade"],
-html[data-bf-enabled="true"]:is([data-bf-hide-upgrade-nags="true"], [data-bf-hide-analytics-upsells="true"])
-  main [data-navigation-stop][data-href][data-bf-hidden="analytics-upsell"],
-html[data-bf-enabled="true"]:is([data-bf-hide-upgrade-nags="true"], [data-bf-hide-creator-subs="true"])
-  main [data-navigation-stop][data-href][data-bf-hidden="creator-sub"] {
-  height: 1px !important;
-  min-height: 0 !important;
-  overflow: hidden !important;
-  overflow-anchor: none !important;
-  opacity: 0 !important;
-  pointer-events: none !important;
-}
+/* Profile Suggestions & Creator Sub Menu Item (xweb) */
 html[data-bf-enabled="true"][data-bf-route="profile"][data-bf-hide-suggestions="true"]
   main section:has([data-who-to-follow]),
 html[data-bf-enabled="true"]:is([data-bf-hide-upgrade-nags="true"], [data-bf-hide-creator-subs="true"])

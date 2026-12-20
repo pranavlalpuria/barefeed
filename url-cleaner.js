@@ -1,3 +1,4 @@
+/* Shared tracking-parameter rules and URL cleaner for isolated and MAIN worlds. */
 (() => {
   'use strict';
 
@@ -35,8 +36,7 @@
     if (typeof text !== 'string') return text;
     const trimmed = text.trim();
     if (!/^https?:\/\//i.test(trimmed)) return text;
-    // URL-first multi-line text (e.g. a link plus a caption): never parse it,
-    // or new URL() would merge the caption into the URL and destroy the text.
+    // Skip whitespace text (for example a link plus caption), or URL() merges the caption.
     if (/\s/.test(trimmed)) return text;
     try {
       const u = new URL(trimmed);
@@ -62,8 +62,8 @@
           removed = true;
         }
       }
-      // Nothing stripped: return the original untouched so reserialization
-      // cannot re-encode retained params (e.g. %20 -> +, ~ -> %7E).
+      // Return original text untouched when nothing is stripped so retained
+      // query params do not get re-encoded (such as %20 to + or ~ to %7E).
       return removed ? u.toString() : text;
     } catch {
       return text;

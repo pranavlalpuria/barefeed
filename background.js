@@ -1,13 +1,7 @@
-/* ============================================================================
-   Barefeed — background.js
-   Lightweight MV3 service worker:
-   1. Reflects Active / Paused state on the toolbar action badge & title.
-   2. Handles the browser-level MV3 toggle command.
-   ============================================================================ */
+/* MV3 service worker for toolbar badge state and the toggle-barefeed command. */
 try {
   importScripts('schema.js');
 } catch {
-  // Ignore if already loaded
 }
 
 (() => {
@@ -57,7 +51,6 @@ try {
         api.action.setIcon({ path: lastOsDark ? DARK_ICONS : LIGHT_ICONS })?.catch?.(() => {});
       }
     } catch {
-      // Ignore browser-specific action API differences
     }
   }
 
@@ -111,6 +104,9 @@ try {
       const current = await S.getSettings();
       const sc = current.shortcut;
       if (!sc?.enabled) return;
+      // Only handle the manifest's built-in Alt+Shift+X command while the
+      // user's popup shortcut is still Alt+Shift+X; otherwise content.js
+      // owns the custom keybinding so Alt+Shift+X stops firing unexpectedly.
       const isDefaultAltShiftX = Boolean(
         sc.alt && sc.shift && !sc.meta && !sc.ctrl &&
         (sc.code === 'KeyX' || (sc.key || '').toLowerCase() === 'x')
@@ -121,7 +117,7 @@ try {
       try {
         next = await S.setSettings({ ...current, enabled: !current.enabled });
       } catch {
-        // Storage write failed: leave the toggle unchanged, no toast/badge lie.
+        // Storage write failed: leave the toggle unchanged so badge and toast do not lie.
         return;
       }
       refreshBadge();
@@ -135,7 +131,6 @@ try {
           }).catch(() => {});
         }
       } catch {
-        // Ignore non-X tabs
       }
     });
   }

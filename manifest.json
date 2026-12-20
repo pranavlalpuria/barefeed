@@ -3,10 +3,9 @@
   "name": "Barefeed \u2014 Uncluttered X, your way",
   "short_name": "Barefeed",
   "version": "1.0.0",
-  "description": "Take control of X/Twitter with quick toggles like Zen Mode, custom feed width and fonts, sidebar controls, and noise/ad filters.",
+  "description": "Take control of X and Twitter with quick toggles like Zen Mode, custom feed width and fonts, sidebar controls, and noise/ad filters.",
   "permissions": [
-    "storage",
-    "activeTab"
+    "storage"
   ],
   "host_permissions": [
     "https://x.com/*",

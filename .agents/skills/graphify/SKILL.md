@@ -1,10 +1,12 @@
 ---
 name: graphify
-description: Turn any folder of files into a navigable knowledge graph
+description: Build or update the local knowledge graph in graphify-out/ using the graphify CLI.
 ---
 
-# graphify
+# Graphify
 
-Follow the graphify skill to run the full pipeline.
+Run the `graphify` CLI from the repository root (`.`).
 
-If no path argument is given, use `.` (current directory).
+- Build the full knowledge graph with `graphify .`.
+- Refresh the AST graph incrementally after code edits with `graphify update .`.
+- Query nodes and relationships with `graphify query "<question>"` or `graphify explain "<symbol>"`.

@@ -1,15 +1,8 @@
-/* ============================================================================
-   Barefeed — x-landmarks.js
-   Single source of truth for X.com's modern `xweb` UI: semantic selectors,
-   route names, nav/sidebar identification, dark-mode detection, and the
-   `data-bf-shell` layout landmarks stamped onto structural wrappers so
-   styles.css never needs deep `:has(> div > div > ...)` layout chains.
-   Loaded before content.js (see manifest.json).
-   ============================================================================ */
+/* X.com selector registry, route detection, nav discovery, and shell landmarks. */
 (() => {
   'use strict';
 
-  // === SECTION: Selectors (xweb only) ===
+  // === SECTION: Selectors ===
 
   const SELECTORS = Object.freeze({
     banner: '[data-bf-shell="nav-rail"], nav[data-bf-primary-nav="true"]',
@@ -83,10 +76,9 @@
     return 'other';
   }
 
-  // On desktop (>=1024px), regular Xweb pages mount <main> + <aside>; wide full
-  // pages (Grok, Chat, Calls, Articles, etc.) mount <main> without <aside>.
-  // Popovers/modals leave the underlying <main> + <aside> in the DOM, so they
-  // never trigger this exemption.
+  // On desktop (>=1024px), regular xweb pages mount <main> and <aside>; wide full
+  // pages (Grok, Chat, Calls, Articles) mount <main> without <aside>.
+  // Popovers and modals leave <main> and <aside> in the DOM, so they never exempt.
   function isWideFullPage() {
     if (window.innerWidth < DESKTOP_SIDEBAR_MIN_WIDTH) return false;
     const main = document.querySelector('main');
@@ -106,7 +98,10 @@
     if (rgb) {
       const parts = rgb[1].split(/[\s,/]+/).filter(Boolean);
       if (parts.length < 3) return null;
-      if (parts[3] !== undefined && Number(parts[3]) === 0) return null;
+      if (parts[3] !== undefined) {
+        const a = parts[3].endsWith('%') ? Number(parts[3].slice(0, -1)) : Number(parts[3]);
+        if (a === 0) return null;
+      }
       const nums = parts.slice(0, 3).map((p) => (p.endsWith('%') ? Number(p.slice(0, -1)) * 2.55 : Number(p)));
       if (nums.some((n) => Number.isNaN(n))) return null;
       return (0.2126 * nums[0] + 0.7152 * nums[1] + 0.0722 * nums[2]) / 255;
@@ -223,7 +218,7 @@
     if (href === '/home' || icon.includes('home')) return 'home';
     if (href === '/explore' || icon.includes('search') || icon.includes('explore') || icon.includes('magnifying')) return 'explore';
     if (href === '/notifications' || icon.includes('bell') || icon.includes('notif')) return 'notifications';
-    if (href === '/messages' || href.startsWith('/i/chat') || href.startsWith('/messages') || icon.includes('message') || icon.includes('chat') || icon.includes('mail') || icon.includes('dm')) return 'messages';
+    if (href === '/messages' || href.startsWith('/i/chat') || href.startsWith('/messages') || icon.includes('message') || icon.includes('chat') || icon.includes('mail') || /(?:^|[-_])dms?(?:$|[-_])/.test(icon)) return 'messages';
     if (href === '/articles' || href.startsWith('/i/articles') || icon.includes('article') || icon.includes('newspaper')) return 'articles';
     if (href.includes('/calls') || icon.includes('call') || icon.includes('phone')) return 'calls';
     if (href.includes('connect_people') || href.includes('follow_people') || href === '/follow' || icon.includes('follow')) return 'follow';
@@ -355,15 +350,15 @@
     }
   }
 
-  function tagLayoutLandmarks() {
-    const main = document.querySelector('main');
+  function tagLayoutLandmarks(refs = null) {
+    const main = refs?.main || document.querySelector('main');
     if (!main) return;
 
     const aside = main.nextElementSibling?.tagName === 'ASIDE'
       ? main.nextElementSibling
       : document.querySelector('main + aside');
     const mainGrid = main.parentElement || null;
-    const nav = getPrimaryNav();
+    const nav = refs && 'nav' in refs ? refs.nav : getPrimaryNav();
 
     let columns = mainGrid?.parentElement || null;
     if (nav) {
@@ -527,8 +522,6 @@
     isWideFullPage,
     isProfilePath,
     resolveXDark,
-    hashString32,
-    slugifyKey,
     isFooterNav,
     getSvgIconName,
     getPrimaryNav,

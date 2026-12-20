@@ -1,3 +1,4 @@
+/* Reusable popup controls for toggles, segmented tabs, wake sliders, and counters. */
 (() => {
   'use strict';
 
@@ -459,7 +460,10 @@
     setValue(value, false, false);
     // One frame is enough: widths are stable (local font, no swap) and the
     // ResizeObserver above corrects any later shift.
-    requestAnimationFrame(() => syncIndicator(true));
+    let initRafId = requestAnimationFrame(() => {
+      initRafId = 0;
+      syncIndicator(true);
+    });
 
     const ctrlApi = {
       element: root,
@@ -469,6 +473,10 @@
       },
       snap() { syncIndicator(false); },
       destroy() {
+        if (initRafId) {
+          cancelAnimationFrame(initRafId);
+          initRafId = 0;
+        }
         if (rafId) {
           cancelAnimationFrame(rafId);
           rafId = 0;
@@ -547,6 +555,79 @@
     };
   }
 
+  // === SECTION: Shared Control Helpers ===
+
+  function formatStepNum(n, step) {
+    return Number.isInteger(step) ? String(Math.round(n)) : n.toFixed(1);
+  }
+
+  function buildRowMain(label, iconHtml) {
+    const mainLeft = document.createElement('div');
+    mainLeft.className = 'row-main';
+    if (iconHtml) {
+      const iconSpan = document.createElement('span');
+      iconSpan.className = 'row-icon';
+      iconSpan.setAttribute('aria-hidden', 'true');
+      host.replaceSvgContent(iconSpan, iconHtml);
+      mainLeft.appendChild(iconSpan);
+    }
+    const title = document.createElement('span');
+    title.className = 'row-label';
+    title.textContent = label;
+    mainLeft.appendChild(title);
+    return mainLeft;
+  }
+
+  function createDebouncedEmitter(delayMs, getCurrent, initialValue, onChange) {
+    let lastEmitted = initialValue;
+    let emitTimer = 0;
+
+    function emit(immediate = false, valOverride) {
+      if (immediate) {
+        clearTimeout(emitTimer);
+        emitTimer = 0;
+        const val = valOverride !== undefined ? valOverride : getCurrent();
+        if (val !== lastEmitted) {
+          lastEmitted = val;
+          onChange(val);
+        }
+        return;
+      }
+      if (emitTimer) return;
+      emitTimer = setTimeout(() => {
+        emitTimer = 0;
+        const val = getCurrent();
+        if (val !== lastEmitted) {
+          lastEmitted = val;
+          onChange(val);
+        }
+      }, delayMs);
+    }
+
+    function flushPending() {
+      if (emitTimer) emit(true);
+    }
+
+    // Closing the popup mid-interaction must not drop a pending debounced write.
+    const flushOnVis = () => {
+      if (document.visibilityState === 'hidden') flushPending();
+    };
+    window.addEventListener('pagehide', flushPending);
+    document.addEventListener('visibilitychange', flushOnVis);
+
+    return {
+      emit,
+      setLastEmitted(val) { lastEmitted = val; },
+      destroy() {
+        clearTimeout(emitTimer);
+        emitTimer = 0;
+        window.removeEventListener('pagehide', flushPending);
+        document.removeEventListener('visibilitychange', flushOnVis);
+        emit(true);
+      }
+    };
+  }
+
   // === SECTION: Wake Slider ===
 
   /* Wake slider (bencho.dev/blocks/wake-slider, MIT): each bar holds energy
@@ -564,21 +645,7 @@
 
     const header = document.createElement('div');
     header.className = 'wks-header';
-
-    const mainLeft = document.createElement('div');
-    mainLeft.className = 'row-main';
-    if (iconHtml) {
-      const iconSpan = document.createElement('span');
-      iconSpan.className = 'row-icon';
-      iconSpan.setAttribute('aria-hidden', 'true');
-      host.replaceSvgContent(iconSpan, iconHtml);
-      mainLeft.appendChild(iconSpan);
-    }
-    const title = document.createElement('span');
-    title.className = 'row-label';
-    title.textContent = label;
-    mainLeft.appendChild(title);
-    header.appendChild(mainLeft);
+    header.appendChild(buildRowMain(label, iconHtml));
 
     const wks = document.createElement('div');
     wks.className = 'wks';
@@ -605,8 +672,6 @@
     let raf = 0;
     let at = clamp((Number(value) - min) / Math.max(1e-9, max - min), 0, 1);
     let current = Number(value);
-    let lastEmitted = current;
-    let emitTimer = 0;
     let resetPulseTimer = 0;
 
     for (let i = 0; i < barCount; i++) {
@@ -620,57 +685,13 @@
     const valBtn = document.createElement('button');
     valBtn.type = 'button';
     valBtn.className = 'wks-value';
-    valBtn.title = `Click to reset to ${formatNum(resetTarget)}${unit}`;
+    valBtn.title = `Click to reset to ${formatStepNum(resetTarget, step)}${unit}`;
     const setFlowNumber = createNumberFlow(valBtn, unit);
 
     wks.append(track, valBtn);
     row.append(header, wks);
 
-    function formatNum(n) {
-      return Number.isInteger(step) ? String(Math.round(n)) : n.toFixed(1);
-    }
-
-    function emitChange(val, immediate = false) {
-      if (immediate) {
-        clearTimeout(emitTimer);
-        emitTimer = 0;
-        if (val !== lastEmitted) {
-          lastEmitted = val;
-          onChange(val);
-        }
-        return;
-      }
-      if (emitTimer) return;
-      emitTimer = setTimeout(() => {
-        emitTimer = 0;
-        if (current !== lastEmitted) {
-          lastEmitted = current;
-          onChange(current);
-        }
-      }, 45);
-    }
-
-    function flushPendingEmit() {
-      if (!emitTimer) return;
-      clearTimeout(emitTimer);
-      emitTimer = 0;
-      if (current !== lastEmitted) {
-        lastEmitted = current;
-        onChange(current);
-      }
-    }
-
-    // Closing the popup mid-drag must not lose the pending debounced value:
-    // flush synchronously when the page hides. (destroy() also flushes, but
-    // popup teardown never calls it.)
-    function flushOnHide() {
-      flushPendingEmit();
-    }
-    function flushOnVisibilityChange() {
-      if (document.visibilityState === 'hidden') flushPendingEmit();
-    }
-    window.addEventListener('pagehide', flushOnHide);
-    document.addEventListener('visibilitychange', flushOnVisibilityChange);
+    const emitter = createDebouncedEmitter(45, () => current, current, onChange);
 
     function paintBars() {
       const lit = Math.round(at * (barCount - 1));
@@ -679,7 +700,7 @@
         else barEls[i].removeAttribute('data-on');
       }
       track.setAttribute('aria-valuenow', String(current));
-      setFlowNumber(formatNum(current));
+      setFlowNumber(formatStepNum(current, step));
     }
 
     function loop() {
@@ -715,7 +736,6 @@
       raf = requestAnimationFrame(run);
     }
 
-    /* move the value to a fraction, waking every bar it passes */
     function to(f, speed, immediateEmit = false) {
       f = clamp(f, 0, 1);
       const fromBar = Math.round(at * (barCount - 1));
@@ -731,7 +751,7 @@
       const snapped = Math.round(rawVal / step) * step;
       current = Number(clamp(snapped, min, max).toFixed(2));
       paintBars();
-      emitChange(current, immediateEmit);
+      emitter.emit(immediateEmit, current);
       loop();
     }
 
@@ -777,7 +797,7 @@
       if (e && typeof e.pointerId === 'number') {
         try { track.releasePointerCapture(e.pointerId); } catch {}
       }
-      emitChange(current, true);
+      emitter.emit(true, current);
       loop();
     }
 
@@ -795,7 +815,6 @@
       if (next === null) return;
       e.preventDefault();
       const clampedNext = Number(clamp(next, min, max).toFixed(2));
-      /* a key press is a small, quick step: a little wake */
       to((clampedNext - min) / Math.max(1e-9, max - min), 600, true);
     });
 
@@ -806,7 +825,7 @@
       valBtn.classList.add('just-reset');
       clearTimeout(resetPulseTimer);
       resetPulseTimer = setTimeout(() => valBtn.classList.remove('just-reset'), 240);
-      host.showFeedback(`Reset to ${formatNum(clampedReset)}${unit}`);
+      host.showFeedback(`Reset to ${formatStepNum(clampedReset, step)}${unit}`);
     });
 
     paintBars();
@@ -824,7 +843,7 @@
         } else {
           at = nextAt;
           current = nextVal;
-          lastEmitted = nextVal;
+          emitter.setLastEmitted(nextVal);
           paintBars();
         }
       },
@@ -833,9 +852,7 @@
         raf = 0;
         clearTimeout(resetPulseTimer);
         resetPulseTimer = 0;
-        window.removeEventListener('pagehide', flushOnHide);
-        document.removeEventListener('visibilitychange', flushOnVisibilityChange);
-        flushPendingEmit();
+        emitter.destroy();
       }
     };
   }
@@ -850,25 +867,10 @@
       const n = Math.round((clamp(v) - min) / step) * step + min;
       return Number(n.toFixed(4));
     };
-    const formatNum = (n) => (Number.isInteger(step) ? String(Math.round(n)) : n.toFixed(1));
     const resetTarget = typeof defaultVal === 'number' ? snap(defaultVal) : snap(min);
 
     const row = document.createElement('div');
     row.className = 'row';
-
-    const mainLeft = document.createElement('div');
-    mainLeft.className = 'row-main';
-    if (iconHtml) {
-      const iconSpan = document.createElement('span');
-      iconSpan.className = 'row-icon';
-      iconSpan.setAttribute('aria-hidden', 'true');
-      host.replaceSvgContent(iconSpan, iconHtml);
-      mainLeft.appendChild(iconSpan);
-    }
-    const title = document.createElement('span');
-    title.className = 'row-label';
-    title.textContent = label;
-    mainLeft.appendChild(title);
 
     const counter = document.createElement('div');
     counter.className = 'bf-counter';
@@ -886,7 +888,7 @@
     readout.setAttribute('aria-label', label);
     readout.setAttribute('aria-valuemin', String(min));
     readout.setAttribute('aria-valuemax', String(max));
-    readout.title = `Click to reset to ${formatNum(resetTarget)}${unit}`;
+    readout.title = `Click to reset to ${formatStepNum(resetTarget, step)}${unit}`;
 
     const setFlowNumber = createNumberFlow(readout, unit);
 
@@ -897,14 +899,13 @@
     incBtn.textContent = '+';
 
     counter.append(decBtn, readout, incBtn);
-    row.append(mainLeft, counter);
+    row.append(buildRowMain(label, iconHtml), counter);
 
     let current = snap(Number(value));
-    let lastEmitted = current;
     let holdTimer = 0;
     let holdStart = 0;
-    let emitTimer = 0;
     let bumpTimer = 0;
+    const emitter = createDebouncedEmitter(60, () => current, current, onChange);
 
     function triggerBump(dir) {
       if (host.prefersReducedMotion()) return;
@@ -915,29 +916,12 @@
     }
 
     function paint() {
-      const txt = formatNum(current);
+      const txt = formatStepNum(current, step);
       setFlowNumber(txt);
       readout.setAttribute('aria-valuenow', String(current));
       readout.setAttribute('aria-valuetext', `${txt}${unit}`);
       decBtn.disabled = current <= min;
       incBtn.disabled = current >= max;
-    }
-
-    function emitChange(immediate = false) {
-      clearTimeout(emitTimer);
-      if (immediate) {
-        if (current !== lastEmitted) {
-          lastEmitted = current;
-          onChange(current);
-        }
-        return;
-      }
-      emitTimer = setTimeout(() => {
-        if (current !== lastEmitted) {
-          lastEmitted = current;
-          onChange(current);
-        }
-      }, 60);
     }
 
     function stepBy(delta, immediate = true) {
@@ -948,7 +932,7 @@
       }
       current = next;
       paint();
-      emitChange(immediate);
+      emitter.emit(immediate, current);
       return true;
     }
 
@@ -983,7 +967,7 @@
         if (!didStep) return;
         didStep = false;
         stopHold();
-        emitChange(true);
+        emitter.emit(true, current);
       };
       btn.addEventListener('pointerup', endHold);
       btn.addEventListener('pointercancel', endHold);
@@ -1004,20 +988,15 @@
       if (current === resetTarget) return;
       current = resetTarget;
       paint();
-      emitChange(true);
+      emitter.emit(true, current);
     });
 
     readout.addEventListener('keydown', (e) => {
       if (e.key === 'ArrowRight' || e.key === 'ArrowUp') { e.preventDefault(); stepBy(step, true); }
       else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') { e.preventDefault(); stepBy(-step, true); }
-      else if (e.key === 'Home') { e.preventDefault(); current = min; paint(); emitChange(true); }
-      else if (e.key === 'End') { e.preventDefault(); current = max; paint(); emitChange(true); }
+      else if (e.key === 'Home') { e.preventDefault(); current = min; paint(); emitter.emit(true, current); }
+      else if (e.key === 'End') { e.preventDefault(); current = max; paint(); emitter.emit(true, current); }
     });
-
-    const flushOnHide = () => emitChange(true);
-    const flushOnVis = () => { if (document.visibilityState === 'hidden') emitChange(true); };
-    window.addEventListener('pagehide', flushOnHide);
-    document.addEventListener('visibilitychange', flushOnVis);
 
     paint();
 
@@ -1027,17 +1006,14 @@
         const nextVal = snap(Number(v));
         if (nextVal !== current) {
           current = nextVal;
-          lastEmitted = nextVal;
+          emitter.setLastEmitted(nextVal);
           paint();
         }
       },
       destroy() {
         stopHold();
-        clearTimeout(emitTimer);
         clearTimeout(bumpTimer);
-        window.removeEventListener('pagehide', flushOnHide);
-        document.removeEventListener('visibilitychange', flushOnVis);
-        emitChange(true);
+        emitter.destroy();
       }
     };
   }

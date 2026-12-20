@@ -1,3 +1,4 @@
+/* Image zoom, pan, and lazy high-resolution overlay engine for X.com. */
 (() => {
   'use strict';
 
@@ -255,13 +256,10 @@
     return null;
   }
 
-  // Wheel fast path (M24): ctrl-wheel/pinch ticks fire many times per
-  // second. Re-running resolveZoomTarget (closest walks, querySelectorAll,
-  // rect + computed-style reads) on every tick forces layout thrash.
-  // While the pointer stays inside an already-zoomed viewport, reuse the
-  // cached target; resolution runs again for the first zoom-in ticks and
-  // whenever the pointer moves to a new node/viewport. Cache is dropped
-  // on pointerleave, window blur, disable, and disconnected viewports.
+  // Wheel fast path: ctrl-wheel and pinch ticks fire rapidly, so re-running
+  // resolveZoomTarget on every tick forces layout thrashing. Reuse the cached
+  // target inside an already-zoomed viewport; re-resolve on new targets and
+  // clear cache on pointerleave, window blur, disable, or disconnect.
   function resolveWheelTarget(node, clientX, clientY) {
     const cached = wheelTargetCache;
     if (cached && cached.viewportEl.isConnected && (cached.node === node || cached.viewportEl.contains(node))) {
@@ -386,7 +384,7 @@
       st.lastRect = null;
       // Re-clamp against the fresh size and re-render, or the zoomed photo
       // keeps stale geometry (off-center / pannable past the new edges).
-      const rect = getViewportRect(vp, st);
+      const rect = getPhotoBoxRect(vp, st, getViewportRect(vp, st));
       if (!rect.width || !rect.height) continue;
       const clampedTarget = clampPan(st.targetTx, st.targetTy, st.targetScale, rect);
       st.targetTx = clampedTarget.tx;
@@ -467,10 +465,8 @@
       el.style.transform = tf;
     }
     if (state.hdEl) {
-      // React may wipe appended children on re-render; re-attach and keep
-      // the HD overlay in exact sync with the source image transform.
-      // Recompute its box only when re-attached or when the source img
-      // changed (slide swap) — layout offsets do not move during zoom.
+      // Re-attach the HD overlay if React wiped children, and recompute its box
+      // only when re-attached or when the source img changed on a slide swap.
       if (!viewportEl.contains(state.hdEl)) {
         viewportEl.appendChild(state.hdEl);
         syncHdOverlayBox(viewportEl, state);
@@ -757,7 +753,7 @@
 
   function panBy(viewportEl, state, dx, dy, immediate = false) {
     if (state.targetScale <= 1) return;
-    const rect = getViewportRect(viewportEl, state);
+    const rect = getPhotoBoxRect(viewportEl, state, getViewportRect(viewportEl, state));
     if (!rect.width || !rect.height) return;
     const clamped = clampPan(state.targetTx + dx, state.targetTy + dy, state.targetScale, rect);
     state.targetTx = clamped.tx;
@@ -1095,7 +1091,14 @@
   function onZoomKeyDown(event) {
     if (!isZoomEnabled()) return;
     const activeEl = document.activeElement;
-    if (activeEl && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA' || activeEl.isContentEditable)) return;
+    if (
+      activeEl && (
+        activeEl.tagName === 'INPUT' ||
+        activeEl.tagName === 'TEXTAREA' ||
+        activeEl.isContentEditable ||
+        activeEl.closest?.('[contenteditable="true"]')
+      )
+    ) return;
     if (event.key === 'Escape' && activeZoomedViewports.size > 0) {
       event.preventDefault();
       event.stopImmediatePropagation();
@@ -1154,9 +1157,8 @@
       document.removeEventListener('dblclick', onZoomDblClick, { capture: true });
       document.removeEventListener('keydown', onZoomKeyDown, { capture: true });
       onZoomWindowBlur();
-      // Self-contained disable (L39): snap-reset every zoomed viewport
-      // (cancels pending rAFs, clears transforms/HD/badges via the render
-      // at-rest path) instead of relying on an external resetAll caller.
+      // Self-contained disable: snap-reset every zoomed viewport instead of
+      // relying on an external resetAll caller.
       wheelTargetCache = null;
       resetAllZoomedViewports(true);
     }
@@ -1175,7 +1177,17 @@
       for (const vp of Array.from(activeZoomedViewports)) {
         const st = imageZoomState.get(vp);
         if (!st || !vp.isConnected) {
-          removeHdOverlay(st);
+          if (st) {
+            if (st.rafId) {
+              cancelAnimationFrame(st.rafId);
+              st.rafId = 0;
+            }
+            if (st.badgeTimer) {
+              clearTimeout(st.badgeTimer);
+              st.badgeTimer = null;
+            }
+            removeHdOverlay(st);
+          }
           if (wheelTargetCache?.viewportEl === vp) wheelTargetCache = null;
           activeZoomedViewports.delete(vp);
           continue;

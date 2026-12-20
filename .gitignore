@@ -16,4 +16,12 @@ __pycache__/
 dist/
 build/
 out/
-graphify-out/cache/
+graphify-out/
+qa-tests/
+*.zip
+._*
+*.log
+*.tmp
+scratch/
+.vscode/
+.idea/

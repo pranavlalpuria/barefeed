@@ -1,10 +1,4 @@
-/* ============================================================================
-   Barefeed — content.js
-   Zero-flash attribute sync, dynamic nav & right-sidebar discovery,
-   auto-expand posts, clean copied links, and press '/' to expand top-right
-   Search. X.com selectors, routes, and layout landmarks live in
-   x-landmarks.js; timeline/feed classification lives in x-timeline.js.
-   ============================================================================ */
+/* Core X.com controller for root attributes, DOM updates, links, and shortcuts. */
 (() => {
   'use strict';
 
@@ -57,41 +51,58 @@
   let settings = S.sanitizeSettings(null);
   let previewSettings = null;
   let lastPathname = location.pathname;
-  // Incremented by every broadcast applySettingsUpdate. The startup
-  // getSettings() load compares against this so a slow response can
-  // never overwrite settings that already arrived via broadcast (M11).
+  // Incremented by every broadcast applySettingsUpdate. Startup getSettings()
+  // compares against this so a slow load never overwrites newer updates.
   let settingsUpdateSeq = 0;
-  // Refresh scroll-drift guard: browser scroll restoration plus load-time
-  // layout changes (collapsed rows, width/font settling) can land the page
-  // slightly scrolled down with the composer cut off, instead of at the
-  // top. Take over restoration for this load and, after the first
-  // classification tick settles layout, snap small drifts back to the top
-  // — unless the user already scrolled during load, the page came from
-  // bfcache, or the restored position is deep in the page.
+  // Refresh scroll-drift guard: browser restoration and initial layout collapse
+  // can leave the page scrolled past the composer. Snap small drifts back to the
+  // top after the first tick, unless the user scrolled, used bfcache, or started deep.
   let userScrolledDuringLoad = false;
   let initialScrollResetDone = false;
-  try {
-    if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
-  } catch {}
+  let initialScrollRestoration = null;
+  let scrollGuardActive = false;
   const markScrollKey = (e) => {
     if (['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', ' ', 'Home', 'End'].includes(e.key)) userScrolledDuringLoad = true;
   };
   const markUserScrolled = () => { userScrolledDuringLoad = true; };
-  addEventListener('wheel', markUserScrolled, { passive: true, capture: true });
-  addEventListener('touchmove', markUserScrolled, { passive: true, capture: true });
-  addEventListener('keydown', markScrollKey, { capture: true });
-  addEventListener('pageshow', (e) => {
+  const markBfcacheRestore = (e) => {
     // Bfcache restore: keep the browser-restored position untouched.
     if (e.persisted) userScrolledDuringLoad = true;
-  }, { once: true });
+  };
+
+  function armInitialScrollGuard() {
+    if (initialScrollResetDone || scrollGuardActive) return;
+    scrollGuardActive = true;
+    try {
+      if ('scrollRestoration' in history) {
+        initialScrollRestoration = history.scrollRestoration;
+        history.scrollRestoration = 'manual';
+      }
+    } catch {}
+    addEventListener('wheel', markUserScrolled, { passive: true, capture: true });
+    addEventListener('touchmove', markUserScrolled, { passive: true, capture: true });
+    addEventListener('keydown', markScrollKey, { capture: true });
+    addEventListener('pageshow', markBfcacheRestore, { once: true });
+  }
+
+  function releaseInitialScrollGuard() {
+    if (!scrollGuardActive) return;
+    scrollGuardActive = false;
+    if (initialScrollRestoration !== null) {
+      try { history.scrollRestoration = initialScrollRestoration; } catch {}
+      initialScrollRestoration = null;
+    }
+    removeEventListener('wheel', markUserScrolled, { capture: true });
+    removeEventListener('touchmove', markUserScrolled, { capture: true });
+    removeEventListener('keydown', markScrollKey, { capture: true });
+    removeEventListener('pageshow', markBfcacheRestore);
+  }
 
   function maybeResetInitialScroll() {
     if (initialScrollResetDone) return;
     if (!document.querySelector('main')) return;
     initialScrollResetDone = true;
-    removeEventListener('wheel', markUserScrolled, { capture: true });
-    removeEventListener('touchmove', markUserScrolled, { capture: true });
-    removeEventListener('keydown', markScrollKey, { capture: true });
+    releaseInitialScrollGuard();
     if (userScrolledDuringLoad) return;
     const y = window.scrollY;
     if (y > 0 && y <= window.innerHeight) window.scrollTo(0, 0);
@@ -109,6 +120,8 @@
   let observedTitleEl = null;
   let domObserver = null;
   let observedRoot = null;
+  let drawerResizeObserver = null;
+  let lastDrawerReserve = '';
   let rafScheduled = false;
   let rafId = 0;
   // Bounded pre-paint stamp passes per frame (see observer) so recycled
@@ -116,6 +129,7 @@
   const MAX_EARLY_STAMP_PASSES = 6;
   let earlyStampPasses = 0;
   let toastTimer = null;
+  let lastBgToggleAt = 0;
 
   const dirty = {
     nav: true,
@@ -188,6 +202,7 @@
   function updateRouteAttribute(allowCommit = true) {
     const root = document.documentElement;
     const currentRoute = root.getAttribute('data-bf-route');
+    const nextRoute = getRouteName(location.pathname);
     const main = document.querySelector('main');
     const hasModal = Boolean(document.querySelector(MODAL_SELECTOR));
     const sameBackgroundSection = Boolean(
@@ -199,13 +214,14 @@
 
     // Popovers/modals (Reply, Compose, Settings, Share, Premium) change the URL
     // while keeping the background <main> and its <section> mounted. Keep the
-    // background route whenever a modal is open OR the previous <section> is
-    // still mounted inside the same <main> (handles multi-frame transitions).
+    // background route when a modal is open, or when the previous <section> is
+    // still mounted on an 'other' route (e.g. /compose/post, /settings,
+    // /i/premium_sign_up) during multi-frame transitions.
     let route;
-    if ((hasModal || sameBackgroundSection) && main && main === lastNonModalMain && lastNonModalRoute) {
+    if ((hasModal || (sameBackgroundSection && nextRoute === 'other')) && main && main === lastNonModalMain && lastNonModalRoute) {
       route = lastNonModalRoute;
     } else {
-      route = getRouteName(location.pathname);
+      route = nextRoute;
       if (!hasModal && allowCommit) {
         lastNonModalRoute = route;
         lastNonModalMain = main;
@@ -220,17 +236,78 @@
     }
   }
 
+  function getCollapsedDrawerLaunchers() {
+    const out = [];
+    const seen = new Set();
+    const candidates = document.querySelectorAll(
+      'button[data-slot="xds-dock-launcher"], [data-testid="GrokDrawer"] button, [data-testid="chat-drawer-root"] button'
+    );
+    for (const el of candidates) {
+      if (seen.has(el)) continue;
+      seen.add(el);
+      const st = getComputedStyle(el);
+      if (st.display === 'none' || st.visibility === 'hidden') continue;
+      const r = el.getBoundingClientRect();
+      // Ignore expanded pop-up dialogs; only measure collapsed launcher buttons.
+      if (r.width > 0 && r.width <= 200 && r.height > 0 && r.height <= 120) {
+        out.push({ el, rect: r });
+      }
+    }
+    return out;
+  }
+
+  function syncDrawerReserve(active = previewSettings || settings) {
+    const root = document.documentElement;
+    if (!root) return;
+
+    let reservePx = 16;
+    if (active.enabled && !active.zenThreadMode && (active.showGrokDrawer || active.showChatDrawer)) {
+      const launchers = getCollapsedDrawerLaunchers();
+      if (launchers.length > 0) {
+        let maxFromRight = 0;
+        for (const { rect } of launchers) {
+          const fromRight = Math.max(0, window.innerWidth - rect.left);
+          if (fromRight > maxFromRight) maxFromRight = fromRight;
+        }
+        reservePx = Math.max(16, Math.ceil(maxFromRight + 16));
+        if (typeof ResizeObserver === 'function') {
+          if (!drawerResizeObserver) {
+            drawerResizeObserver = new ResizeObserver(() => {
+              syncDrawerReserve(previewSettings || settings);
+            });
+          } else {
+            drawerResizeObserver.disconnect();
+          }
+          for (const { el } of launchers) drawerResizeObserver.observe(el);
+        }
+      } else {
+        if (drawerResizeObserver) drawerResizeObserver.disconnect();
+        // Before #layers mounts at document_start, reserve standard 84px to avoid a jump.
+        reservePx = document.querySelector('#layers') ? 16 : 84;
+      }
+    } else if (drawerResizeObserver) {
+      drawerResizeObserver.disconnect();
+    }
+
+    const val = `${reservePx}px`;
+    if (val !== lastDrawerReserve) {
+      lastDrawerReserve = val;
+      root.style.setProperty('--bf-drawer-reserve', val);
+    }
+  }
+
   function syncDynamicRootAttrs(forceCheck = false) {
     const root = document.documentElement;
     if (!root) return;
 
     const active = previewSettings || settings;
+    syncDrawerReserve(active);
     const winW = window.innerWidth;
     const tlW = active.timelineWidth;
     if (forceCheck || winW !== lastSearchFitsWidth || tlW !== lastSearchFitsTimeline || lastViewportSearchFits === null) {
       lastSearchFitsWidth = winW;
       lastSearchFitsTimeline = tlW;
-      const searchFits = String(winW - tlW >= 260);
+      const searchFits = String(winW - tlW >= 300);
       lastViewportSearchFits = searchFits;
       if (root.getAttribute('data-bf-search-fits') !== searchFits) {
         root.setAttribute('data-bf-search-fits', searchFits);
@@ -337,8 +414,7 @@
     }
 
     root.style.setProperty('--bf-timeline-width', `${active.timelineWidth}px`);
-    // Cross-module helpers are isolated (M8): one throwing helper must
-    // never abort the observer start/stop sync at the tail below.
+    // Isolate cross-module helpers so one error never aborts observer sync below.
     runSafe(() => syncDynamicRootAttrs(true));
     runSafe(() => { if (!active.enabled || !active.imageZoom) globalThis.BarefeedZoom?.resetAll(true); });
     runSafe(() => globalThis.BarefeedZoom?.syncListeners(Boolean(active.enabled && active.imageZoom)));
@@ -348,11 +424,13 @@
     root.style.setProperty('--bf-font-size', `${active.fontSize}%`);
 
     updateRouteAttribute();
-    runSafe(() => L.tagLayoutLandmarks());
+    if (active.enabled) runSafe(() => L.tagLayoutLandmarks());
     runSafe(() => applyNavOrder(active));
     runSafe(syncDocumentTitle);
 
     if (!active.enabled) {
+      initialScrollResetDone = true;
+      releaseInitialScrollGuard();
       stopObserver();
     } else if (document.readyState !== 'loading') {
       startObserver();
@@ -360,12 +438,8 @@
   }
 
   // === SECTION: Right Sidebar Discovery ===
-  /* --------------------------------------------------------------------------
-     Right Sidebar Module Classification & Dynamic Box Discovery
-     -------------------------------------------------------------------------- */
 
-  function classifySidebarModules() {
-    const sidebar = document.querySelector(SELECTORS.sidebarCol);
+  function classifySidebarModules(sidebar = document.querySelector(SELECTORS.sidebarCol)) {
     if (!sidebar) return;
 
     const active = previewSettings || settings;
@@ -475,9 +549,6 @@
   }
 
   // === SECTION: Left Navigation Sync ===
-  /* --------------------------------------------------------------------------
-     Left Navigation Auto-Discovery & Live Icon Sync
-     -------------------------------------------------------------------------- */
 
   function cleanNavLabel(el) {
     const labelSpan = el.querySelector('div > div:nth-child(2) span, :scope > span > span:nth-child(2)');
@@ -513,8 +584,8 @@
     return dotsTarget;
   }
 
-  function tagPrimaryChrome() {
-    const nav = L.getPrimaryNav();
+  function tagPrimaryChrome(refs = null) {
+    const nav = refs && 'nav' in refs ? refs.nav : L.getPrimaryNav();
     if (!nav) {
       clearAttrs(
         '[data-bf-primary-nav], [data-bf-account-menu], [data-bf-account-dots]',
@@ -537,7 +608,7 @@
       }
     }
 
-    const sidebar = document.querySelector(SELECTORS.sidebarCol);
+    const sidebar = refs && 'sidebar' in refs ? refs.sidebar : document.querySelector(SELECTORS.sidebarCol);
     if (sidebar) {
       for (const n of sidebar.querySelectorAll('nav')) {
         if (L.isFooterNav(n) && n.dataset.bfSidebarFooter !== 'true') {
@@ -608,8 +679,7 @@
     await S.setNewNavNotice({ items: [...byKey.values()], seenCount: 0 });
   }
 
-  function scanAndSyncNavItems() {
-    const nav = L.getPrimaryNav();
+  function scanAndSyncNavItems(nav = L.getPrimaryNav()) {
     if (!nav) return;
 
     const active = previewSettings || settings;
@@ -655,11 +725,10 @@
         checkNewNavItems(payload);
       }
     }
-    applyNavOrder(active);
+    applyNavOrder(active, nav);
   }
 
-  function applyNavOrder(activeSettings) {
-    const nav = L.getPrimaryNav();
+  function applyNavOrder(activeSettings, nav = L.getPrimaryNav()) {
     if (!nav) return;
     const orderList = Array.isArray(activeSettings?.navOrder) ? activeSettings.navOrder : [];
     const enabled = Boolean(activeSettings?.enabled) && orderList.length > 0;
@@ -694,9 +763,6 @@
   }
 
   // === SECTION: More Menu Collapse ===
-  /* --------------------------------------------------------------------------
-     Collapse Hidden Nav Items Into X.com's "More" Menu
-     -------------------------------------------------------------------------- */
 
   function extractNativeMenuFont(menu) {
     for (const item of menu.querySelectorAll('[role="menuitem"]:not([data-bf-injected="true"])')) {
@@ -944,9 +1010,6 @@
   }
 
   // === SECTION: Unread Title Management ===
-  /* --------------------------------------------------------------------------
-     Document Title Unread Count Management
-     -------------------------------------------------------------------------- */
 
   function syncDocumentTitle() {
     if (isUpdatingTitle) return;
@@ -1007,12 +1070,8 @@
   }
 
   // === SECTION: Timeline Delegation ===
-  /* --------------------------------------------------------------------------
-     Timeline/feed classification (ads, reposts, suggestions, Discover More,
-     feedMode, sensitive media, follower counts) lives in x-timeline.js
-     (`BarefeedTimeline`). This file owns the shared MutationObserver + rAF
-     tick pipeline and cross-feature cleanup; onDomTick delegates here.
-     -------------------------------------------------------------------------- */
+  // Timeline classification lives in x-timeline.js (`BarefeedTimeline`).
+  // This file owns the single MutationObserver + rAF loop and cleanup hooks.
 
   function clearAttrs(selector, attrs) {
     for (const el of document.querySelectorAll(selector)) {
@@ -1057,6 +1116,7 @@
       detachTitleObserver();
     }
     if (!active.enabled || active.navLabels !== 'on-hover' || active.zenThreadMode || activeRoute === 'exempt') {
+      lastHugMeasureKey = '';
       document.documentElement?.removeAttribute('data-bf-rail-hug');
     }
     if (!active.enabled) {
@@ -1085,9 +1145,6 @@
   }
 
   // === SECTION: DOM Observer & Tick Pipeline ===
-  /* --------------------------------------------------------------------------
-     Scoped MutationObserver
-     -------------------------------------------------------------------------- */
 
   function enterPaperMode() {
     if (!S.PRESETS?.paper) return;
@@ -1146,7 +1203,7 @@
 
   let lastHugMeasureKey = '';
 
-  function updateRailHug() {
+  function updateRailHug(refs = null) {
     const root = document.documentElement;
     if (!root) return;
     const active = previewSettings || settings;
@@ -1158,8 +1215,8 @@
     }
 
     const rail = document.querySelector('[data-bf-shell="nav-col"], [data-bf-shell="nav-rail"]');
-    const main = document.querySelector('main');
-    const nav = L.getPrimaryNav();
+    const main = refs?.main || document.querySelector('main');
+    const nav = refs && 'nav' in refs ? refs.nav : L.getPrimaryNav();
     if (!rail || !main || !nav) {
       lastHugMeasureKey = '';
       root.removeAttribute('data-bf-rail-hug');
@@ -1220,9 +1277,7 @@
 
     if (location.pathname !== lastPathname) {
       const prevPathname = lastPathname;
-      // Isolate route handling (M7): advance lastPathname only after it
-      // succeeds, so a throw retries on the next tick instead of losing
-      // route cleanup for the whole batch permanently.
+      // Advance lastPathname only after route cleanup succeeds so a throw retries next tick.
       let routeHandled = false;
       runSafe(() => {
         TL.handleRouteChange(prevPathname);
@@ -1262,18 +1317,26 @@
 
     globalThis.BarefeedZoom?.pruneDisconnected();
 
-    if (needNav || needSidebar) runSafe(tagPrimaryChrome);
-    if (needNav || needSidebar) runSafe(() => L.tagLayoutLandmarks());
-    if (needNav) runSafe(scanAndSyncNavItems);
-    if (needHug || dirty.hug) {
-      dirty.hug = false;
-      runSafe(updateRailHug);
+    if (needNav || needSidebar || needHug) {
+      const nav = L.getPrimaryNav();
+      const main = document.querySelector('main');
+      const sidebar = document.querySelector(SELECTORS.sidebarCol);
+      const refs = { nav, main, sidebar };
+      if (needNav || needSidebar) runSafe(() => tagPrimaryChrome(refs));
+      if (needNav || needSidebar) runSafe(() => L.tagLayoutLandmarks(refs));
+      if (needNav) runSafe(() => scanAndSyncNavItems(nav));
+      if (needHug || dirty.hug) {
+        dirty.hug = false;
+        runSafe(() => updateRailHug(refs));
+      }
+      if (needSidebar) runSafe(() => classifySidebarModules(sidebar));
     }
-    if (needSidebar) runSafe(classifySidebarModules);
     if (needMenu) runSafe(syncMoreMenu);
     if (needTimeline || needMenu) runSafe(() => TL.maybeSwitchToFollowing());
     if (needTimeline) runSafe(() => TL.maybeSkipSensitiveProfileGate());
-    if (needTimeline || needDm) runSafe(() => TL.classifyTimelineCells(changedCells, needDm));
+    if (needTimeline || needDm || (needMenu && (previewSettings || settings).hideFollowerCounts)) {
+      runSafe(() => TL.classifyTimelineCells(changedCells, needDm, fullTimeline || needMenu));
+    }
     if (needLinks && settings.unshortenTcoLinks && document.body) {
       runSafe(() => {
         if (fullLinks) {
@@ -1299,6 +1362,11 @@
       domObserver.disconnect();
       domObserver = null;
     }
+    if (drawerResizeObserver) {
+      drawerResizeObserver.disconnect();
+      drawerResizeObserver = null;
+    }
+    lastDrawerReserve = '';
     observedRoot = null;
     dirtyCells.clear();
     pendingLinkRoots.clear();
@@ -1313,7 +1381,11 @@
   function isBarefeedNode(node) {
     if (!(node instanceof Element)) return false;
     if (node.id && node.id.startsWith('bf-')) return true;
-    return node.classList.contains('bf-zoom-badge') || node.dataset.bfInjected === 'true';
+    return (
+      node.classList.contains('bf-zoom-badge') ||
+      node.dataset.bfInjected === 'true' ||
+      node.getAttribute?.('data-bf-zoom-hd') === 'true'
+    );
   }
 
   function startObserver() {
@@ -1456,14 +1528,20 @@
         }
       }
 
-      // Pre-paint stamp for changed timeline cells. This callback runs as a
-      // microtask before the next paint, unlike the rAF tick. Without it, a
-      // hidden row X mounts above the viewport paints at full height for one
-      // frame, then collapses to 1px — the height change above the viewport
-      // yanks the scroll position by one row for a frame (scroll-up jump).
-      // Allow multiple microtask batches per frame up to MAX_EARLY_STAMP_PASSES
-      // so second-wave recycled/virtualized rows also collapse before paint
-      // while capping worst-case loop cost; rAF still handles any overflow.
+      if (hasWork && settings.enabled && (dirty.nav || dirty.sidebar || dirty.timeline)) {
+        if (!document.querySelector('[data-bf-shell="root"]')) {
+          runSafe(tagPrimaryChrome);
+          runSafe(() => L.tagLayoutLandmarks());
+        }
+        if (location.pathname !== lastPathname || !document.documentElement?.hasAttribute('data-bf-route')) {
+          runSafe(() => updateRouteAttribute(false));
+        }
+      }
+
+      // Pre-paint stamp runs in the observer microtask before paint, unlike rAF.
+      // Without it, a row mounted above the viewport paints full height for one
+      // frame then shrinks to 1px, jumping scroll. Bounded batches cover second-wave
+      // recycled rows while capping per-frame work.
       if (hasWork && settings.enabled && earlyStampPasses < MAX_EARLY_STAMP_PASSES && dirty.timeline && dirtyCells.size > 0) {
         earlyStampPasses += 1;
         const cells = Array.from(dirtyCells);
@@ -1475,16 +1553,9 @@
         if (classified) {
           for (const cell of cells) dirtyCells.delete(cell);
           dirty.dm = false;
-        }
-      }
-
-      if (hasWork && settings.enabled && (dirty.nav || dirty.sidebar || dirty.timeline)) {
-        if (!document.querySelector('[data-bf-shell="root"]')) {
-          runSafe(tagPrimaryChrome);
-          runSafe(() => L.tagLayoutLandmarks());
-        }
-        if (location.pathname !== lastPathname || !document.documentElement?.hasAttribute('data-bf-route')) {
-          runSafe(() => updateRouteAttribute(false));
+          if (!dirty.fullTimeline && dirtyCells.size === 0) {
+            dirty.timeline = false;
+          }
         }
       }
 
@@ -1498,9 +1569,6 @@
   }
 
   // === SECTION: Link Cleaning & Unshortening ===
-  /* --------------------------------------------------------------------------
-     Clean Copied Links (?s= & ?t= tracking parameter stripper)
-     -------------------------------------------------------------------------- */
 
   const cleanTrackingUrl = globalThis.BarefeedUrlCleaner?.cleanTrackingUrl || ((text) => text);
 
@@ -1603,9 +1671,6 @@
   }, true);
 
   // === SECTION: Shortcuts, Search & Toast ===
-  /* --------------------------------------------------------------------------
-     Click Tracking, Custom Shortcut, Press '/' to Expand Search & Diagnostics
-     -------------------------------------------------------------------------- */
 
   document.addEventListener('click', (e) => {
     if (!(e.target instanceof Element)) return;
@@ -1648,9 +1713,6 @@
   }
 
   // === SECTION: Image Zoom Bridge ===
-  /* --------------------------------------------------------------------------
-     60/120Hz Cross-Platform Image Zoom & Pan Engine (see zoom.js)
-     -------------------------------------------------------------------------- */
 
   TL.init({ getSettings: () => previewSettings || settings });
 
@@ -1662,7 +1724,7 @@
     globalThis.BarefeedZoom.syncListeners(Boolean(settings.enabled && settings.imageZoom));
   }
 
-  // Split-click Account Switcher: avatar/name -> Profile, ··· (or Alt+Click) -> Account Switcher
+  // Split-click Account Switcher: avatar or name opens Profile; ··· or Alt+Click opens Account Switcher.
   const isAccountSwitcherAvatarClick = (event) => {
     if (!settings.enabled || !settings.showAccountSwitcher || !settings.avatarOpensProfile) return null;
     if (event.button !== 0 || event.altKey) return null;
@@ -1739,7 +1801,7 @@
     if (
       settings.enabled &&
       !settings.zenThreadMode &&
-      settings.showSearchBar !== 'false' &&
+      settings.showSearchBar &&
       !isEditable &&
       !event.metaKey && !event.ctrlKey && !event.altKey &&
       event.key === '/'
@@ -1781,9 +1843,19 @@
       return;
     }
 
-    // 3. Custom Pause/Resume Shortcut
+    // 4. Custom Pause or Resume Shortcut
     if (event.repeat || !matchesShortcut(event, settings.shortcut)) return;
     if (isEditable && !event.altKey && !event.ctrlKey) return;
+    const sc = settings.shortcut;
+    const isDefaultAltShiftX = Boolean(
+      sc?.alt && sc?.shift && !sc?.meta && !sc?.ctrl &&
+      (sc.code === 'KeyX' || (sc.key || '').toLowerCase() === 'x')
+    );
+    // Avoid double-toggling when background.js commands.onCommand already fired for Alt+Shift+X.
+    if (isDefaultAltShiftX && Date.now() - lastBgToggleAt < 350) {
+      event.preventDefault();
+      return;
+    }
 
     event.preventDefault();
     const next = S.sanitizeSettings({ ...settings, enabled: !settings.enabled });
@@ -1907,8 +1979,7 @@
           if (previewSettings?.hidePostGrok || previewSettings?.autoExpandPosts) {
             document.querySelectorAll('[data-bf-checked]').forEach((el) => el.removeAttribute('data-bf-checked'));
           }
-          // JS-hidden items need a classify tick to update (M6); root
-          // attributes alone only cover CSS-gated features.
+          // JS-hidden items need a classify tick; root attrs cover CSS rules only.
           markAllDirty(true);
           scheduleDomTick();
         } else if (msg.type === 'BF_CLEAR_PREVIEW') {
@@ -1942,6 +2013,7 @@
           sendResponse({ ok: true, diagnostics: buildDiagnostics() });
           return false;
         case 'BF_TOGGLE_TOAST':
+          lastBgToggleAt = Date.now();
           showToast(msg.enabled ? 'Barefeed: Active' : 'Barefeed: Paused');
           return false;
         case 'BF_THEME_HINT':
@@ -1986,12 +2058,12 @@
 
   const cached = readLocalCache();
   if (cached) settings = S.sanitizeSettings(cached);
+  if (settings.enabled) armInitialScrollGuard();
   applySettingsToRoot();
 
   const startupSettingsSeq = settingsUpdateSeq;
   S.getSettings().then((loaded) => {
-    // A broadcast already applied newer settings during this slow load;
-    // never overwrite them with the stale snapshot (M11).
+    // Never let a slow initial load overwrite settings updated by broadcast.
     if (settingsUpdateSeq !== startupSettingsSeq) return;
     settings = loaded;
     writeLocalCache(settings);
@@ -2026,6 +2098,7 @@
     if (wasEnabled && !next.enabled) {
       TL.restoreAutoSwitchedTab();
     }
+    previewSettings = null;
     settings = next;
     if (prev.feedMode !== next.feedMode) {
       // Leaving auto-switching undoes our tab click before the latch reset.
@@ -2075,8 +2148,7 @@
       dirty.fullTimeline = true;
       needTick = true;
     }
-    // Zen exit button + title observer attach inside the tick (L18):
-    // toggling these ON on a static page must not wait for a mutation.
+    // Zen exit button and title observer attach during the tick so static pages update live.
     if (changedKeys.includes('zenThreadMode') || changedKeys.includes('hideTitleNotifications')) {
       needTick = true;
     }

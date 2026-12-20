@@ -1,3 +1,4 @@
+/* MAIN-world clipboard wrapper that strips tracking params from copied links. */
 (() => {
   'use strict';
 

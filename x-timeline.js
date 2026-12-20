@@ -1,12 +1,4 @@
-/* ============================================================================
-   Barefeed — x-timeline.js
-   Timeline & feed classification for X.com's modern `xweb` UI: promoted/ad
-   detection, home-repost hiding, Topics/Discover-More sequential detectors,
-   feedMode (For You / Following) switching, sensitive-media handling, and
-   follower-count tagging. Extracted from content.js (Phase 2); content.js
-   keeps the single MutationObserver + rAF tick and delegates here.
-   Loaded after x-landmarks.js, before content.js (see manifest.json).
-   ============================================================================ */
+/* Timeline classification for ads, reposts, suggestions, feed mode, and media. */
 (() => {
   'use strict';
 
@@ -39,8 +31,8 @@
   const PROMOTED_SIGNAL_SEL = 'svg[data-icon*="rocket" i], use[href*="rocket" i], a[href*="twclid="], a[href*="/paid-partnerships-policy"], a[href*="why-this-ad" i], a[href*="about_ads" i], a[href*="transparency.x.com"], a[href*="business.x.com"], a[href*="ads.x.com"]';
   const TWEET_PROMOTED_SIGNAL_SEL = 'a[href*="twclid="], a[href*="/paid-partnerships-policy"], a[href*="why-this-ad" i], a[href*="about_ads" i], a[href*="transparency.x.com"], [data-testid*="promoted" i]';
 const PROMOTED_BUSINESS_LINK_SEL = 'a[href*="business.x.com"], a[href*="ads.x.com"]';
-// Links inside the author's own text, a link-preview card, or a quoted
-// embedded tweet are user content — they never mark the outer post promoted.
+// Links inside the author's text, a link-preview card, or a quoted tweet
+// are user content, so they never mark the outer post promoted.
 const USER_CONTENT_LINK_EXCLUDE_SEL = 'div.letterforms-chirp, [data-testid="tweetText"], [data-testid="card.wrapper"], [data-slot="embedded-tweet-frame"]';
   const UPGRADE_CELL_SEL = 'a[href*="/i/premium"], a[href*="/i/verified"]';
   const ANALYTICS_CELL_SEL = 'a[href*="/quick_promote"], a[href*="/i/account_analytics"]';
@@ -62,10 +54,54 @@ const USER_CONTENT_LINK_EXCLUDE_SEL = 'div.letterforms-chirp, [data-testid="twee
 
   const promotedCellCache = new WeakMap();
   const repostTweetCache = new WeakMap();
-  const adRecheckScheduled = new WeakSet();
+  const adRecheckScheduled = new WeakMap();
   const MAX_HIDDEN_ID_CACHE = 400;
+  const MAX_PRECOLLAPSE_ROWS = 160;
   const hiddenRepostIds = new Set();
   const hiddenPromotedIds = new Set();
+  const PRECOLLAPSE_STYLE_ID = 'bf-precollapse-rows';
+  let precollapsedUl = null;
+  const precollapsedRows = new Map();
+  let precollapseStyleText = '';
+
+  function syncPrecollapseStyle() {
+    const indices = Array.from(precollapsedRows.keys()).sort((a, b) => Number(a) - Number(b));
+    const css = indices.length
+      ? `${indices.map((idx) => `html[data-bf-enabled="true"] main section ul > li[data-index="${idx}"]`).join(',\n')} {\n  height: 1px !important;\n  min-height: 0 !important;\n  margin-block: 0 !important;\n  padding-block: 0 !important;\n  border-block-width: 0 !important;\n  overflow: hidden !important;\n  overflow-anchor: none !important;\n  opacity: 0 !important;\n  pointer-events: none !important;\n}`
+      : '';
+    const existing = document.getElementById(PRECOLLAPSE_STYLE_ID);
+    if (css === precollapseStyleText && (!css || existing)) return;
+    precollapseStyleText = css;
+    if (!css) {
+      existing?.remove();
+      return;
+    }
+    const styleEl = existing || document.createElement('style');
+    if (!existing) {
+      styleEl.id = PRECOLLAPSE_STYLE_ID;
+      (document.head || document.documentElement).appendChild(styleEl);
+    }
+    styleEl.textContent = css;
+  }
+
+  function syncPrecollapseRow(cell) {
+    if (!precollapsedUl || cell?.parentElement !== precollapsedUl) return false;
+    const idx = cell.dataset.index || '';
+    if (!/^\d+$/.test(idx)) return false;
+    const hidden = cell.dataset.bfHidden;
+    if (hidden) {
+      const same = precollapsedRows.get(idx) === hidden;
+      if (precollapsedRows.has(idx)) precollapsedRows.delete(idx);
+      precollapsedRows.set(idx, hidden);
+      if (same) return false;
+      if (precollapsedRows.size > MAX_PRECOLLAPSE_ROWS) {
+        const oldest = precollapsedRows.keys().next().value;
+        precollapsedRows.delete(oldest);
+      }
+      return true;
+    }
+    return precollapsedRows.delete(idx);
+  }
 
   function rememberHiddenId(cache, key) {
     if (!key) return;
@@ -149,13 +185,16 @@ const USER_CONTENT_LINK_EXCLUDE_SEL = 'div.letterforms-chirp, [data-testid="twee
 
   function handleRouteChange(prevPathname) {
     lastSkippedProfilePath = '';
+    precollapsedRows.clear();
+    precollapsedUl = null;
+    syncPrecollapseStyle();
     if (prevPathname && !HOME_ROUTE_RE.test(prevPathname) && HOME_ROUTE_RE.test(location.pathname)) {
       autoSwitchedThisVisit = false;
       followingOnlyBounced = false;
       autoSwitchClickAttempts = 0;
       followingClickAttempts = 0;
       // Returning Home fresh: a manual For You peek on a previous visit
-      // must not disable auto-Following for the rest of the visit (L24).
+      // must not disable auto-Following for this visit.
       manualForYouSelected = false;
     }
   }
@@ -166,6 +205,14 @@ const USER_CONTENT_LINK_EXCLUDE_SEL = 'div.letterforms-chirp, [data-testid="twee
     const set = types instanceof Set ? types : new Set(types);
     if (set.has('repost')) hiddenRepostIds.clear();
     if (set.has('promoted')) hiddenPromotedIds.clear();
+    let precollapseChanged = false;
+    for (const [idx, type] of precollapsedRows) {
+      if (set.has(type)) {
+        precollapsedRows.delete(idx);
+        precollapseChanged = true;
+      }
+    }
+    if (precollapseChanged) syncPrecollapseStyle();
     for (const el of document.querySelectorAll('[data-bf-hidden]')) {
       if (set.has(el.dataset.bfHidden)) {
         delete el.dataset.bfHidden;
@@ -261,30 +308,42 @@ const USER_CONTENT_LINK_EXCLUDE_SEL = 'div.letterforms-chirp, [data-testid="twee
   // for every clean cell on every tick.
   // Attribute-only writes: the shared observer watches childList only,
   // so this can never loop.
+  function clearAdRecheck(cell) {
+    const timer = adRecheckScheduled.get(cell);
+    if (timer) clearTimeout(timer);
+    adRecheckScheduled.delete(cell);
+  }
+
   function runDeferredAdRecheck(cell) {
     if (!cell?.isConnected) return false;
     const active = getSettings();
     if (!active.enabled || !active.hidePromotedPosts) return true;
-    const promoted = isPromotedCell(cell, '', true);
+    const sig = cell.dataset.bfCellSig || '';
+    const promoted = isPromotedCell(cell, sig, true);
     syncPromotedHidden(cell, promoted);
+    if (syncPrecollapseRow(cell)) syncPrecollapseStyle();
     return promoted;
   }
 
   function scheduleAdRecheck(cell) {
     if (!cell || adRecheckScheduled.has(cell)) return;
-    adRecheckScheduled.add(cell);
-    setTimeout(() => {
-      if (!runDeferredAdRecheck(cell)) {
-        setTimeout(() => { runDeferredAdRecheck(cell); }, 290);
+    const timer1 = setTimeout(() => {
+      if (runDeferredAdRecheck(cell)) {
+        adRecheckScheduled.set(cell, 0);
+        return;
       }
+      const timer2 = setTimeout(() => {
+        adRecheckScheduled.set(cell, 0);
+        runDeferredAdRecheck(cell);
+      }, 290);
+      adRecheckScheduled.set(cell, timer2);
     }, 60);
+    adRecheckScheduled.set(cell, timer1);
   }
 
-  // Inner stamps live on descendants, not the cell, so the cell-level
-  // signature cleanup cannot see them. When React recycles a cell for a
-  // new tweet, sweep them before re-tagging or the new tweet inherits
-  // the previous tweet's hidden analytics box / grok marks / expanded
-  // state (M18). Runs only on cell-signature change.
+  // Inner stamps live on descendants, not the cell, so cell-signature cleanup
+  // misses them. Sweep descendants on cell recycle so a new tweet never inherits
+  // stale analytics, Grok, or expanded marks. Runs only on cell-signature change.
   function sweepInnerStamps(cell) {
     for (const el of cell.querySelectorAll('[data-bf-hidden="analytics-upsell"], [data-bf-post-grok], [data-bf-auto-expanded]')) {
       delete el.dataset.bfHidden;
@@ -345,7 +404,7 @@ const USER_CONTENT_LINK_EXCLUDE_SEL = 'div.letterforms-chirp, [data-testid="twee
     const cached = promotedCellCache.get(conv);
     if (cached && cached.sig === promoSig) return cached.result;
 
-    // Strict structural ad signals only — never run text regex on DM preview text or sender names
+    // Strict structural ad signals only. Never run text regex on DM preview text or sender names.
     const result = Boolean(conv.querySelector(`[data-testid="placementTracking"], [data-testid*="promoted" i], ${PROMOTED_SIGNAL_SEL}`));
     promotedCellCache.set(conv, { sig: promoSig, result });
     return result;
@@ -419,9 +478,9 @@ const USER_CONTENT_LINK_EXCLUDE_SEL = 'div.letterforms-chirp, [data-testid="twee
     return (svg.getAttribute('data-icon') || use?.getAttribute('href') || use?.getAttribute('xlink:href') || '').toLowerCase();
   }
 
-  // Repost/Pinned/Community icons live in the tweet's top social-context
-  // header — never grab the first <svg> anywhere in the article (action
-  // bar icons would win). Fallback: first non-action svg before User-Name.
+  // Repost, pinned, and community icons live in the tweet's top social-context
+  // header; never grab the first <svg> anywhere in the article, or action-bar
+  // icons win. Fall back to the first non-action svg before User-Name.
   function getSocialContextSvg(tweet) {
     const ctx = tweet.querySelector(SELECTORS.socialContext);
     if (ctx) return ctx.querySelector('svg');
@@ -508,9 +567,9 @@ const USER_CONTENT_LINK_EXCLUDE_SEL = 'div.letterforms-chirp, [data-testid="twee
     return false;
   }
 
-  // End condition for Discover / More-from-author runs: a separator-only
-  // cell or a real thread reply (avatar connector line) means the thread
-  // resumes below the block — never hide it as part of Discover More.
+  // End condition for Discover and More-from-author runs: a separator-only cell
+  // or a real thread reply (avatar connector line) means the thread resumes
+  // below the block, so never hide it as part of Discover More.
   function isDiscoverEndCell(cell) {
     const tweet = cell.querySelector(SELECTORS.tweet);
     if (tweet) return isReplyToPreviousTweet(tweet);
@@ -587,10 +646,9 @@ const USER_CONTENT_LINK_EXCLUDE_SEL = 'div.letterforms-chirp, [data-testid="twee
     }
 
     if (active.feedMode === 'auto-following' && !manualForYouSelected && !autoSwitchedThisVisit && followingTab) {
-      // Latch only after aria-selected confirms the switch (L24): an
-      // ignored click retries on later ticks (bounded) instead of
-      // silently disabling auto-Following. The click handler that sets
-      // manualForYouSelected still wins immediately on a manual tap.
+      // Latch only after aria-selected confirms the switch: an ignored click
+      // retries on later ticks (capped) instead of disabling auto-Following.
+      // The click handler setting manualForYouSelected still wins on a manual tap.
       if (followingTab.getAttribute('aria-selected') === 'true') {
         autoSwitchedThisVisit = true;
       } else if (autoSwitchClickAttempts < 3) {
@@ -661,8 +719,12 @@ const USER_CONTENT_LINK_EXCLUDE_SEL = 'div.letterforms-chirp, [data-testid="twee
 
   function tagCellGrokAndExpand(cell, needPostGrok, needAutoExpand) {
     if (needPostGrok) {
-      for (const el of cell.querySelectorAll('button:has(svg[data-icon*="grok" i], use[href*="grok" i]), [data-testid*="grok" i]')) {
-        if (el.dataset.bfPostGrok !== 'true') el.dataset.bfPostGrok = 'true';
+      // Article Grok controls are hidden in pure CSS; only stamp non-article
+      // Grok elements inside li[data-index] without running :has() in JS.
+      for (const node of cell.querySelectorAll('svg[data-icon*="grok" i], use[href*="grok" i], [data-testid*="grok" i]')) {
+        if (node.closest('article')) continue;
+        const el = node.matches('[data-testid*="grok" i]') ? node : node.closest('button');
+        if (el && cell.contains(el) && el.dataset.bfPostGrok !== 'true') el.dataset.bfPostGrok = 'true';
       }
     }
     if (needAutoExpand) {
@@ -677,8 +739,8 @@ const USER_CONTENT_LINK_EXCLUDE_SEL = 'div.letterforms-chirp, [data-testid="twee
             !btn.closest('a, [role="group"], [data-slot="embedded-tweet-frame"], [data-testid="card.wrapper"]')
           );
           const candidate = buttons.length ? buttons[buttons.length - 1] : null;
-          // Only click when the button is the final element at the end of
-          // the truncated text block — never inline chips/translate buttons.
+          // Click only when the button sits at the end of the truncated text
+          // block, never inline chips or translate buttons.
           const lastEl = textBox.lastElementChild;
           if (candidate && lastEl && (lastEl === candidate || lastEl.contains(candidate))) {
             showMore = candidate;
@@ -720,10 +782,9 @@ const USER_CONTENT_LINK_EXCLUDE_SEL = 'div.letterforms-chirp, [data-testid="twee
 
   // === SECTION: Sensitive Media (xweb-native) ===
 
-  // Returns 'filter' (element itself is blurred), 'backdrop' (blur-cover
-  // overlay using backdrop-filter), or '' — inline style first (cheap),
-  // computed style only as fallback. Reads happen in the collect phase;
-  // all attribute writes happen afterwards (no layout thrash).
+  // Returns 'filter' (blurred element), 'backdrop' (backdrop-filter cover),
+  // or ''. Checks cheap inline style first, then computed style as fallback.
+  // Reads run in collect phase; writes happen later to prevent layout thrash.
   function blurKindOf(el) {
     const inline = el.getAttribute('style') || '';
     if (/blur\(/i.test(inline)) return 'filter';
@@ -809,7 +870,7 @@ const USER_CONTENT_LINK_EXCLUDE_SEL = 'div.letterforms-chirp, [data-testid="twee
   // Stamp the numeric span inside /following, /followers, and
   // /verified_followers links so CSS never needs fragile child-depth
   // selectors. New markup depth just works; styles.css hides the stamp.
-  function tagFollowerMetricCounts(changedCells = null) {
+  function tagFollowerMetricCounts(changedCells = null, includePortals = true) {
     const roots = new Set();
     if (Array.isArray(changedCells)) {
       // Incremental tick: scan changed cells plus the profile header's metric
@@ -829,11 +890,13 @@ const USER_CONTENT_LINK_EXCLUDE_SEL = 'div.letterforms-chirp, [data-testid="twee
       const main = document.querySelector(SELECTORS.primaryCol);
       if (main) roots.add(main);
     }
-    // Portals/#layers are always scanned (small subtrees): profile hover
-    // cards render there, outside the changed timeline cells.
-    const layers = document.getElementById('layers');
-    if (layers) roots.add(layers);
-    for (const portal of document.querySelectorAll('[data-base-ui-portal]')) roots.add(portal);
+    // Portals/#layers hold profile hover cards; scan only on full ticks or
+    // when portal/menu mutations occurred to skip work during timeline scroll.
+    if (includePortals) {
+      const layers = document.getElementById('layers');
+      if (layers) roots.add(layers);
+      for (const portal of document.querySelectorAll('[data-base-ui-portal]')) roots.add(portal);
+    }
 
     const links = new Set();
     for (const root of roots) {
@@ -866,7 +929,7 @@ const USER_CONTENT_LINK_EXCLUDE_SEL = 'div.letterforms-chirp, [data-testid="twee
 
   // === SECTION: Timeline Classification ===
 
-  function classifyTimelineCells(changedCells = null, checkDm = true) {
+  function classifyTimelineCells(changedCells = null, checkDm = true, includePortals = !Array.isArray(changedCells)) {
     const active = getSettings();
     if (!active.enabled) return;
 
@@ -891,6 +954,15 @@ const USER_CONTENT_LINK_EXCLUDE_SEL = 'div.letterforms-chirp, [data-testid="twee
     ) return;
 
     const primary = document.querySelector(SELECTORS.primaryCol);
+    const ul = primary ? primary.querySelector('section ul') : null;
+    let precollapseChanged = false;
+    if (ul !== precollapsedUl) {
+      if (precollapsedRows.size > 0) {
+        precollapsedRows.clear();
+        precollapseChanged = true;
+      }
+      precollapsedUl = ul;
+    }
     const incremental = Array.isArray(changedCells);
     const nonTweetFlags = { needUpgrade, needAnalyticsUpsell, needCreatorSub, needInlineComposer };
 
@@ -900,7 +972,7 @@ const USER_CONTENT_LINK_EXCLUDE_SEL = 'div.letterforms-chirp, [data-testid="twee
         : (primary ? [primary] : []);
       if (roots.length) tagSensitiveMediaInScope(roots);
     }
-    if (needFollowerCounts) tagFollowerMetricCounts(incremental ? changedCells : null);
+    if (needFollowerCounts) tagFollowerMetricCounts(incremental ? changedCells : null, includePortals);
 
     if (primary) {
       const hasSequential = needReposts || needDiscover || needSuggestions;
@@ -932,9 +1004,8 @@ const USER_CONTENT_LINK_EXCLUDE_SEL = 'div.letterforms-chirp, [data-testid="twee
         }
       } else {
         cells = L.collectCellsInRoot(primary, SELECTORS.modalCell);
-        // Sequential detectors (repost threads, suggestions, Discover
-        // More) depend on neighbor order — sort recycled rows by their
-        // numeric index instead of trusting DOM order.
+        // Sequential detectors (repost threads, suggestions, Discover More) rely on
+        // neighbor order, so sort recycled rows by numeric index, not DOM order.
         if (hasSequential) cells = sortCellsVisualOrder(cells);
       }
 
@@ -1008,12 +1079,16 @@ const USER_CONTENT_LINK_EXCLUDE_SEL = 'div.letterforms-chirp, [data-testid="twee
               delete cell.dataset.bfRepostOpen;
               delete cell.dataset.bfDiscoverMode;
               sweepInnerStamps(cell);
-              adRecheckScheduled.delete(cell);
+              clearAdRecheck(cell);
             }
             if (needReposts && hidPrevRepost && cell.querySelector('[role="separator"]')) {
               cell.dataset.bfHidden = 'repost';
               cell.dataset.bfRepostOpen = '1';
               continue;
+            }
+            if (cell.dataset.bfRepostOpen === '1' || cell.dataset.bfHidden === 'repost') {
+              delete cell.dataset.bfHidden;
+              delete cell.dataset.bfRepostOpen;
             }
             // Empty separator cells exit here, before the Discover block:
             // they still end a Discover run so replies below stay visible.
@@ -1036,7 +1111,7 @@ const USER_CONTENT_LINK_EXCLUDE_SEL = 'div.letterforms-chirp, [data-testid="twee
           delete cell.dataset.bfDiscoverMode;
           sweepInnerStamps(cell);
           // New tweet in this recycled cell: allow one fresh ad re-check.
-          adRecheckScheduled.delete(cell);
+          clearAdRecheck(cell);
         }
 
         if (cell.dataset.bfChecked !== '1') {
@@ -1112,12 +1187,21 @@ const USER_CONTENT_LINK_EXCLUDE_SEL = 'div.letterforms-chirp, [data-testid="twee
               }
             }
             if (foundHeadingOffset > 0) {
-              for (let k = i - foundHeadingOffset; k <= i; k++) {
-                cells[k].dataset.bfHidden = 'discover';
-                cells[k].dataset.bfDiscoverMode = k === i ? 'author-end' : 'author-start';
+              let crossedBoundary = false;
+              for (let k = i - foundHeadingOffset + 1; k < i; k++) {
+                if (isDiscoverEndCell(cells[k])) {
+                  crossedBoundary = true;
+                  break;
+                }
               }
-              inAuthorMore = false;
-              continue;
+              if (!crossedBoundary) {
+                for (let k = i - foundHeadingOffset; k <= i; k++) {
+                  cells[k].dataset.bfHidden = 'discover';
+                  cells[k].dataset.bfDiscoverMode = k === i ? 'author-end' : 'author-start';
+                }
+                inAuthorMore = false;
+                continue;
+              }
             }
           }
 
@@ -1235,7 +1319,11 @@ const USER_CONTENT_LINK_EXCLUDE_SEL = 'div.letterforms-chirp, [data-testid="twee
           delete cell.dataset.bfHidden;
         }
       }
+      for (const cell of cells) {
+        if (syncPrecollapseRow(cell)) precollapseChanged = true;
+      }
     }
+    if (precollapseChanged) syncPrecollapseStyle();
 
     if (needPromoted) {
       if (incremental) {
@@ -1260,8 +1348,8 @@ const USER_CONTENT_LINK_EXCLUDE_SEL = 'div.letterforms-chirp, [data-testid="twee
         const dmDockBtn = document.querySelector(SELECTORS.chatDrawer);
         if (DM_ROUTE_RE.test(location.pathname) || dmDockBtn) {
           const dmRoots = [];
-          if (DM_ROUTE_RE.test(location.pathname) && primary) dmRoots.push(primary);
           if (dmDockBtn && document.querySelector('[data-testid="conversation"]')) dmRoots.push(document.body);
+          else if (DM_ROUTE_RE.test(location.pathname) && primary) dmRoots.push(primary);
           for (const rootEl of dmRoots) {
             for (const conv of rootEl.querySelectorAll('[data-testid="conversation"]')) {
               syncPromotedHidden(conv.closest(SELECTORS.cell) || conv, isPromotedConversation(conv));
