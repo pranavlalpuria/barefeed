@@ -56,7 +56,8 @@
       ],
       "js": [
         "url-cleaner.js",
-        "clipboard-main.js"
+        "clipboard-main.js",
+        "virtualizer-main.js"
       ],
       "run_at": "document_start",
       "world": "MAIN"

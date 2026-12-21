@@ -56,51 +56,15 @@ const USER_CONTENT_LINK_EXCLUDE_SEL = 'div.letterforms-chirp, [data-testid="twee
   const repostTweetCache = new WeakMap();
   const adRecheckScheduled = new WeakMap();
   const MAX_HIDDEN_ID_CACHE = 400;
-  const MAX_PRECOLLAPSE_ROWS = 160;
+  const VIRTUALIZER_SYNC_EVENT = 'bf:sync-virtualizer-rows';
   const hiddenRepostIds = new Set();
   const hiddenPromotedIds = new Set();
-  const PRECOLLAPSE_STYLE_ID = 'bf-precollapse-rows';
-  let precollapsedUl = null;
-  const precollapsedRows = new Map();
-  let precollapseStyleText = '';
 
-  function syncPrecollapseStyle() {
-    const indices = Array.from(precollapsedRows.keys()).sort((a, b) => Number(a) - Number(b));
-    const css = indices.length
-      ? `${indices.map((idx) => `html[data-bf-enabled="true"] main section ul > li[data-index="${idx}"]`).join(',\n')} {\n  height: 1px !important;\n  min-height: 0 !important;\n  margin-block: 0 !important;\n  padding-block: 0 !important;\n  border-block-width: 0 !important;\n  overflow: hidden !important;\n  overflow-anchor: none !important;\n  opacity: 0 !important;\n  pointer-events: none !important;\n}`
-      : '';
-    const existing = document.getElementById(PRECOLLAPSE_STYLE_ID);
-    if (css === precollapseStyleText && (!css || existing)) return;
-    precollapseStyleText = css;
-    if (!css) {
-      existing?.remove();
-      return;
-    }
-    const styleEl = existing || document.createElement('style');
-    if (!existing) {
-      styleEl.id = PRECOLLAPSE_STYLE_ID;
-      (document.head || document.documentElement).appendChild(styleEl);
-    }
-    styleEl.textContent = css;
-  }
-
-  function syncPrecollapseRow(cell) {
-    if (!precollapsedUl || cell?.parentElement !== precollapsedUl) return false;
-    const idx = cell.dataset.index || '';
-    if (!/^\d+$/.test(idx)) return false;
-    const hidden = cell.dataset.bfHidden;
-    if (hidden) {
-      const same = precollapsedRows.get(idx) === hidden;
-      if (precollapsedRows.has(idx)) precollapsedRows.delete(idx);
-      precollapsedRows.set(idx, hidden);
-      if (same) return false;
-      if (precollapsedRows.size > MAX_PRECOLLAPSE_ROWS) {
-        const oldest = precollapsedRows.keys().next().value;
-        precollapsedRows.delete(oldest);
-      }
-      return true;
-    }
-    return precollapsedRows.delete(idx);
+  function notifyVirtualizerSync() {
+    try {
+      if (typeof Event !== 'function') return;
+      document.dispatchEvent(new Event(VIRTUALIZER_SYNC_EVENT));
+    } catch {}
   }
 
   function rememberHiddenId(cache, key) {
@@ -185,9 +149,6 @@ const USER_CONTENT_LINK_EXCLUDE_SEL = 'div.letterforms-chirp, [data-testid="twee
 
   function handleRouteChange(prevPathname) {
     lastSkippedProfilePath = '';
-    precollapsedRows.clear();
-    precollapsedUl = null;
-    syncPrecollapseStyle();
     if (prevPathname && !HOME_ROUTE_RE.test(prevPathname) && HOME_ROUTE_RE.test(location.pathname)) {
       autoSwitchedThisVisit = false;
       followingOnlyBounced = false;
@@ -205,22 +166,17 @@ const USER_CONTENT_LINK_EXCLUDE_SEL = 'div.letterforms-chirp, [data-testid="twee
     const set = types instanceof Set ? types : new Set(types);
     if (set.has('repost')) hiddenRepostIds.clear();
     if (set.has('promoted')) hiddenPromotedIds.clear();
-    let precollapseChanged = false;
-    for (const [idx, type] of precollapsedRows) {
-      if (set.has(type)) {
-        precollapsedRows.delete(idx);
-        precollapseChanged = true;
-      }
-    }
-    if (precollapseChanged) syncPrecollapseStyle();
+    let clearedDom = false;
     for (const el of document.querySelectorAll('[data-bf-hidden]')) {
       if (set.has(el.dataset.bfHidden)) {
         delete el.dataset.bfHidden;
         delete el.dataset.bfSugEnd;
         delete el.dataset.bfRepostOpen;
         delete el.dataset.bfDiscoverMode;
+        clearedDom = true;
       }
     }
+    if (clearedDom || set.has('promoted')) notifyVirtualizerSync();
   }
 
   function clearSensitiveStamps() {
@@ -321,7 +277,7 @@ const USER_CONTENT_LINK_EXCLUDE_SEL = 'div.letterforms-chirp, [data-testid="twee
     const sig = cell.dataset.bfCellSig || '';
     const promoted = isPromotedCell(cell, sig, true);
     syncPromotedHidden(cell, promoted);
-    if (syncPrecollapseRow(cell)) syncPrecollapseStyle();
+    notifyVirtualizerSync();
     return promoted;
   }
 
@@ -954,17 +910,23 @@ const USER_CONTENT_LINK_EXCLUDE_SEL = 'div.letterforms-chirp, [data-testid="twee
     ) return;
 
     const primary = document.querySelector(SELECTORS.primaryCol);
-    const ul = primary ? primary.querySelector('section ul') : null;
-    let precollapseChanged = false;
-    if (ul !== precollapsedUl) {
-      if (precollapsedRows.size > 0) {
-        precollapsedRows.clear();
-        precollapseChanged = true;
-      }
-      precollapsedUl = ul;
-    }
     const incremental = Array.isArray(changedCells);
     const nonTweetFlags = { needUpgrade, needAnalyticsUpsell, needCreatorSub, needInlineComposer };
+
+    if (needInlineComposer && primary && !incremental) {
+      for (const box of primary.querySelectorAll('div[data-media-upload-dropzone]')) {
+        if (!box.closest('article, ul > li[data-index]') && !box.querySelector('article') && box.dataset.bfHidden !== 'inline-composer') {
+          box.dataset.bfHidden = 'inline-composer';
+        }
+      }
+      for (const area of primary.querySelectorAll('[data-testid="tweetTextarea_0"]')) {
+        if (area.closest('article, ul > li[data-index]')) continue;
+        const topBox = area.closest('main > div > div');
+        if (topBox && !topBox.querySelector('article') && topBox.dataset.bfHidden !== 'inline-composer') {
+          topBox.dataset.bfHidden = 'inline-composer';
+        }
+      }
+    }
 
     if (needSensitive) {
       const roots = incremental && changedCells
@@ -1337,11 +1299,8 @@ const USER_CONTENT_LINK_EXCLUDE_SEL = 'div.letterforms-chirp, [data-testid="twee
           delete cell.dataset.bfHidden;
         }
       }
-      for (const cell of cells) {
-        if (syncPrecollapseRow(cell)) precollapseChanged = true;
-      }
     }
-    if (precollapseChanged) syncPrecollapseStyle();
+    notifyVirtualizerSync();
 
     if (needPromoted) {
       if (incremental) {

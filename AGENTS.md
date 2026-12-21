@@ -14,6 +14,7 @@ Read only the files needed for your task. Keep this map updated whenever modules
 - `zoom.js`. Trackpad, wheel, mouse-drag, and touch zoom with lazy HD overlay upgrades (`BarefeedZoom`), loaded before `content.js`.
 - `content.js`. Core X.com engine: root attribute sync at `document_start`, single `MutationObserver` (`onDomTick`), link unshortening, and live cleanup.
 - `clipboard-main.js`. Approved `MAIN`-world helper that strips tracking parameters on clipboard copy using `BarefeedUrlCleaner`. Do not expand without explicit approval.
+- `virtualizer-main.js`. Approved `MAIN`-world per-`<ul>` helper for frame-0 promoted detection via React fiber props and synchronous virtualizer height cache sync (`bf:sync-virtualizer-rows`). Fails silently if internals change; Isolated World remains the fallback. Do not expand without explicit approval.
 - `background.js`. MV3 service worker for toolbar badge state and the `toggle-barefeed` command.
 - `theme-init.js`. Synchronous `<head>` script that sets `data-theme` before first paint under MV3 CSP.
 - `popup.html`. Popup markup linking `popup.css` and loading `theme-init.js`, `schema.js`, `popup-ui.js`, `popup-effects.js`, `popup-tools.js`, and `popup.js`.
@@ -49,7 +50,7 @@ Read only the files needed for your task. Keep this map updated whenever modules
 
 ## 4. X.com performance and zero-jank rules
 
-- **One shared DOM watcher.** Never create separate `MutationObserver` instances per feature or poll with `setInterval`. Route DOM work through the single `domObserver` and `requestAnimationFrame` (`onDomTick`) pipeline, and never scan the whole page with `document.querySelectorAll` on every mutation.
+- **One shared DOM watcher.** Never create separate `MutationObserver` instances per feature or poll with `setInterval`. Route DOM work through the single `domObserver` and `requestAnimationFrame` (`onDomTick`) pipeline (except `virtualizer-main.js`'s per-`<ul>` `childList` observer for synchronous timeline-row height sync), and never scan the whole page with `document.querySelectorAll` on every mutation.
 - **Zero cost for turned-off features.** If a setting is OFF, skip its detector completely.
 - **Cheapest checks first.** Exit early on tag names, attributes, or links before inspecting deeper nodes.
 - **Recycle-safe caching.** Track processed nodes with `WeakMap`, `WeakSet`, or lightweight `data-bf-cell-sig` stamps so virtualized rows are not re-evaluated repeatedly during scroll.
@@ -79,7 +80,7 @@ Every feature must obey the ON, OFF, and Navigate contract with zero page reload
 ## 7. Safari and cross-browser MV3 compatibility
 
 - Use `BarefeedSchema.extApi` (`browser ?? chrome`) with capability guards across Chromium and Safari. Never call Chrome-only APIs without a guard or fallback.
-- Keep `manifest.json` permissions minimal, Isolated World execution as default (except `clipboard-main.js`), and zero external scripts, fonts, or CDNs.
+- Keep `manifest.json` permissions minimal, Isolated World execution as default (except `clipboard-main.js` and `virtualizer-main.js`), and zero external scripts, fonts, or CDNs.
 - Verify popup sizing (`400px` by `600px`), scrolling, and CSS selectors in both Chrome and Safari (for example, no `>` combinator inside `:is()` or `:where()`).
 
 ## 8. Code simplicity and pre-finish checks

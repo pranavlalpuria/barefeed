@@ -1081,17 +1081,15 @@
 
   function cleanupFeatureArtifacts(active) {
     const activeRoute = document.documentElement?.getAttribute('data-bf-route') || getRouteName(location.pathname);
-    const onHome = activeRoute === 'home';
-    const onStatus = activeRoute === 'status';
     const hiddenToClear = [];
     if (!active.enabled || !active.hidePromotedPosts) hiddenToClear.push('promoted');
     if (!active.enabled || !active.hideTopicsToFollow) hiddenToClear.push('suggestion');
-    if (!active.enabled || !active.hideDiscoverMore || !onStatus) hiddenToClear.push('discover');
-    if (!active.enabled || !active.hideHomeReposts || !onHome) hiddenToClear.push('repost');
+    if (!active.enabled || !active.hideDiscoverMore) hiddenToClear.push('discover');
+    if (!active.enabled || !active.hideHomeReposts) hiddenToClear.push('repost');
     if (!active.enabled || (!active.hideUpgradeNags && !active.hideVerifiedNags)) hiddenToClear.push('upgrade');
     if (!active.enabled || (!active.hideUpgradeNags && !active.hideAnalyticsUpsells)) hiddenToClear.push('analytics-upsell');
     if (!active.enabled || (!active.hideUpgradeNags && !active.hideCreatorSubs)) hiddenToClear.push('creator-sub');
-    if (!active.enabled || !active.hideInlineComposer || !onHome) hiddenToClear.push('inline-composer');
+    if (!active.enabled || !active.hideInlineComposer) hiddenToClear.push('inline-composer');
     if (hiddenToClear.length > 0) TL.clearHiddenByType(hiddenToClear);
 
     if (!active.enabled || !active.hidePostGrok) {
@@ -2065,7 +2063,9 @@
   S.getSettings().then((loaded) => {
     // Never let a slow initial load overwrite settings updated by broadcast.
     if (settingsUpdateSeq !== startupSettingsSeq) return;
+    const matchesCache = Boolean(cached) && sameSettingVal(settings, loaded);
     settings = loaded;
+    if (matchesCache) return;
     writeLocalCache(settings);
     markAllDirty(true);
     applySettingsToRoot();
@@ -2166,10 +2166,9 @@
 
   S.onSettingsChanged((next) => applySettingsUpdate(next));
 
-  if (document.readyState === 'loading') {
+  if (settings.enabled) startObserver();
+  else if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', startObserver, { once: true });
-  } else {
-    startObserver();
   }
   window.addEventListener('load', () => {
     if (settings.enabled && document.documentElement?.getAttribute('data-bf-enabled') !== 'true') {
