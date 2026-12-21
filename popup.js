@@ -10,12 +10,12 @@
 
   const LINKS = Object.freeze({
     xProfile: 'https://x.com/pranavlalpuria',
-    github: '',          // Add once repo is public
+    github: 'https://github.com/pranavlalpuria/barefeed',
     chromeWebStore: '',  // Add once CWS listing is live
     appStore: '',        // Add if/when Safari App Store listing is live
-    buyMeACoffee: '',    // Add once Buy Me a Coffee page is live
+    buyMeACoffee: 'https://buymeacoffee.com/pranavlalpuria',
     changelog: '',       // e.g. https://github.com/pranavlalpuria/barefeed/blob/main/CHANGELOG.md
-    privacy: ''          // e.g. https://github.com/pranavlalpuria/barefeed/blob/main/PRIVACY.md
+    privacy: 'https://github.com/pranavlalpuria/barefeed/blob/main/PRIVACY.md'
   });
 
   const SHARE_X_INDEX_KEY = 'bf_share_x_idx_v1';
