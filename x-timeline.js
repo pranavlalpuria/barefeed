@@ -55,6 +55,10 @@ const USER_CONTENT_LINK_EXCLUDE_SEL = 'div.letterforms-chirp, [data-testid="twee
   const promotedCellCache = new WeakMap();
   const repostTweetCache = new WeakMap();
   const adRecheckScheduled = new WeakMap();
+  const pendingAdRechecks1 = new Set();
+  const pendingAdRechecks2 = new Set();
+  let adRecheckTimer1 = 0;
+  let adRecheckTimer2 = 0;
   const MAX_HIDDEN_ID_CACHE = 400;
   const VIRTUALIZER_SYNC_EVENT = 'bf:sync-virtualizer-rows';
   const hiddenRepostIds = new Set();
@@ -177,6 +181,12 @@ const USER_CONTENT_LINK_EXCLUDE_SEL = 'div.letterforms-chirp, [data-testid="twee
       }
     }
     if (clearedDom || set.has('promoted')) notifyVirtualizerSync();
+    if (set.has('promoted')) {
+      pendingAdRechecks1.clear();
+      pendingAdRechecks2.clear();
+      if (adRecheckTimer1) { clearTimeout(adRecheckTimer1); adRecheckTimer1 = 0; }
+      if (adRecheckTimer2) { clearTimeout(adRecheckTimer2); adRecheckTimer2 = 0; }
+    }
   }
 
   function clearSensitiveStamps() {
@@ -248,53 +258,73 @@ const USER_CONTENT_LINK_EXCLUDE_SEL = 'div.letterforms-chirp, [data-testid="twee
   }
 
   function syncPromotedHidden(target, isPromoted) {
-    if (target.dataset.bfHidden && target.dataset.bfHidden !== 'promoted') return;
+    if (target.dataset.bfHidden && target.dataset.bfHidden !== 'promoted') return false;
     if (isPromoted) {
-      if (target.dataset.bfHidden !== 'promoted') target.dataset.bfHidden = 'promoted';
-    } else if (target.dataset.bfHidden === 'promoted') {
-      delete target.dataset.bfHidden;
+      if (target.dataset.bfHidden !== 'promoted') {
+        target.dataset.bfHidden = 'promoted';
+        return true;
+      }
+      return false;
     }
+    if (target.dataset.bfHidden === 'promoted') {
+      delete target.dataset.bfHidden;
+      return true;
+    }
+    return false;
   }
 
   // xweb sometimes injects the ad label / twclid link a beat after mount,
-  // without changing tag counts. One-shot deferred re-check (~350ms) per
-  // newly inspected cell, forcing a fresh computation past the cache.
-  // The cell stays in adRecheckScheduled after firing (cleared only when
-  // its cell signature changes) so full passes cannot re-arm the timer
-  // for every clean cell on every tick.
-  // Attribute-only writes: the shared observer watches childList only,
-  // so this can never loop.
+  // without changing tag counts. Coalesced deferred re-checks (~60ms and
+  // ~350ms) per newly inspected cell force a fresh computation past the cache
+  // using two shared timers instead of two setTimeouts per tweet.
   function clearAdRecheck(cell) {
-    const timer = adRecheckScheduled.get(cell);
-    if (timer) clearTimeout(timer);
+    pendingAdRechecks1.delete(cell);
+    pendingAdRechecks2.delete(cell);
     adRecheckScheduled.delete(cell);
   }
 
-  function runDeferredAdRecheck(cell) {
-    if (!cell?.isConnected) return false;
+  function flushAdRechecks(queue, isFirstWave) {
     const active = getSettings();
-    if (!active.enabled || !active.hidePromotedPosts) return true;
-    const sig = cell.dataset.bfCellSig || '';
-    const promoted = isPromotedCell(cell, sig, true);
-    syncPromotedHidden(cell, promoted);
-    notifyVirtualizerSync();
-    return promoted;
+    if (!active.enabled || !active.hidePromotedPosts) {
+      queue.clear();
+      return;
+    }
+    const items = Array.from(queue);
+    queue.clear();
+    let changed = false;
+    for (const cell of items) {
+      if (!cell?.isConnected) {
+        adRecheckScheduled.delete(cell);
+        continue;
+      }
+      const sig = cell.dataset.bfCellSig || '';
+      const promoted = isPromotedCell(cell, sig, true);
+      if (syncPromotedHidden(cell, promoted)) changed = true;
+      if (isFirstWave && !promoted) {
+        pendingAdRechecks2.add(cell);
+      } else {
+        adRecheckScheduled.set(cell, 2);
+      }
+    }
+    if (changed) notifyVirtualizerSync();
+    if (isFirstWave && pendingAdRechecks2.size > 0 && !adRecheckTimer2) {
+      adRecheckTimer2 = setTimeout(() => {
+        adRecheckTimer2 = 0;
+        flushAdRechecks(pendingAdRechecks2, false);
+      }, 290);
+    }
   }
 
   function scheduleAdRecheck(cell) {
     if (!cell || adRecheckScheduled.has(cell)) return;
-    const timer1 = setTimeout(() => {
-      if (runDeferredAdRecheck(cell)) {
-        adRecheckScheduled.set(cell, 0);
-        return;
-      }
-      const timer2 = setTimeout(() => {
-        adRecheckScheduled.set(cell, 0);
-        runDeferredAdRecheck(cell);
-      }, 290);
-      adRecheckScheduled.set(cell, timer2);
-    }, 60);
-    adRecheckScheduled.set(cell, timer1);
+    adRecheckScheduled.set(cell, 1);
+    pendingAdRechecks1.add(cell);
+    if (!adRecheckTimer1) {
+      adRecheckTimer1 = setTimeout(() => {
+        adRecheckTimer1 = 0;
+        flushAdRechecks(pendingAdRechecks1, true);
+      }, 60);
+    }
   }
 
   // Inner stamps live on descendants, not the cell, so cell-signature cleanup
@@ -560,6 +590,14 @@ const USER_CONTENT_LINK_EXCLUDE_SEL = 'div.letterforms-chirp, [data-testid="twee
   // animates like a manual tap instead of cutting hard (compared frame
   // by frame in manual-vs-extension screen recordings). The flag lasts
   // a fixed window (refreshed by retry clicks) and always self-cleans.
+  function clearFeedSwitchingFlag() {
+    if (feedSwitchClearTimer) {
+      clearTimeout(feedSwitchClearTimer);
+      feedSwitchClearTimer = 0;
+    }
+    delete document.documentElement?.dataset?.bfFeedSwitching;
+  }
+
   function clickFeedTab(tab) {
     const root = document.documentElement;
     root.dataset.bfFeedSwitching = 'true';
@@ -753,19 +791,19 @@ const USER_CONTENT_LINK_EXCLUDE_SEL = 'div.letterforms-chirp, [data-testid="twee
   }
 
   function tagSensitiveMediaInScope(roots) {
-    const articles = [];
+    const articleSet = new Set();
     for (const root of roots || []) {
       if (!root) continue;
-      if (root.matches?.('article')) articles.push(root);
+      if (root.matches?.('article')) articleSet.add(root);
       if (typeof root.querySelectorAll === 'function') {
-        for (const article of root.querySelectorAll('article')) articles.push(article);
+        for (const article of root.querySelectorAll('article')) articleSet.add(article);
       }
     }
-    if (!articles.length) return;
+    if (!articleSet.size) return;
 
     // READ phase: plan stamps per article without writing attributes.
     const plans = [];
-    for (const article of articles) {
+    for (const article of articleSet) {
       const unblur = [];
       const overlays = new Set();
       for (const el of article.querySelectorAll('img, video, [style*="blur("], [style*="backdrop"]')) {
@@ -885,7 +923,7 @@ const USER_CONTENT_LINK_EXCLUDE_SEL = 'div.letterforms-chirp, [data-testid="twee
 
   // === SECTION: Timeline Classification ===
 
-  function classifyTimelineCells(changedCells = null, checkDm = true, includePortals = !Array.isArray(changedCells)) {
+  function classifyTimelineCells(changedCells = null, checkDm = true, includePortals = !Array.isArray(changedCells), isEarlyStamp = false) {
     const active = getSettings();
     if (!active.enabled) return;
 
@@ -912,6 +950,7 @@ const USER_CONTENT_LINK_EXCLUDE_SEL = 'div.letterforms-chirp, [data-testid="twee
     const primary = document.querySelector(SELECTORS.primaryCol);
     const incremental = Array.isArray(changedCells);
     const nonTweetFlags = { needUpgrade, needAnalyticsUpsell, needCreatorSub, needInlineComposer };
+    let didChangeHidden = false;
 
     if (needInlineComposer && primary && !incremental) {
       for (const box of primary.querySelectorAll('div[data-media-upload-dropzone]')) {
@@ -928,7 +967,7 @@ const USER_CONTENT_LINK_EXCLUDE_SEL = 'div.letterforms-chirp, [data-testid="twee
       }
     }
 
-    if (needSensitive) {
+    if (needSensitive && !isEarlyStamp) {
       const roots = incremental && changedCells
         ? changedCells.filter((c) => c.isConnected)
         : (primary ? [primary] : []);
@@ -972,6 +1011,10 @@ const USER_CONTENT_LINK_EXCLUDE_SEL = 'div.letterforms-chirp, [data-testid="twee
       }
 
       const allowStructuralSuggestions = !NON_SUGGESTION_ROUTE_RE.test(location.pathname);
+      const hiddenBefore = new Map();
+      for (let i = 0; i < cells.length; i++) {
+        hiddenBefore.set(cells[i], cells[i].dataset.bfHidden || '');
+      }
       let hidPrevRepost = false;
       let inSuggestion = false;
       let inDiscover = false;
@@ -1215,12 +1258,32 @@ const USER_CONTENT_LINK_EXCLUDE_SEL = 'div.letterforms-chirp, [data-testid="twee
 
           if (getHasTweet()) {
             const tweet = getTweet();
-            // Combined xweb Discover More row: an <h2> sits above the first
-            // <article> inside the same li[data-index] with no role="heading"
-            // or subtitle div[dir]. Skip thread replies and in-article <h2>s.
-            if (tweet && !isReplyToPreviousTweet(tweet)) {
+            // Combined xweb Discover More row: a standalone heading <h2> sits
+            // directly above the first <article> inside the same li[data-index]
+            // (no sibling subtitle/header controls). Skip thread replies and
+            // focal status tweets so organic status threads stay visible.
+            const isFocalStatus = Boolean(
+              cell.querySelector('a[href*="/analytics"]') &&
+              activeRoute === 'status' &&
+              location.pathname.includes('/status/') &&
+              cell.querySelector(`a[href*="${location.pathname}"]`)
+            );
+            if (tweet && !isFocalStatus && !isReplyToPreviousTweet(tweet)) {
               for (const h of cell.querySelectorAll('h2')) {
-                if (!h.closest(SELECTORS.tweet) && (h.compareDocumentPosition(tweet) & 4)) {
+                if (
+                  !h.closest(SELECTORS.tweet) &&
+                  !h.closest('header') &&
+                  !h.querySelector('a, button') &&
+                  (h.compareDocumentPosition(tweet) & 4)
+                ) {
+                  const hWrap = h.parentElement;
+                  const siblingTweetWrap = hWrap && hWrap !== cell ? hWrap.nextElementSibling : null;
+                  const looksStandaloneHeader = Boolean(
+                    !hWrap ||
+                    hWrap === cell ||
+                    (hWrap.children.length <= 2 && !hWrap.querySelector('a, button') && (!siblingTweetWrap || siblingTweetWrap.contains(tweet)))
+                  );
+                  if (!looksStandaloneHeader) continue;
                   inDiscover = true;
                   cell.dataset.bfHidden = 'discover';
                   cell.dataset.bfDiscoverMode = 'discover';
@@ -1299,8 +1362,16 @@ const USER_CONTENT_LINK_EXCLUDE_SEL = 'div.letterforms-chirp, [data-testid="twee
           delete cell.dataset.bfHidden;
         }
       }
+      for (const [cell, prev] of hiddenBefore) {
+        if ((cell.dataset.bfHidden || '') !== prev) {
+          didChangeHidden = true;
+          break;
+        }
+      }
     }
-    notifyVirtualizerSync();
+    // Notify on hidden-row transitions, or on full passes when promoted
+    // detection is active so virtualizer-main.js attaches to new <ul> lists.
+    if (didChangeHidden || (!incremental && needPromoted && primary)) notifyVirtualizerSync();
 
     if (needPromoted) {
       if (incremental) {
@@ -1345,6 +1416,7 @@ const USER_CONTENT_LINK_EXCLUDE_SEL = 'div.letterforms-chirp, [data-testid="twee
     clearHiddenByType,
     clearSensitiveStamps,
     clearMetricCounts,
+    clearFeedSwitchingFlag,
     setManualForYouSelected,
     handleRouteChange,
     resetAutoSwitch,
