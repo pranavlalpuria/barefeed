@@ -145,14 +145,6 @@
   let mainTabPillApi = null;
   let themePillApi = null;
   let presetPillApi = null;
-  const pillGroupApis = [];
-
-  function clearDynamicPillGroups() {
-    for (const item of pillGroupApis) {
-      item.destroy?.();
-    }
-    pillGroupApis.length = 0;
-  }
   let activeTabBindings = [];
   let customizedBindings = [];
   let quickEditRendered = false;
@@ -190,8 +182,12 @@
     if (mainTabPillApi) mainTabPillApi.snap();
     if (themePillApi) themePillApi.snap();
     if (presetPillApi) presetPillApi.snap();
-    for (const apiItem of pillGroupApis) {
-      if (apiItem.element.isConnected) apiItem.snap();
+    for (const list of [activeTabBindings, customizedBindings]) {
+      for (const b of list) {
+        if (typeof b.ctrl?.snap === 'function' && b.ctrl.element?.isConnected) {
+          b.ctrl.snap();
+        }
+      }
     }
   }
 
@@ -353,7 +349,7 @@
     stepSpring: (...args) => stepSpring(...args),
     getFeatureIcon: (key) => FEATURE_ICONS[key] || '',
     replaceSvgContent: (...args) => replaceSvgContent(...args),
-    onRegisterTabApi: (ctrlApi) => pillGroupApis.push(ctrlApi),
+    onRegisterTabApi: () => {},
     onSliderSweepChange: (sweeping) => { isSweepingSlider = sweeping; },
     showFeedback: (...args) => showFeedback(...args)
   });
@@ -423,8 +419,8 @@
   function getActiveSidebarCards() {
     if (!detectedSidebar?.items?.length) return [];
     const seen = new Set();
-    return detectedSidebar.items
-      .toSorted((a, b) => (a.order ?? 0) - (b.order ?? 0))
+    return [...detectedSidebar.items]
+      .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
       .filter((c) => !seen.has(c.key) && seen.add(c.key));
   }
 
@@ -1339,12 +1335,12 @@
     if (!detectedNav?.items?.length) return [];
     const seen = new Set();
     const orderList = Array.isArray(settings.navOrder) ? settings.navOrder : [];
-    const list = detectedNav.items
-      .toSorted((a, b) => (a.order ?? 0) - (b.order ?? 0))
+    const list = [...detectedNav.items]
+      .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
       .map((i) => (i.key === 'bookmarks' ? { ...i, key: 'history', label: 'History' } : i))
       .filter((i) => !seen.has(i.key) && seen.add(i.key));
     if (!orderList.length) return list;
-    return list.toSorted((a, b) => {
+    return [...list].sort((a, b) => {
       const ia = orderList.indexOf(a.key);
       const ib = orderList.indexOf(b.key);
       if (ia !== -1 && ib !== -1) return ia - ib;
@@ -1400,7 +1396,10 @@
       [next[idx], next[swapIdx]] = [next[swapIdx], next[idx]];
       onReorder(next);
       const scope = card.isConnected ? card : document;
-      const nextHandle = scope.querySelector(`${rowSelector}[data-key="${key}"] .quick-drag-handle`);
+      const escapedKey = typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
+        ? CSS.escape(key)
+        : key.replace(/["\\]/g, '\\$&');
+      const nextHandle = scope.querySelector(`${rowSelector}[data-key="${escapedKey}"] .quick-drag-handle`);
       if (nextHandle) nextHandle.focus();
     });
 
@@ -1566,8 +1565,8 @@
       resetOrderBtn.disabled = !(Array.isArray(settings.navOrder) && settings.navOrder.length > 0);
     }
     if (!card) return;
+    clearBindingList(navItemBindings);
     card.textContent = '';
-    navItemBindings = [];
 
     const items = getActiveNavItems();
     if (footerHint) footerHint.hidden = !items.length;
@@ -1614,7 +1613,6 @@
     if (!container) return;
 
     if (activeTab === 'cockpit') {
-      clearDynamicPillGroups();
       clearActiveTabBindings();
       container.textContent = '';
       container.style.display = 'none';
@@ -1633,7 +1631,6 @@
 
     if (cockpitPane) cockpitPane.hidden = true;
     container.style.display = 'block';
-    clearDynamicPillGroups();
     clearActiveTabBindings();
     container.textContent = '';
 
@@ -1689,7 +1686,6 @@
     tabWrap.style.display = 'none';
     tabContent.style.display = 'none';
     resultsEl.style.display = 'block';
-    clearDynamicPillGroups();
     clearActiveTabBindings();
     resultsEl.textContent = '';
     return { resultsEl, wasTabs: prevKind === 'tabs' };
@@ -2172,7 +2168,6 @@
   }
 
   let pendingSaves = 0;
-  let lastLocalSaveAt = 0;
   let lastSaveErrorToastAt = 0;
   // False until saved settings have loaded (see DOMContentLoaded below).
   // Guards every save path against persisting DEFAULT_SETTINGS during the
@@ -2182,7 +2177,6 @@
   function persistPopupSettings(nextSettings, alreadySanitized = false) {
     if (!settingsReady) return;
     pendingSaves += 1;
-    lastLocalSaveAt = Date.now();
     Promise.resolve(S.setSettings(nextSettings, alreadySanitized))
       .catch(() => {
         // setSettings now throws on a failed local write. Surface it (deduped
@@ -2195,7 +2189,6 @@
       })
       .finally(() => {
         pendingSaves = Math.max(0, pendingSaves - 1);
-        lastLocalSaveAt = Date.now();
       });
   }
 
@@ -2960,6 +2953,9 @@
       getSettings: () => settings,
       applyImportedSettings: (nextClean) => {
         settings = nextClean;
+        if (nextClean.activeMode === 'custom') {
+          writeCustomModeSnapshot(S.extractPresetSlice(nextClean));
+        }
         persistPopupSettings(settings, true);
         syncUI();
       },
@@ -3101,10 +3097,11 @@
     }
 
     S.onSettingsChanged((next) => {
-      if (pendingSaves > 0 || (Date.now() - lastLocalSaveAt) < 250) return;
-      if (JSON.stringify(next) === JSON.stringify(settings)) return;
+      if (pendingSaves > 0) return false;
+      if (JSON.stringify(next) === JSON.stringify(settings)) return true;
       settings = next;
       if (!isSweepingSlider) syncUI();
+      return true;
     });
 
     if (api?.storage?.onChanged) {
