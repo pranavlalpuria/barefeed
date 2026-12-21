@@ -101,6 +101,7 @@ try {
       if (command !== 'toggle-barefeed') return;
       const now = Date.now();
       if (now - lastCommandToggleAt < 250) return;
+      lastCommandToggleAt = now;
       const current = await S.getSettings();
       const sc = current.shortcut;
       if (!sc?.enabled) return;
@@ -112,7 +113,6 @@ try {
         (sc.code === 'KeyX' || (sc.key || '').toLowerCase() === 'x')
       );
       if (!isDefaultAltShiftX) return;
-      lastCommandToggleAt = now;
       let next;
       try {
         next = await S.setSettings({ ...current, enabled: !current.enabled });
