@@ -1251,6 +1251,24 @@ const USER_CONTENT_LINK_EXCLUDE_SEL = 'div.letterforms-chirp, [data-testid="twee
             }
           }
 
+          if (getHasTweet()) {
+            const tweet = getTweet();
+            // Combined xweb Discover More row: an <h2> sits above the first
+            // <article> inside the same li[data-index] with no role="heading"
+            // or subtitle div[dir]. Skip thread replies and in-article <h2>s.
+            if (tweet && !isReplyToPreviousTweet(tweet)) {
+              for (const h of cell.querySelectorAll('h2')) {
+                if (!h.closest(SELECTORS.tweet) && (h.compareDocumentPosition(tweet) & 4)) {
+                  inDiscover = true;
+                  cell.dataset.bfHidden = 'discover';
+                  cell.dataset.bfDiscoverMode = 'discover';
+                  break;
+                }
+              }
+              if (inDiscover) continue;
+            }
+          }
+
           if (cell.dataset.bfHidden === 'discover') {
             delete cell.dataset.bfHidden;
             delete cell.dataset.bfDiscoverMode;
