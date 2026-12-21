@@ -69,12 +69,18 @@
     for (let depth = 0; fiber && depth < MAX_FIBER_DEPTH; fiber = fiber.return, depth++) {
       if (fiber.stateNode === row) break;
       const memoized = fiber.memoizedProps;
-      const alternate = fiber.alternate?.memoizedProps;
-      for (const props of [memoized, alternate]) {
-        if (!props) continue;
-        if (props.promotion?.type !== 'promoted') continue;
-        const tweet = props.tweet;
+      if (memoized?.promotion?.type === 'promoted') {
+        const tweet = memoized.tweet;
         if (!statusId || !tweet || tweet.rest_id === statusId || (relayId && tweet.__id === relayId)) {
+          return true;
+        }
+      }
+      // Only trust alternate props when the tweet ID matches this row so a
+      // recycled organic row never inherits a previous promoted post's props.
+      const alternate = fiber.alternate?.memoizedProps;
+      if (alternate?.promotion?.type === 'promoted') {
+        const tweet = alternate.tweet;
+        if (statusId && tweet && (tweet.rest_id === statusId || (relayId && tweet.__id === relayId))) {
           return true;
         }
       }
@@ -82,9 +88,19 @@
     return false;
   }
 
+  function detachList(list) {
+    const state = listStates.get(list);
+    state?.observer?.disconnect();
+    listStates.delete(list);
+    activeLists.delete(list);
+  }
+
   function syncList(list) {
     try {
-      if (!list || !list.isConnected) return;
+      if (!list || !list.isConnected) {
+        if (list) detachList(list);
+        return;
+      }
       const state = listStates.get(list);
       if (!state) return;
 
@@ -179,12 +195,20 @@
   }
 
   function syncAllLists() {
-    for (const list of activeLists) {
+    if (!isEnabled()) {
+      for (const list of Array.from(activeLists)) {
+        detachList(list);
+      }
+      const remaining = document.querySelectorAll('li[data-bf-hidden="promoted"]');
+      for (let i = 0; i < remaining.length; i++) {
+        delete remaining[i].dataset.bfHidden;
+      }
+      return;
+    }
+
+    for (const list of Array.from(activeLists)) {
       if (!list.isConnected) {
-        const state = listStates.get(list);
-        state?.observer?.disconnect();
-        listStates.delete(list);
-        activeLists.delete(list);
+        detachList(list);
         continue;
       }
       syncList(list);
