@@ -53,15 +53,16 @@
     let pos = input.checked ? 1 : 0;
     let vel = 0;
     let goal = pos;
+    let cachedTravel = defaultTravel;
 
     function getTravel() {
       const w = root.clientWidth;
       return w > 0 ? Math.max(4, w - knobSize - pad * 2) : defaultTravel;
     }
 
-    function writeKnob(p, sx = 1, sy = 1) {
+    function writeKnob(p, sx = 1, sy = 1, travel = cachedTravel) {
       const clampedP = Math.max(-0.06, Math.min(1.06, p));
-      const x = pad + clampedP * getTravel();
+      const x = pad + clampedP * travel;
       track.style.setProperty('--t-x', `${x.toFixed(2)}px`);
       track.style.setProperty('--t-sx', sx.toFixed(3));
       track.style.setProperty('--t-sy', sy.toFixed(3));
@@ -69,13 +70,14 @@
 
     function runSpringTo(targetGoal) {
       goal = targetGoal;
+      cachedTravel = getTravel();
       cancelAnimationFrame(rafId);
       rafId = 0;
 
       if (host.prefersReducedMotion() || (Math.abs(goal - pos) <= 0.001 && Math.abs(vel) <= 0.01)) {
         pos = goal;
         vel = 0;
-        writeKnob(goal, 1, 1);
+        writeKnob(goal, 1, 1, cachedTravel);
         return;
       }
 
@@ -135,7 +137,8 @@
       lastMoveTime = performance.now();
       signedVelPx = 0;
       dragged = false;
-      if (!host.prefersReducedMotion()) writeKnob(pos, 1.07, 0.94);
+      cachedTravel = getTravel();
+      if (!host.prefersReducedMotion()) writeKnob(pos, 1.07, 0.94, cachedTravel);
       try { root.setPointerCapture(pointerId); } catch {}
     });
 
@@ -153,12 +156,12 @@
         dragged = true;
       }
       if (dragged) {
-        const travel = getTravel();
+        const travel = cachedTravel;
         const startPos = (input.checked ? 1 : 0) * travel;
         const nextPx = Math.max(0, Math.min(travel, startPos + dx));
         pos = nextPx / travel;
         const velNorm = Math.min(1, Math.abs(signedVelPx) / 600);
-        writeKnob(pos, 1.07 + velNorm * 0.11, 0.94 - velNorm * 0.04);
+        writeKnob(pos, 1.07 + velNorm * 0.11, 0.94 - velNorm * 0.04, travel);
       }
     });
 
