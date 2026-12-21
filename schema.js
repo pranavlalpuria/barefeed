@@ -999,15 +999,23 @@
     return Boolean(fallback);
   }
 
+  const MAX_BOOL_MAP_ENTRIES = 64;
+
   function sanitizeBoolMap(obj, fallback) {
     // Start from the fallback map so a partial/imported map cannot resurrect
     // default-hidden items just by omitting their keys.
-    const clean = { ...(fallback && typeof fallback === 'object' && !Array.isArray(fallback) ? fallback : {}) };
+    const safeFallback = fallback && typeof fallback === 'object' && !Array.isArray(fallback) ? fallback : {};
+    const clean = { ...safeFallback };
+    let count = Object.keys(clean).length;
     if (obj && typeof obj === 'object' && !Array.isArray(obj)) {
       for (const [k, v] of Object.entries(obj)) {
-        if (typeof k === 'string' && k.length > 0 && k.length <= 64) {
-          clean[k] = toStrictBool(v, Boolean(fallback?.[k]));
-        }
+        if (typeof k !== 'string' || k.length === 0 || k.length > 64) continue;
+        if (k === 'prototype' || k in Object.prototype) continue;
+        const alreadyIn = Object.prototype.hasOwnProperty.call(clean, k);
+        if (!alreadyIn && count >= MAX_BOOL_MAP_ENTRIES) continue;
+        const fb = Object.prototype.hasOwnProperty.call(safeFallback, k) ? Boolean(safeFallback[k]) : false;
+        clean[k] = toStrictBool(v, fb);
+        if (!alreadyIn) count += 1;
       }
     }
     return clean;
@@ -1090,6 +1098,7 @@
       }
     },
     4: (raw) => {
+      if (typeof raw.fontSize === 'boolean' || raw.fontSize === null || raw.fontSize === '') return;
       const px = Number(raw.fontSize);
       if (!Number.isNaN(px) && px > 0 && px <= 30) {
         raw.fontSize = Math.min(140, Math.max(80, Math.round(((px / 15) * 100) / 5) * 5));
@@ -1206,13 +1215,27 @@
     if (sc.alt) parts.push(isMac ? '⌥' : 'Alt');
     if (sc.shift) parts.push(isMac ? '⇧' : 'Shift');
     if (sc.meta) parts.push(isMac ? '⌘' : 'Win');
+    const CODE_KEY_LABELS = {
+      Space: 'Space',
+      Slash: '/',
+      Semicolon: ';',
+      Minus: '-',
+      Equal: '=',
+      BracketLeft: '[',
+      BracketRight: ']',
+      Backslash: '\\',
+      Comma: ',',
+      Period: '.',
+      Quote: '\'',
+      Backquote: '`'
+    };
     const code = sc.code || '';
     const keyMatch = /^Key([A-Z])$/.exec(code);
     const digitMatch = /^Digit(\d)$/.exec(code);
     let keyLabel;
     if (keyMatch) keyLabel = keyMatch[1];
     else if (digitMatch) keyLabel = digitMatch[1];
-    else if (code === 'Space') keyLabel = 'Space';
+    else if (Object.prototype.hasOwnProperty.call(CODE_KEY_LABELS, code)) keyLabel = CODE_KEY_LABELS[code];
     else keyLabel = (sc.key || '').length === 1 ? sc.key.toUpperCase() : (sc.key || 'X');
     parts.push(keyLabel);
     return isMac ? parts.join(' ') : parts.join(' + ');
@@ -1239,7 +1262,7 @@
       : (Array.isArray(detectedNavKeys) ? new Set(detectedNavKeys) : null);
     const navKeys = new Set([...Object.keys(DEFAULT_HIDDEN_NAV), ...Object.keys(current.hiddenNavKeys || {})]);
     for (const k of navKeys) {
-      if (!(k in DEFAULT_HIDDEN_NAV) && (!validDetected || !validDetected.has(k))) continue;
+      if (!Object.prototype.hasOwnProperty.call(DEFAULT_HIDDEN_NAV, k) && (!validDetected || !validDetected.has(k))) continue;
       if (Boolean(current.hiddenNavKeys?.[k]) !== Boolean(DEFAULT_HIDDEN_NAV[k])) count += 1;
     }
     for (const v of Object.values(current.hiddenSidebarKeys || {})) {
@@ -1394,8 +1417,8 @@
         const sanitized = sanitizeSettings(changes[STORAGE_KEY].newValue);
         const json = JSON.stringify(sanitized);
         if (json === lastEmittedSettingsJson) return;
-        lastEmittedSettingsJson = json;
-        callback(sanitized);
+        const accepted = callback(sanitized);
+        if (accepted !== false) lastEmittedSettingsJson = json;
       }
     });
   }
