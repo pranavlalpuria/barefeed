@@ -95,10 +95,24 @@
         ? structuredClone(current)
         : JSON.parse(JSON.stringify(current));
       // Merge over current settings so a partial backup preserves untouched keys.
-      applyImportedSettings(S.sanitizeSettings({ ...current, ...migrated }));
+      // Omit activeMode when the imported JSON did not declare one so sanitizeSettings
+      // recomputes it accurately instead of keeping a stale preset label.
+      const base = { ...current };
+      if (!Object.prototype.hasOwnProperty.call(migrated, 'activeMode')) {
+        delete base.activeMode;
+      }
+      const nextClean = S.sanitizeSettings({ ...base, ...migrated });
+      applyImportedSettings(nextClean);
+      const validImportedCount = matchedKeys.filter(
+        (k) => Object.prototype.hasOwnProperty.call(nextClean, k) &&
+          JSON.stringify(nextClean[k]) !== JSON.stringify(current[k])
+      ).length;
       if (jsonInput) jsonInput.value = '';
       if (importStatus) {
-        importStatus.textContent = `Imported ${matchedKeys.length} setting${matchedKeys.length === 1 ? '' : 's'}.`;
+        const displayCount = validImportedCount || matchedKeys.length;
+        importStatus.textContent = validImportedCount
+          ? `Imported ${displayCount} updated setting${displayCount === 1 ? '' : 's'}.`
+          : `Settings already match (${matchedKeys.length} checked).`;
         importStatus.classList.add('visible');
       }
       showFeedback('Settings imported', {
@@ -114,9 +128,15 @@
       });
     }
 
+    const MAX_IMPORT_BYTES = 2 * 1024 * 1024;
+
     function importJsonFile(file) {
       if (!isJsonFile(file)) {
         showImportError('Please choose a valid .json file.', 'Please choose a .json file');
+        return;
+      }
+      if (file.size > MAX_IMPORT_BYTES) {
+        showImportError('Backup file is too large (max 2 MB).', 'File too large');
         return;
       }
       const reader = new FileReader();
@@ -201,11 +221,9 @@
           for (const t of xTabs || []) {
             if (!candidates.some((c) => c.id === t.id)) candidates.push(t);
           }
-          for (const tab of candidates) {
-            if (!tab?.id) continue;
+          const probes = candidates.filter((tab) => tab?.id).map((tab) => (async () => {
+            let diagTimer = 0;
             try {
-              // Timeout each tab so an unresponsive page cannot hang diagnostics.
-              let diagTimer = 0;
               const timeoutPromise = new Promise((resolve) => {
                 diagTimer = setTimeout(() => resolve(null), 1500);
               });
@@ -213,12 +231,18 @@
                 .then(() => api.tabs.sendMessage(tab.id, { type: 'BF_GET_DIAGNOSTICS' }))
                 .catch(() => null);
               const res = await Promise.race([sendPromise, timeoutPromise]);
+              return res?.ok && res.diagnostics ? res.diagnostics : null;
+            } catch {
+              return null;
+            } finally {
               clearTimeout(diagTimer);
-              if (res?.ok && res.diagnostics) {
-                if (diagDesc) diagDesc.textContent = 'Live x.com tab';
-                return { text: res.diagnostics, live: true };
-              }
-            } catch {}
+            }
+          })());
+          const results = await Promise.all(probes);
+          const liveDiag = results.find(Boolean);
+          if (liveDiag) {
+            if (diagDesc) diagDesc.textContent = 'Live x.com tab';
+            return { text: liveDiag, live: true };
           }
         }
       } catch {}
