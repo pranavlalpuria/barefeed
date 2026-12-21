@@ -27,9 +27,89 @@
 
   let mouseDragState = null;
   let touchGestureState = null;
-  let suppressClickViewport = null;
+  let suppressClickPending = false;
   let zoomListenersAttached = false;
+  let wheelListenerAttached = false;
+  let touchStartMode = 'none'; // 'none' | 'passive' | 'active'
+  let pointerMoveAttached = false;
+  let hoveringZoomMedia = false;
+  let hoveringLightbox = false;
+  let zoomModifierHeld = false;
   let wheelTargetCache = null;
+  const ZOOM_HOVER_SELECTOR = '[data-testid="tweetPhoto"], a[href*="/photo/"], [role="dialog"], [aria-modal="true"], [data-bf-zoom-viewport="true"], img[src*="pbs.twimg.com/media/"]';
+  // Safari/WebKit sends native gesture* events for trackpad pinch-to-zoom,
+  // so it never needs a global passive:false wheel listener at 1x zoom.
+  // Check GestureEvent and vendor as well because ongesturestart can be
+  // missing inside WebKit content-script isolated worlds.
+  const HAS_WEBKIT_GESTURE =
+    'ongesturestart' in window ||
+    typeof GestureEvent === 'function' ||
+    /^Apple/i.test(navigator.vendor || '');
+  const HAS_TOUCH = (navigator.maxTouchPoints || 0) > 0 || 'ontouchstart' in window;
+
+  function syncWheelListener() {
+    const needWheel = zoomListenersAttached && (activeZoomedViewports.size > 0 || hoveringZoomMedia || zoomModifierHeld);
+    if (needWheel && !wheelListenerAttached) {
+      wheelListenerAttached = true;
+      document.addEventListener('wheel', onZoomWheel, { capture: true, passive: false });
+    } else if (!needWheel && wheelListenerAttached) {
+      wheelListenerAttached = false;
+      document.removeEventListener('wheel', onZoomWheel, { capture: true });
+    }
+    if (HAS_TOUCH) {
+      const nextTouchMode = !zoomListenersAttached
+        ? 'none'
+        : ((activeZoomedViewports.size > 0 || hoveringLightbox) ? 'active' : 'passive');
+      if (nextTouchMode !== touchStartMode) {
+        if (touchStartMode !== 'none') {
+          document.removeEventListener('touchstart', onZoomTouchStart, { capture: true });
+        }
+        touchStartMode = nextTouchMode;
+        if (nextTouchMode === 'active') {
+          document.addEventListener('touchstart', onZoomTouchStart, { capture: true, passive: false });
+        } else if (nextTouchMode === 'passive') {
+          document.addEventListener('touchstart', onZoomTouchStart, { capture: true, passive: true });
+        }
+      }
+    }
+  }
+
+  function syncPointerMoveListener() {
+    const needMove = zoomListenersAttached && (HAS_WEBKIT_GESTURE || Boolean(mouseDragState));
+    if (needMove && !pointerMoveAttached) {
+      pointerMoveAttached = true;
+      document.addEventListener('pointermove', onZoomPointerMove, { capture: true, passive: true });
+    } else if (!needMove && pointerMoveAttached) {
+      pointerMoveAttached = false;
+      document.removeEventListener('pointermove', onZoomPointerMove, { capture: true });
+    }
+  }
+
+  function onZoomPointerOver(event) {
+    if (!(event.target instanceof Element)) return;
+    const modalSel = getSelectorsFn().modal || '[aria-modal="true"]';
+    const nextHoverMedia = Boolean(event.target.closest(ZOOM_HOVER_SELECTOR));
+    const nextHoverLightbox = nextHoverMedia && Boolean(event.target.closest(modalSel));
+    if (nextHoverMedia !== hoveringZoomMedia || nextHoverLightbox !== hoveringLightbox) {
+      hoveringZoomMedia = nextHoverMedia;
+      hoveringLightbox = nextHoverLightbox;
+      syncWheelListener();
+    }
+  }
+
+  function onZoomKeyUp(event) {
+    if (!zoomModifierHeld) return;
+    if (!event.ctrlKey && !event.altKey) {
+      zoomModifierHeld = false;
+      syncWheelListener();
+    }
+  }
+
+  function normalizeWheelDelta(delta, deltaMode) {
+    if (deltaMode === 1) return delta * 16;
+    if (deltaMode === 2) return delta * (window.innerHeight || 800);
+    return delta;
+  }
 
   function prefersReducedMotion() {
     return Boolean(reducedMotionMq?.matches);
@@ -262,20 +342,26 @@
   // clear cache on pointerleave, window blur, disable, or disconnect.
   function resolveWheelTarget(node, clientX, clientY) {
     const cached = wheelTargetCache;
-    if (cached && cached.viewportEl.isConnected && (cached.node === node || cached.viewportEl.contains(node))) {
-      const st = imageZoomState.get(cached.viewportEl);
-      const cachedImg = cached.target.imgEl;
-      if (st && st.targetScale > 1.01 && cachedImg?.isConnected) {
-        // Slide/photo changed under a still-zoomed viewport: the cached
-        // media list is stale and would transform the old photo (plus its
-        // HD overlay) beside the new one. Re-resolve instead.
-        const nowCanon = canonicalMediaUrl(cachedImg.src || '');
-        const srcCanon = canonicalMediaUrl(st.sourceSrc || st.lastSrc || '');
-        if (!nowCanon || !srcCanon || nowCanon === srcCanon) return cached.target;
+    if (cached) {
+      if (!cached.target) {
+        if (cached.node === node) return null;
+      } else if (cached.viewportEl.isConnected && (cached.node === node || cached.viewportEl.contains(node))) {
+        const st = imageZoomState.get(cached.viewportEl);
+        const cachedImg = cached.target.imgEl;
+        if (st && st.targetScale > 1.01 && cachedImg?.isConnected) {
+          // Slide/photo changed under a still-zoomed viewport: the cached
+          // media list is stale and would transform the old photo (plus its
+          // HD overlay) beside the new one. Re-resolve instead.
+          const nowCanon = canonicalMediaUrl(cachedImg.src || '');
+          const srcCanon = canonicalMediaUrl(st.sourceSrc || st.lastSrc || '');
+          if (!nowCanon || !srcCanon || nowCanon === srcCanon) return cached.target;
+        }
       }
     }
     const target = resolveZoomTarget(node, clientX, clientY);
-    wheelTargetCache = target ? { node, viewportEl: target.viewportEl, target } : null;
+    wheelTargetCache = target
+      ? { node, viewportEl: target.viewportEl, target }
+      : { node, viewportEl: null, target: null };
     return target;
   }
 
@@ -316,27 +402,46 @@
         lastSrc: target.imgEl?.src || '',
         sourceSrc: canonicalMediaUrl(target.imgEl?.src || ''),
         hdEl: null,
+        hdLoader: null,
         highResState: 'idle',
         upgradeGen: 0,
         lastRect: null,
         lastRectTs: 0,
+        lastPhotoBox: null,
+        lastPhotoBoxImg: null,
+        lastBadgeText: '',
         isResetting: false
       };
       imageZoomState.set(target.viewportEl, state);
     } else {
+      const imgChanged = state.imgEl !== target.imgEl;
       state.isLightbox = target.isLightbox;
       state.imgEl = target.imgEl;
       state.mediaEls = target.mediaEls;
+      if (imgChanged) state.lastPhotoBox = null;
       const nextSrc = target.imgEl?.src || '';
       const nextCanon = canonicalMediaUrl(nextSrc);
       if (nextCanon && state.sourceSrc && nextCanon !== state.sourceSrc) {
         // Genuine new photo/slide (canonical differs). Query-only changes
         // (format/name) share the canonical URL and never reset zoom.
+        abortHdLoader(state);
         removeHdOverlay(state);
         state.upgradeGen += 1;
         state.highResState = 'idle';
         state.sourceSrc = nextCanon;
         state.lastSrc = nextSrc;
+        state.scale = 1;
+        state.tx = 0;
+        state.ty = 0;
+        state.targetScale = 1;
+        state.targetTx = 0;
+        state.targetTy = 0;
+        state.isResetting = false;
+        state.lastPhotoBox = null;
+        if (state.rafId) {
+          cancelAnimationFrame(state.rafId);
+          state.rafId = 0;
+        }
       } else if (nextSrc) {
         state.lastSrc = nextSrc;
         if (!state.sourceSrc) state.sourceSrc = nextCanon;
@@ -350,16 +455,20 @@
     if (!state.lastRect || (now - state.lastRectTs) > 100) {
       state.lastRect = viewportEl.getBoundingClientRect();
       state.lastRectTs = now;
+      state.lastPhotoBox = null;
     }
     return state.lastRect;
   }
 
   // Photo-box rect in viewport coordinates (layout offsets are
-  // transform-independent, same walk as syncHdOverlayBox). Falls back to
-  // the whole viewport rect when the img is not a viewport descendant.
+  // transform-independent, same walk as syncHdOverlayBox). Cached alongside
+  // state.lastRect so hot wheel/drag/touch frames avoid repeated offset* reads.
   function getPhotoBoxRect(viewportEl, state, viewportRect) {
     const img = state.imgEl;
     if (!img || !img.isConnected) return viewportRect;
+    if (state.lastPhotoBox && state.lastPhotoBoxImg === img) {
+      return state.lastPhotoBox;
+    }
     let x = 0;
     let y = 0;
     let el = img;
@@ -368,13 +477,20 @@
       y += el.offsetTop || 0;
       el = el.offsetParent;
     }
-    if (el !== viewportEl || !img.offsetWidth || !img.offsetHeight) return viewportRect;
-    return {
+    if (el !== viewportEl || !img.offsetWidth || !img.offsetHeight) {
+      state.lastPhotoBox = viewportRect;
+      state.lastPhotoBoxImg = img;
+      return viewportRect;
+    }
+    const box = {
       left: viewportRect.left + x,
       top: viewportRect.top + y,
       width: img.offsetWidth,
       height: img.offsetHeight
     };
+    state.lastPhotoBox = box;
+    state.lastPhotoBoxImg = img;
+    return box;
   }
 
   function onZoomResize() {
@@ -382,6 +498,7 @@
       const st = imageZoomState.get(vp);
       if (!st) continue;
       st.lastRect = null;
+      st.lastPhotoBox = null;
       // Re-clamp against the fresh size and re-render, or the zoomed photo
       // keeps stale geometry (off-center / pannable past the new edges).
       const rect = getPhotoBoxRect(vp, st, getViewportRect(vp, st));
@@ -402,12 +519,38 @@
     const nw = state.imgEl.naturalWidth;
     const nh = state.imgEl.naturalHeight;
     if (!nw || !nh) return 1;
-    const rect = getViewportRect(viewportEl, state);
+    try {
+      const cs = getComputedStyle(state.imgEl);
+      if (cs.objectFit !== 'cover') return 1;
+      const pos = (cs.objectPosition || '').trim();
+      if (pos && pos !== '50% 50%' && pos !== 'center center' && pos !== 'center') return 1;
+    } catch {
+      return 1;
+    }
+    const rect = getPhotoBoxRect(viewportEl, state, getViewportRect(viewportEl, state));
     if (!rect.width || !rect.height) return 1;
     const containScale = Math.min(rect.width / nw, rect.height / nh);
     const coverScale = Math.max(rect.width / nw, rect.height / nh);
     const ratio = coverScale / containScale;
     return ratio > 1.01 ? ratio : 1;
+  }
+
+  function ensurePositionedViewport(viewportEl, state) {
+    try {
+      if (getComputedStyle(viewportEl).position === 'static') {
+        viewportEl.style.position = 'relative';
+        state.hdPositionFix = true;
+      }
+    } catch {}
+  }
+
+  function abortHdLoader(state) {
+    const loader = state.hdLoader;
+    if (!loader) return;
+    loader.onload = null;
+    loader.onerror = null;
+    loader.src = '';
+    state.hdLoader = null;
   }
 
   function clampPan(tx, ty, scale, rect) {
@@ -439,7 +582,9 @@
       if (state.badgeEl) {
         state.badgeEl.remove();
         state.badgeEl = null;
+        state.lastBadgeText = '';
       }
+      abortHdLoader(state);
       removeHdOverlay(state); // HD overlay only lives while zoomed past 1x
       if (state.hdPositionFix) {
         viewportEl.style.removeProperty('position');
@@ -454,14 +599,22 @@
       viewportEl.removeAttribute('data-bf-dragging');
       viewportEl.removeAttribute('data-bf-zoom-viewport');
       activeZoomedViewports.delete(viewportEl);
+      syncWheelListener();
       return;
     }
 
-    viewportEl.setAttribute('data-bf-zoom-viewport', 'true');
-    viewportEl.setAttribute('data-bf-zoomed', state.scale > 1.001 || state.targetScale > 1.001 ? 'true' : 'false');
+    if (viewportEl.getAttribute('data-bf-zoom-viewport') !== 'true') {
+      viewportEl.setAttribute('data-bf-zoom-viewport', 'true');
+    }
+    const zoomedAttr = state.scale > 1.001 || state.targetScale > 1.001 ? 'true' : 'false';
+    if (viewportEl.getAttribute('data-bf-zoomed') !== zoomedAttr) {
+      viewportEl.setAttribute('data-bf-zoomed', zoomedAttr);
+    }
     const tf = `translate3d(${state.tx.toFixed(2)}px, ${state.ty.toFixed(2)}px, 0) scale(${state.scale.toFixed(4)})`;
     for (const el of state.mediaEls) {
-      el.setAttribute('data-bf-zoom-media', 'true');
+      if (el.getAttribute('data-bf-zoom-media') !== 'true') {
+        el.setAttribute('data-bf-zoom-media', 'true');
+      }
       el.style.transform = tf;
     }
     if (state.hdEl) {
@@ -476,13 +629,19 @@
       state.hdEl.style.transform = tf;
     }
     if (state.badgeEl && state.scale > 1.05) {
-      state.badgeEl.textContent = `${state.scale.toFixed(1)}×`;
+      const label = `${state.scale.toFixed(1)}×`;
+      if (state.lastBadgeText !== label) {
+        state.lastBadgeText = label;
+        state.badgeEl.textContent = label;
+      }
     }
     activeZoomedViewports.add(viewportEl);
+    syncWheelListener();
   }
 
   function showZoomBadge(viewportEl, state) {
     if (state.targetScale <= 1.05 || prefersReducedMotion()) return;
+    ensurePositionedViewport(viewportEl, state);
     // X re-renders can drop our badge node; a detached cached badge would
     // be invisible forever, so recreate it when it is not connected.
     if (!state.badgeEl || !state.badgeEl.isConnected) {
@@ -493,8 +652,13 @@
       badge.title = 'Click to reset zoom';
       viewportEl.appendChild(badge);
       state.badgeEl = badge;
+      state.lastBadgeText = '';
     }
-    state.badgeEl.textContent = `${state.targetScale.toFixed(1)}×`;
+    const label = `${state.targetScale.toFixed(1)}×`;
+    if (state.lastBadgeText !== label) {
+      state.lastBadgeText = label;
+      state.badgeEl.textContent = label;
+    }
     state.badgeEl.classList.add('is-visible');
     clearTimeout(state.badgeTimer);
     state.badgeTimer = setTimeout(() => {
@@ -576,10 +740,11 @@
         state.highResState = 'done';
         return;
       }
+      const cacheKey = canonicalMediaUrl(baseUrl) || baseUrl;
       u.searchParams.set('name', 'orig');
       const origUrl = u.toString();
-      if (upgradedUrlCache.has(baseUrl)) {
-        const cachedUrl = upgradedUrlCache.get(baseUrl);
+      if (upgradedUrlCache.has(cacheKey)) {
+        const cachedUrl = upgradedUrlCache.get(cacheKey);
         applyUpgradedMediaUrl(viewportEl, state, cachedUrl);
         state.highResState = 'done';
         return;
@@ -588,24 +753,24 @@
       const gen = state.upgradeGen;
 
       const loadVariant = (url, allowFallback) => {
+        abortHdLoader(state);
         const loader = new Image();
         loader.decoding = 'async';
-        // Same-generation loads that finish after the photo scrolled away
-        // (disconnected viewport/img) must not stay stuck in 'loading':
-        // maybeUpgradeHighRes only runs from 'idle'. A newer generation's
-        // load, if any, owns the state and is left untouched.
+        state.hdLoader = loader;
         const bailStaleLoad = () => {
+          if (state.hdLoader === loader) state.hdLoader = null;
           if (state.upgradeGen === gen && state.highResState === 'loading') {
             state.highResState = 'idle';
           }
         };
         loader.onload = () => {
+          if (state.hdLoader === loader) state.hdLoader = null;
           const finish = () => {
             if (!viewportEl.isConnected || !state.imgEl?.isConnected || state.upgradeGen !== gen) {
               bailStaleLoad();
               return;
             }
-            cacheUpgradedUrl(baseUrl, url);
+            cacheUpgradedUrl(cacheKey, url);
             state.highResState = 'done';
             applyUpgradedMediaUrl(viewportEl, state, url);
           };
@@ -613,6 +778,7 @@
           else finish();
         };
         loader.onerror = () => {
+          if (state.hdLoader === loader) state.hdLoader = null;
           if (!viewportEl.isConnected || !state.imgEl?.isConnected || state.upgradeGen !== gen) {
             bailStaleLoad();
             return;
@@ -672,14 +838,7 @@
       state.hdEl = hd;
     }
     if (state.hdEl.getAttribute('src') !== nextUrl) state.hdEl.setAttribute('src', nextUrl);
-    try {
-      // Absolute overlay needs a positioned viewport; fix only if static,
-      // and undo it in renderViewport when zoom returns to rest.
-      if (getComputedStyle(viewportEl).position === 'static') {
-        viewportEl.style.position = 'relative';
-        state.hdPositionFix = true;
-      }
-    } catch {}
+    ensurePositionedViewport(viewportEl, state);
     if (!viewportEl.contains(state.hdEl)) viewportEl.appendChild(state.hdEl);
     syncHdOverlayBox(viewportEl, state);
     state.hdEl.style.transform =
@@ -693,6 +852,7 @@
       cancelAnimationFrame(state.rafId);
       state.rafId = 0;
     }
+    viewportEl.removeAttribute('data-bf-zooming');
     state.scale = state.targetScale;
     state.tx = state.targetTx;
     state.ty = state.targetTy;
@@ -709,7 +869,9 @@
     const rect = getPhotoBoxRect(viewportEl, state, getViewportRect(viewportEl, state));
     if (!rect.width || !rect.height) return;
 
-    if (nextScale < 1.04 && nextScale <= state.targetScale) {
+    const coverFloor = state.isLightbox ? 1 : getCoverRatio(viewportEl, state);
+    const resetThreshold = Math.max(1.04, coverFloor + 0.03);
+    if (nextScale < resetThreshold && nextScale <= state.targetScale) {
       resetViewportZoom(viewportEl, state, false);
       return;
     }
@@ -717,12 +879,11 @@
     state.isResetting = false;
     let forceSmooth = false;
     if (state.scale === 1 && !state.rafId) {
-      const coverRatio = getCoverRatio(viewportEl, state);
-      if (coverRatio > 1.01) {
-        state.scale = coverRatio;
-        state.tx = (rect.width * (1 - coverRatio)) / 2;
-        state.ty = (rect.height * (1 - coverRatio)) / 2;
-        state.targetScale = coverRatio;
+      if (coverFloor > 1.01) {
+        state.scale = coverFloor;
+        state.tx = (rect.width * (1 - coverFloor)) / 2;
+        state.ty = (rect.height * (1 - coverFloor)) / 2;
+        state.targetScale = coverFloor;
         state.targetTx = state.tx;
         state.targetTy = state.ty;
         forceSmooth = true;
@@ -774,13 +935,14 @@
       state.targetTx = 0;
       state.targetTy = 0;
     } else {
-      const rect = getViewportRect(viewportEl, state);
+      const rect = getPhotoBoxRect(viewportEl, state, getViewportRect(viewportEl, state));
       const coverRatio = getCoverRatio(viewportEl, state);
       state.isResetting = true;
       state.targetScale = coverRatio;
       state.targetTx = (rect.width * (1 - coverRatio)) / 2;
       state.targetTy = (rect.height * (1 - coverRatio)) / 2;
     }
+    abortHdLoader(state);
     state.upgradeGen += 1;
     state.highResState = 'idle';
     scheduleZoomFrame(viewportEl, state, snapNow);
@@ -791,7 +953,10 @@
       const st = imageZoomState.get(vp);
       if (st) resetViewportZoom(vp, st, snapNow);
     }
-    if (snapNow) activeZoomedViewports.clear();
+    if (snapNow) {
+      activeZoomedViewports.clear();
+      syncWheelListener();
+    }
   }
 
   // === SECTION: Input Adapters & Listener Lifecycle ===
@@ -807,9 +972,10 @@
       event.preventDefault();
       event.stopPropagation();
       const state = getZoomState(target);
-      const clampedDelta = Math.max(-80, Math.min(80, event.deltaY));
+      const dy = normalizeWheelDelta(event.deltaY, event.deltaMode);
+      const clampedDelta = Math.max(-80, Math.min(80, dy));
       const factor = Math.exp(-clampedDelta * 0.012);
-      const immediate = Math.abs(event.deltaY) < 40;
+      const immediate = Math.abs(dy) < 40;
       zoomAt(target.viewportEl, state, state.targetScale * factor, event.clientX, event.clientY, immediate);
       return;
     }
@@ -822,39 +988,74 @@
 
     event.preventDefault();
     event.stopPropagation();
-    panBy(target.viewportEl, state, -event.deltaX, -event.deltaY, true);
+    const dx = normalizeWheelDelta(event.deltaX, event.deltaMode);
+    const dy = normalizeWheelDelta(event.deltaY, event.deltaMode);
+    panBy(target.viewportEl, state, -dx, -dy, true);
   }
 
   // Adapter 2: macOS Safari Trackpad Pinch (gesture*)
+  function attachTouchMove() {
+    document.addEventListener('touchmove', onZoomTouchMove, { capture: true, passive: false });
+  }
+
+  function detachTouchMove() {
+    document.removeEventListener('touchmove', onZoomTouchMove, { capture: true });
+  }
+
+  function attachGestureActiveListeners() {
+    document.addEventListener('gesturechange', onZoomGestureChange, { capture: true, passive: false });
+    document.addEventListener('gestureend', onZoomGestureEnd, { capture: true, passive: false });
+  }
+
+  function detachGestureActiveListeners() {
+    document.removeEventListener('gesturechange', onZoomGestureChange, { capture: true });
+    document.removeEventListener('gestureend', onZoomGestureEnd, { capture: true });
+  }
+
   function onZoomGestureStart(event) {
     if (!isZoomEnabled()) return;
-    const cx = typeof event.clientX === 'number' ? event.clientX : safariClientX;
-    const cy = typeof event.clientY === 'number' ? event.clientY : safariClientY;
-    const target = resolveZoomTarget(event.target, cx, cy);
+    const hasCoords = typeof event.clientX === 'number' && typeof event.clientY === 'number';
+    const target = resolveZoomTarget(
+      event.target,
+      hasCoords ? event.clientX : undefined,
+      hasCoords ? event.clientY : undefined
+    );
     if (!target) return;
     event.preventDefault();
     isSafariGesturing = true;
+    attachGestureActiveListeners();
     safariTargetViewport = target;
-    safariClientX = cx;
-    safariClientY = cy;
     const state = getZoomState(target);
+    if (hasCoords) {
+      safariClientX = event.clientX;
+      safariClientY = event.clientY;
+    } else {
+      const box = getPhotoBoxRect(target.viewportEl, state, getViewportRect(target.viewportEl, state));
+      safariClientX = box.left + box.width / 2;
+      safariClientY = box.top + box.height / 2;
+    }
     safariBaseScale = state.targetScale;
   }
 
   function onZoomGestureChange(event) {
     if (!isZoomEnabled() || !isSafariGesturing || !safariTargetViewport) return;
+    const scale = event.scale || 1;
+    // Ignore tiny accidental finger spread during a trackpad swipe at 1x so
+    // we never stamp viewports or attach the non-passive wheel listener.
+    if (safariBaseScale <= 1.01 && Math.abs(scale - 1) < 0.04) return;
     event.preventDefault();
     event.stopPropagation();
     const cx = typeof event.clientX === 'number' ? event.clientX : safariClientX;
     const cy = typeof event.clientY === 'number' ? event.clientY : safariClientY;
     const state = getZoomState(safariTargetViewport);
-    zoomAt(safariTargetViewport.viewportEl, state, safariBaseScale * (event.scale || 1), cx, cy, true);
+    zoomAt(safariTargetViewport.viewportEl, state, safariBaseScale * scale, cx, cy, true);
   }
 
   function onZoomGestureEnd(event) {
     if (!isSafariGesturing) return;
     event.preventDefault();
     isSafariGesturing = false;
+    detachGestureActiveListeners();
     if (safariTargetViewport) {
       const state = imageZoomState.get(safariTargetViewport.viewportEl);
       if (state && state.targetScale < 1.04) resetViewportZoom(safariTargetViewport.viewportEl, state, false);
@@ -864,16 +1065,20 @@
 
   // Track pointer position for Safari gesturestart (which may omit clientX/Y in older WebKit)
   function onZoomPointerMove(event) {
-    safariClientX = event.clientX;
-    safariClientY = event.clientY;
+    if (HAS_WEBKIT_GESTURE) {
+      safariClientX = event.clientX;
+      safariClientY = event.clientY;
+    }
     if (!mouseDragState || event.pointerId !== mouseDragState.pointerId) return;
     const dx = event.clientX - mouseDragState.lastX;
     const dy = event.clientY - mouseDragState.lastY;
     mouseDragState.lastX = event.clientX;
     mouseDragState.lastY = event.clientY;
-    if (Math.hypot(event.clientX - mouseDragState.startX, event.clientY - mouseDragState.startY) > 4) {
+    if (!mouseDragState.moved && Math.hypot(event.clientX - mouseDragState.startX, event.clientY - mouseDragState.startY) > 4) {
       mouseDragState.moved = true;
-      suppressClickViewport = mouseDragState.viewportEl;
+      mouseDragState.captured = true;
+      try { mouseDragState.viewportEl.setPointerCapture(event.pointerId); } catch {}
+      suppressClickPending = true;
     }
     if (mouseDragState.moved) event.stopPropagation();
     panBy(mouseDragState.viewportEl, mouseDragState.state, dx, dy, true);
@@ -890,7 +1095,6 @@
 
     event.stopPropagation();
     target.viewportEl.setAttribute('data-bf-dragging', 'true');
-    try { target.viewportEl.setPointerCapture(event.pointerId); } catch {}
     mouseDragState = {
       viewportEl: target.viewportEl,
       state,
@@ -899,21 +1103,25 @@
       startY: event.clientY,
       lastX: event.clientX,
       lastY: event.clientY,
-      moved: false
+      moved: false,
+      captured: false
     };
+    syncPointerMoveListener();
   }
 
   function endMouseDrag(event) {
-    if (!mouseDragState || event.pointerId !== mouseDragState.pointerId) return;
-    try { mouseDragState.viewportEl.releasePointerCapture(event.pointerId); } catch {}
+    if (!mouseDragState) return;
+    if (event && event.pointerId !== undefined && event.pointerId !== mouseDragState.pointerId) return;
+    if (mouseDragState.captured) {
+      try { mouseDragState.viewportEl.releasePointerCapture(mouseDragState.pointerId); } catch {}
+    }
     mouseDragState.viewportEl.removeAttribute('data-bf-dragging');
     const wasMoved = mouseDragState.moved;
-    const vp = mouseDragState.viewportEl;
     mouseDragState = null;
+    syncPointerMoveListener();
     if (wasMoved) {
-      setTimeout(() => {
-        if (suppressClickViewport === vp) suppressClickViewport = null;
-      }, 60);
+      suppressClickPending = true;
+      setTimeout(() => { suppressClickPending = false; }, 120);
     }
   }
 
@@ -931,11 +1139,11 @@
         return;
       }
     }
-    if (suppressClickViewport && event.target instanceof Node && suppressClickViewport.contains(event.target)) {
+    if (suppressClickPending) {
       event.preventDefault();
       event.stopPropagation();
       event.stopImmediatePropagation();
-      suppressClickViewport = null;
+      suppressClickPending = false;
       return;
     }
     // Reset lightbox zoom only for genuine prev/next slide controls: an
@@ -981,6 +1189,7 @@
         lastMidX: midX,
         lastMidY: midY
       };
+      attachTouchMove();
     } else if (event.touches.length === 1) {
       if (activeZoomedViewports.size === 0) return;
       const t = event.touches[0];
@@ -996,6 +1205,7 @@
         lastX: t.clientX,
         lastY: t.clientY
       };
+      attachTouchMove();
     }
   }
 
@@ -1014,7 +1224,9 @@
         const nextScale = touchGestureState.startScale * (dist / touchGestureState.startDist);
         zoomAt(viewportEl, state, nextScale, midX, midY, true);
       }
-      panBy(viewportEl, state, midX - touchGestureState.lastMidX, midY - touchGestureState.lastMidY, true);
+      if (!state.isResetting) {
+        panBy(viewportEl, state, midX - touchGestureState.lastMidX, midY - touchGestureState.lastMidY, true);
+      }
       touchGestureState.lastMidX = midX;
       touchGestureState.lastMidY = midY;
     } else if (touchGestureState.mode === 'pan' && event.touches.length === 1 && state.targetScale > 1) {
@@ -1029,11 +1241,25 @@
 
   function endTouchGesture(event) {
     if (!touchGestureState) return;
+    if (event.touches && event.touches.length === 1 && touchGestureState.mode === 'pinch') {
+      if (touchGestureState.state.targetScale > 1.04) {
+        const t = event.touches[0];
+        touchGestureState = {
+          mode: 'pan',
+          viewportEl: touchGestureState.viewportEl,
+          state: touchGestureState.state,
+          lastX: t.clientX,
+          lastY: t.clientY
+        };
+        return;
+      }
+    }
     if (!event.touches || event.touches.length === 0) {
       if (touchGestureState.state.targetScale < 1.04) {
         resetViewportZoom(touchGestureState.viewportEl, touchGestureState.state, false);
       }
       touchGestureState = null;
+      detachTouchMove();
     }
   }
 
@@ -1047,19 +1273,28 @@
 
   function onZoomWindowBlur() {
     isSafariGesturing = false;
+    detachGestureActiveListeners();
     safariTargetViewport = null;
     touchGestureState = null;
-    suppressClickViewport = null;
+    detachTouchMove();
+    suppressClickPending = false;
+    hoveringZoomMedia = false;
+    hoveringLightbox = false;
+    zoomModifierHeld = false;
     wheelTargetCache = null;
     if (mouseDragState) {
       mouseDragState.viewportEl?.removeAttribute('data-bf-dragging');
       mouseDragState = null;
     }
+    syncPointerMoveListener();
+    syncWheelListener();
   }
 
   // Timeline photos reset on pointerleave; split-screen lightbox stays locked so user can scroll replies
   function onZoomPointerLeave(event) {
+    if (activeZoomedViewports.size === 0 && !wheelTargetCache) return;
     if (!(event.target instanceof Element)) return;
+    if (wheelTargetCache && event.target === wheelTargetCache.node) wheelTargetCache = null;
     if (!event.target.matches?.('[data-bf-zoom-viewport="true"]')) return;
     if (wheelTargetCache && event.target === wheelTargetCache.viewportEl) wheelTargetCache = null;
     const vp = event.target;
@@ -1099,6 +1334,10 @@
         activeEl.closest?.('[contenteditable="true"]')
       )
     ) return;
+    if ((event.ctrlKey || event.altKey) && !zoomModifierHeld) {
+      zoomModifierHeld = true;
+      syncWheelListener();
+    }
     if (event.key === 'Escape' && activeZoomedViewports.size > 0) {
       event.preventDefault();
       event.stopImmediatePropagation();
@@ -1117,45 +1356,51 @@
     if (shouldBeActive && !zoomListenersAttached) {
       zoomListenersAttached = true;
       window.addEventListener('resize', onZoomResize, { passive: true });
-      document.addEventListener('wheel', onZoomWheel, { capture: true, passive: false });
+      syncWheelListener();
+      syncPointerMoveListener();
+      document.addEventListener('pointerover', onZoomPointerOver, { passive: true });
       document.addEventListener('gesturestart', onZoomGestureStart, { capture: true, passive: false });
-      document.addEventListener('gesturechange', onZoomGestureChange, { capture: true, passive: false });
-      document.addEventListener('gestureend', onZoomGestureEnd, { capture: true, passive: false });
-      document.addEventListener('pointermove', onZoomPointerMove, { capture: true, passive: true });
       document.addEventListener('pointerdown', onZoomPointerDown, { capture: true, passive: true });
       document.addEventListener('pointerup', endMouseDrag, { capture: true, passive: true });
       document.addEventListener('pointercancel', endMouseDrag, { capture: true, passive: true });
+      document.addEventListener('lostpointercapture', endMouseDrag, { capture: true, passive: true });
       document.addEventListener('click', onZoomClick, { capture: true });
-      document.addEventListener('touchstart', onZoomTouchStart, { capture: true, passive: false });
-      document.addEventListener('touchmove', onZoomTouchMove, { capture: true, passive: false });
-      document.addEventListener('touchend', endTouchGesture, { capture: true, passive: true });
-      document.addEventListener('touchcancel', endTouchGesture, { capture: true, passive: true });
+      if (HAS_TOUCH) {
+        document.addEventListener('touchend', endTouchGesture, { capture: true, passive: true });
+        document.addEventListener('touchcancel', endTouchGesture, { capture: true, passive: true });
+      }
       document.addEventListener('dragstart', onZoomDragStart, { capture: true, passive: false });
       window.addEventListener('blur', onZoomWindowBlur, { passive: true });
       document.addEventListener('pointerleave', onZoomPointerLeave, { capture: true, passive: true });
       document.addEventListener('dblclick', onZoomDblClick, { capture: true });
       document.addEventListener('keydown', onZoomKeyDown, { capture: true });
+      document.addEventListener('keyup', onZoomKeyUp, { capture: true, passive: true });
     } else if (!shouldBeActive && zoomListenersAttached) {
       zoomListenersAttached = false;
       window.removeEventListener('resize', onZoomResize);
-      document.removeEventListener('wheel', onZoomWheel, { capture: true });
+      syncWheelListener();
+      syncPointerMoveListener();
+      document.removeEventListener('pointerover', onZoomPointerOver);
       document.removeEventListener('gesturestart', onZoomGestureStart, { capture: true });
-      document.removeEventListener('gesturechange', onZoomGestureChange, { capture: true });
-      document.removeEventListener('gestureend', onZoomGestureEnd, { capture: true });
-      document.removeEventListener('pointermove', onZoomPointerMove, { capture: true });
+      detachGestureActiveListeners();
       document.removeEventListener('pointerdown', onZoomPointerDown, { capture: true });
       document.removeEventListener('pointerup', endMouseDrag, { capture: true });
       document.removeEventListener('pointercancel', endMouseDrag, { capture: true });
+      document.removeEventListener('lostpointercapture', endMouseDrag, { capture: true });
       document.removeEventListener('click', onZoomClick, { capture: true });
-      document.removeEventListener('touchstart', onZoomTouchStart, { capture: true });
-      document.removeEventListener('touchmove', onZoomTouchMove, { capture: true });
-      document.removeEventListener('touchend', endTouchGesture, { capture: true });
-      document.removeEventListener('touchcancel', endTouchGesture, { capture: true });
+      if (HAS_TOUCH) {
+        detachTouchMove();
+        document.removeEventListener('touchend', endTouchGesture, { capture: true });
+        document.removeEventListener('touchcancel', endTouchGesture, { capture: true });
+      } else {
+        detachTouchMove();
+      }
       document.removeEventListener('dragstart', onZoomDragStart, { capture: true });
       window.removeEventListener('blur', onZoomWindowBlur);
       document.removeEventListener('pointerleave', onZoomPointerLeave, { capture: true });
       document.removeEventListener('dblclick', onZoomDblClick, { capture: true });
       document.removeEventListener('keydown', onZoomKeyDown, { capture: true });
+      document.removeEventListener('keyup', onZoomKeyUp, { capture: true });
       onZoomWindowBlur();
       // Self-contained disable: snap-reset every zoomed viewport instead of
       // relying on an external resetAll caller.
@@ -1174,6 +1419,7 @@
     syncListeners: syncZoomListeners,
     resetAll: resetAllZoomedViewports,
     pruneDisconnected() {
+      let removedAny = false;
       for (const vp of Array.from(activeZoomedViewports)) {
         const st = imageZoomState.get(vp);
         if (!st || !vp.isConnected) {
@@ -1186,10 +1432,32 @@
               clearTimeout(st.badgeTimer);
               st.badgeTimer = null;
             }
+            if (st.badgeEl) {
+              st.badgeEl.remove();
+              st.badgeEl = null;
+              st.lastBadgeText = '';
+            }
+            abortHdLoader(st);
+            st.upgradeGen += 1;
+            st.highResState = 'idle';
             removeHdOverlay(st);
           }
           if (wheelTargetCache?.viewportEl === vp) wheelTargetCache = null;
+          if (mouseDragState?.viewportEl === vp) {
+            mouseDragState = null;
+            syncPointerMoveListener();
+          }
+          if (touchGestureState?.viewportEl === vp) {
+            touchGestureState = null;
+            detachTouchMove();
+          }
+          if (safariTargetViewport?.viewportEl === vp) {
+            isSafariGesturing = false;
+            safariTargetViewport = null;
+            detachGestureActiveListeners();
+          }
           activeZoomedViewports.delete(vp);
+          removedAny = true;
           continue;
         }
         if (st.imgEl) {
@@ -1205,6 +1473,7 @@
           }
         }
       }
+      if (removedAny) syncWheelListener();
     }
   };
 })();
