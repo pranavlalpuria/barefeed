@@ -83,9 +83,14 @@
     addEventListener('touchmove', markUserScrolled, { passive: true, capture: true });
     addEventListener('keydown', markScrollKey, { capture: true });
     addEventListener('pageshow', markBfcacheRestore, { once: true });
+    scrollGuardTimer = setTimeout(releaseInitialScrollGuard, 5000);
   }
 
   function releaseInitialScrollGuard() {
+    if (scrollGuardTimer) {
+      clearTimeout(scrollGuardTimer);
+      scrollGuardTimer = 0;
+    }
     if (!scrollGuardActive) return;
     scrollGuardActive = false;
     if (initialScrollRestoration !== null) {
@@ -121,6 +126,8 @@
   let domObserver = null;
   let observedRoot = null;
   let drawerResizeObserver = null;
+  let observedLaunchers = new Set();
+  let scrollGuardTimer = 0;
   let lastDrawerReserve = '';
   let rafScheduled = false;
   let rafId = 0;
@@ -129,7 +136,6 @@
   const MAX_EARLY_STAMP_PASSES = 6;
   let earlyStampPasses = 0;
   let toastTimer = null;
-  let lastBgToggleAt = 0;
 
   const dirty = {
     nav: true,
@@ -275,18 +281,31 @@
             drawerResizeObserver = new ResizeObserver(() => {
               syncDrawerReserve(previewSettings || settings);
             });
-          } else {
-            drawerResizeObserver.disconnect();
           }
-          for (const { el } of launchers) drawerResizeObserver.observe(el);
+          const nextLaunchers = new Set(launchers.map((item) => item.el));
+          let changed = nextLaunchers.size !== observedLaunchers.size;
+          if (!changed) {
+            for (const el of nextLaunchers) {
+              if (!observedLaunchers.has(el)) { changed = true; break; }
+            }
+          }
+          if (changed) {
+            drawerResizeObserver.disconnect();
+            for (const el of nextLaunchers) drawerResizeObserver.observe(el);
+            observedLaunchers = nextLaunchers;
+          }
         }
       } else {
-        if (drawerResizeObserver) drawerResizeObserver.disconnect();
+        if (drawerResizeObserver && observedLaunchers.size > 0) {
+          drawerResizeObserver.disconnect();
+          observedLaunchers.clear();
+        }
         // Before #layers mounts at document_start, reserve standard 84px to avoid a jump.
         reservePx = document.querySelector('#layers') ? 16 : 84;
       }
-    } else if (drawerResizeObserver) {
+    } else if (drawerResizeObserver && observedLaunchers.size > 0) {
       drawerResizeObserver.disconnect();
+      observedLaunchers.clear();
     }
 
     const val = `${reservePx}px`;
@@ -829,30 +848,39 @@
     };
 
     closingTarget.addEventListener('wheel', (e) => {
+      if (!settings.enabled || !settings.collapseHiddenToMore) return;
       syncIdleReset();
       if (e.deltaY < 0) state.lastUserScrollUpAt = performance.now();
     }, { capture: true, passive: true });
 
     closingTarget.addEventListener('touchstart', () => {
+      if (!settings.enabled || !settings.collapseHiddenToMore) return;
       syncIdleReset();
       state.lastTouchAt = performance.now();
     }, { capture: true, passive: true });
 
     closingTarget.addEventListener('touchmove', () => {
+      if (!settings.enabled || !settings.collapseHiddenToMore) return;
       state.lastTouchAt = performance.now();
     }, { capture: true, passive: true });
 
     closingTarget.addEventListener('pointerdown', (e) => {
+      if (!settings.enabled || !settings.collapseHiddenToMore) return;
       syncIdleReset();
       if (!e.target?.closest?.('[role="menuitem"], .bf-more-item')) {
         state.pointerDownOnTrack = true;
-        const clearTrackDrag = () => { state.pointerDownOnTrack = false; };
+        const clearTrackDrag = () => {
+          state.pointerDownOnTrack = false;
+          window.removeEventListener('pointerup', clearTrackDrag);
+          window.removeEventListener('pointercancel', clearTrackDrag);
+        };
         window.addEventListener('pointerup', clearTrackDrag, { passive: true, once: true });
         window.addEventListener('pointercancel', clearTrackDrag, { passive: true, once: true });
       }
     }, { capture: true });
 
     closingTarget.addEventListener('keydown', (e) => {
+      if (!settings.enabled || !settings.collapseHiddenToMore) return;
       if (e.key === 'ArrowUp' || e.key === 'PageUp' || e.key === 'Home') {
         state.lastUserScrollUpAt = performance.now();
         if (e.key === 'PageUp' || e.key === 'Home') state.lastKeyNavAt = performance.now();
@@ -860,6 +888,7 @@
     }, { capture: true });
 
     closingTarget.addEventListener('focusin', (e) => {
+      if (!settings.enabled || !settings.collapseHiddenToMore) return;
       const target = e.target;
       const isMenuContainerFocus =
         target === state.menu ||
@@ -875,6 +904,7 @@
     }, { capture: true });
 
     closingTarget.addEventListener('scroll', (e) => {
+      if (!settings.enabled || !settings.collapseHiddenToMore) return;
       const scroller = e.target;
       if (!(scroller instanceof Element)) return;
       state.scrollEl = scroller;
@@ -904,10 +934,9 @@
     const closingTarget = menu.closest('[data-slot="xds-menu-content"]') || menu;
     if (menu.dataset.bfMenuClosing) delete menu.dataset.bfMenuClosing;
     if (closingTarget.dataset.bfMenuClosing) delete closingTarget.dataset.bfMenuClosing;
-    attachMoreScrollGuard(menu, closingTarget);
-
     const active = previewSettings || settings;
     const shouldCollapse = active.enabled && active.collapseHiddenToMore;
+    if (shouldCollapse) attachMoreScrollGuard(menu, closingTarget);
     const nav = shouldCollapse ? L.getPrimaryNav() : null;
 
     const toInject = [];
@@ -1038,13 +1067,16 @@
   }
 
   function detachTitleObserver() {
+    const hadObserver = Boolean(titleObserver);
     if (titleObserver) {
       titleObserver.disconnect();
       titleObserver = null;
     }
     observedTitleEl = null;
-    // Instant OFF: put X's original title (with unread count) back.
-    if (rawTitle && document.title !== rawTitle) document.title = rawTitle;
+    // Instant OFF: put X's original title (with unread count) back only when
+    // we were actively stripping it, so unrelated toggles never revert routes.
+    if (hadObserver && rawTitle && document.title !== rawTitle) document.title = rawTitle;
+    rawTitle = '';
     lastOwnTitleWrite = '';
   }
 
@@ -1118,6 +1150,7 @@
       document.documentElement?.removeAttribute('data-bf-rail-hug');
     }
     if (!active.enabled) {
+      TL.clearFeedSwitchingFlag?.();
       applyNavOrder(active);
       L.clearLayoutLandmarks?.();
       clearAttrs(
@@ -1403,7 +1436,13 @@
           }
         }
 
-        if (m.addedNodes.length === 1 && m.removedNodes.length === 0 && isBarefeedNode(m.addedNodes[0])) {
+        const onlyBarefeedAdded = m.addedNodes.length > 0 && Array.from(m.addedNodes).every(isBarefeedNode);
+        const onlyBarefeedRemoved = m.removedNodes.length > 0 && Array.from(m.removedNodes).every(isBarefeedNode);
+        if (
+          (onlyBarefeedAdded && m.removedNodes.length === 0) ||
+          (onlyBarefeedRemoved && m.addedNodes.length === 0) ||
+          (onlyBarefeedAdded && onlyBarefeedRemoved)
+        ) {
           continue;
         }
 
@@ -1522,7 +1561,13 @@
           }
         }
         if (!matchedShellChild && m.addedNodes.length === 0) {
-          markAllDirty(true);
+          const removedShell = Array.from(m.removedNodes).some(
+            (node) => node instanceof Element && (
+              node.matches?.(`${SELECTORS.banner}, ${SELECTORS.sidebarCol}, ${SELECTORS.primaryCol}, ${SELECTORS.modalSurface}, ${SELECTORS.dropdownMenu}, [data-bf-shell]`) ||
+              node.querySelector?.(`${SELECTORS.banner}, ${SELECTORS.primaryCol}, [data-bf-shell]`)
+            )
+          );
+          if (removedShell) markAllDirty(true);
         }
       }
 
@@ -1545,14 +1590,16 @@
         const cells = Array.from(dirtyCells);
         let classified = false;
         runSafe(() => {
-          TL.classifyTimelineCells(cells, dirty.dm);
+          TL.classifyTimelineCells(cells, dirty.dm, false, true);
           classified = true;
         });
         if (classified) {
-          for (const cell of cells) dirtyCells.delete(cell);
-          dirty.dm = false;
-          if (!dirty.fullTimeline && dirtyCells.size === 0) {
-            dirty.timeline = false;
+          if (!(previewSettings || settings).autoShowSensitiveMedia) {
+            for (const cell of cells) dirtyCells.delete(cell);
+            dirty.dm = false;
+            if (!dirty.fullTimeline && dirtyCells.size === 0) {
+              dirty.timeline = false;
+            }
           }
         }
       }
@@ -1707,7 +1754,7 @@
     if (Boolean(event.metaKey) !== Boolean(sc.meta)) return false;
     if (Boolean(event.ctrlKey) !== Boolean(sc.ctrl)) return false;
     if (Boolean(event.shiftKey) !== Boolean(sc.shift)) return false;
-    return event.code === sc.code || event.key.toLowerCase() === (sc.key || '').toLowerCase();
+    return event.code === sc.code || (event.key || '').toLowerCase() === (sc.key || '').toLowerCase();
   }
 
   // === SECTION: Image Zoom Bridge ===
@@ -1819,7 +1866,7 @@
       !isEditable &&
       !event.repeat &&
       event.altKey && !event.metaKey && !event.ctrlKey && !event.shiftKey &&
-      (event.code === 'KeyP' || event.key.toLowerCase() === 'p')
+      (event.code === 'KeyP' || (event.key || '').toLowerCase() === 'p')
     ) {
       event.preventDefault();
       togglePaperMode();
@@ -1832,7 +1879,7 @@
       !isEditable &&
       !event.repeat &&
       event.altKey && event.shiftKey && !event.metaKey && !event.ctrlKey &&
-      (event.code === 'KeyZ' || event.key.toLowerCase() === 'z')
+      (event.code === 'KeyZ' || (event.key || '').toLowerCase() === 'z')
     ) {
       event.preventDefault();
       const next = S.sanitizeSettings({ ...settings, zenThreadMode: !settings.zenThreadMode });
@@ -1849,11 +1896,9 @@
       sc?.alt && sc?.shift && !sc?.meta && !sc?.ctrl &&
       (sc.code === 'KeyX' || (sc.key || '').toLowerCase() === 'x')
     );
-    // Avoid double-toggling when background.js commands.onCommand already fired for Alt+Shift+X.
-    if (isDefaultAltShiftX && Date.now() - lastBgToggleAt < 350) {
-      event.preventDefault();
-      return;
-    }
+    // Avoid double-toggling: background.js owns the manifest's Alt+Shift+X
+    // command whenever api.commands is available; content.js owns custom keys.
+    if (isDefaultAltShiftX) return;
 
     event.preventDefault();
     const next = S.sanitizeSettings({ ...settings, enabled: !settings.enabled });
@@ -2011,7 +2056,6 @@
           sendResponse({ ok: true, diagnostics: buildDiagnostics() });
           return false;
         case 'BF_TOGGLE_TOAST':
-          lastBgToggleAt = Date.now();
           showToast(msg.enabled ? 'Barefeed: Active' : 'Barefeed: Paused');
           return false;
         case 'BF_THEME_HINT':
