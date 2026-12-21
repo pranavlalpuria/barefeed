@@ -107,7 +107,7 @@
         : '0 0 24 24';
       svg.setAttribute('viewBox', vb);
       for (const sh of liveIcon.shapes) {
-        if (!SAFE_SVG_TAGS.has(sh.tag)) continue;
+        if (!sh || !SAFE_SVG_TAGS.has(sh.tag)) continue;
         const el = document.createElementNS(SVG_NS, sh.tag);
         for (const [k, v] of Object.entries(sh.attrs || {})) {
           if (SAFE_SVG_ATTRS.has(k)) el.setAttribute(k, String(v));
@@ -252,7 +252,7 @@
       clearTimeout(blinkTimer);
       if (prefersReducedMotion()) return;
       blinkTimer = setTimeout(() => {
-        if (!document.hidden) { blinkStart = performance.now(); start(); }
+        if (!document.hidden && (!isActive || isActive())) { blinkStart = performance.now(); start(); }
         scheduleBlink(2600 + Math.random() * 3200);
       }, delay);
     }
@@ -429,12 +429,17 @@
           ? RAMP[Math.min(RAMP.length - 1, Math.floor(energy * RAMP.length))]
           : '·';
 
-        ctx.save();
-        ctx.globalAlpha = alpha;
-        ctx.translate(c.x + c.vx * 2, c.y + c.vy * 2);
-        if (energy > 0.06) ctx.rotate(c.vx * 0.38 + c.vy * 0.16);
-        ctx.fillText(ch, 0, 0);
-        ctx.restore();
+        if (energy > 0.06) {
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          ctx.translate(c.x + c.vx * 2, c.y + c.vy * 2);
+          ctx.rotate(c.vx * 0.38 + c.vy * 0.16);
+          ctx.fillText(ch, 0, 0);
+          ctx.restore();
+        } else {
+          ctx.globalAlpha = alpha;
+          ctx.fillText(ch, c.x, c.y);
+        }
       }
 
       if (stillActive && !prefersReducedMotion()) {
@@ -450,7 +455,12 @@
 
     const viewBackupEl = document.getElementById('viewBackup');
     const wakeHitTarget = viewBackupEl || aboutWrap;
-    const aboutWatcher = createEyeWatcher({ root: aboutEyes, frameEl: wakeHitTarget, prefersReducedMotion });
+    const aboutWatcher = createEyeWatcher({
+      root: aboutEyes,
+      frameEl: wakeHitTarget,
+      prefersReducedMotion,
+      isActive: () => document.body.getAttribute('data-subview') === 'backup'
+    });
 
     let cachedWrapRect = null;
     let cachedWakeRect = null;
@@ -461,9 +471,13 @@
       if (syncWakeCanvasSize(false)) renderSolidIconWake();
     };
 
-    const invalidateAboutRects = () => {
+    const clearCachedAboutRects = () => {
       cachedWrapRect = null;
       cachedWakeRect = null;
+    };
+
+    const invalidateAboutRects = () => {
+      clearCachedAboutRects();
       if (syncWakeCanvasSize(false)) renderSolidIconWake();
     };
 
@@ -474,7 +488,7 @@
 
     wakeHitTarget.addEventListener('pointerenter', refreshAboutRects, { passive: true });
     if (viewBackupEl) {
-      viewBackupEl.addEventListener('scroll', invalidateAboutRects, { passive: true });
+      viewBackupEl.addEventListener('scroll', clearCachedAboutRects, { passive: true });
     }
     window.addEventListener('resize', invalidateAboutRects, { passive: true });
 
@@ -494,7 +508,7 @@
 
     wakeHitTarget.addEventListener('pointerleave', () => {
       hoverActive = false;
-      if (!raf) raf = requestAnimationFrame(renderSolidIconWake);
+      if (!raf && !prefersReducedMotion()) raf = requestAnimationFrame(renderSolidIconWake);
     });
 
     aboutWrap.addEventListener('click', (e) => {
